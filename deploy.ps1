@@ -1,0 +1,51 @@
+﻿param(
+  [string]$Message = '',
+  [string]$HostName = 'ubersreik',
+  [string]$RemotePath = '/home/ante/projects/quiz',
+  [switch]$SkipChecks,
+  [switch]$SkipPush
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Invoke-Step {
+  param(
+    [string]$Label,
+    [scriptblock]$Action
+  )
+  Write-Host "`n==> $Label" -ForegroundColor Cyan
+  & $Action
+  if ($LASTEXITCODE -ne 0) {
+    throw "Steget '$Label' misslyckades (exit code $LASTEXITCODE)."
+  }
+}
+
+if (-not $SkipChecks) {
+  Invoke-Step 'Kör typecheck' { npm run typecheck }
+  Invoke-Step 'Kör tester' { npm test }
+}
+
+if (-not $SkipPush) {
+  $dirty = git status --porcelain
+  if ($dirty) {
+    $commitMsg = if ($Message.Trim()) { $Message.Trim() } else { "deploy: $(Get-Date -Format 'yyyy-MM-dd HH:mm')" }
+    Invoke-Step "Commitar ändringar ($commitMsg)" {
+      git add -A
+      if ($LASTEXITCODE -eq 0) {
+        git commit -m $commitMsg
+      }
+    }
+  } else {
+    Write-Host "`n==> Arbetskatalogen är ren, inget att commita." -ForegroundColor DarkGray
+  }
+
+  Invoke-Step 'Pushar till GitHub' { git push }
+}
+
+$remoteCmd = "set -e; cd '$RemotePath' && git pull --ff-only && printf 'RPi5 commit: %s\n' `$(git rev-parse --short HEAD) && docker compose up -d --build && sleep 2 && curl -fsS http://127.0.0.1:8088/api/health && echo '' && curl -fsSI http://127.0.0.1:8088 | head -n 1"
+
+Invoke-Step "Deployar till $HostName ($RemotePath)" {
+  ssh $HostName $remoteCmd
+}
+
+Write-Host "`n✓ Klart! Livslinjen är uppdaterad och live på https://quiz.ante.pub" -ForegroundColor Green

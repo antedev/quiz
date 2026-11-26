@@ -7,3 +7,22 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8088:80"
+    depends_on:
+      - livslinjen-api
+
+  livslinjen-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: livslinjen-api
+    restart: unless-stopped
+    volumes:
+      - quiz-data:/data
+    environment:
+      - PORT=8787
+      - DB_PATH=/data/quiz.sqlite
+      - PEOPLE_JSON=/app/public/data/people.json
+
+volumes:
+  quiz-data:
+

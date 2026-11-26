@@ -7,5 +7,11 @@ export default defineConfig({
     host: true, // Lyssna på alla nätverksgränssnitt (0.0.0.0 / lokalt nätverk)
     port: 5173,
     open: false,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8787',
+        changeOrigin: true,
+      },
+    },
   },
 });

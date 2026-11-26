@@ -5,7 +5,9 @@ import { PersonModal } from './components/PersonModal.tsx';
 import { ProfileModal } from './components/ProfileModal.tsx';
 import { TimelineView } from './components/TimelineView.tsx';
 import { GeoGuesserView } from './components/GeoGuesserView.tsx';
-import { Search, Shuffle, Users, ChevronDown, LayoutGrid, Clock, Compass } from 'lucide-react';
+import { Search, Shuffle, Users, ChevronDown, LayoutGrid, Clock, Compass, Pencil } from 'lucide-react';
+import { CustomQuizBuilder } from './components/customQuiz/CustomQuizBuilder.tsx';
+import { fetchCustomQuiz, parseQuizIdFromPath, type CustomQuiz } from './engine/customQuiz.ts';
 
 import { loadAppState, saveAppState } from './engine/sessionPersistence.ts';
 import {
@@ -48,6 +50,57 @@ export const App: React.FC = () => {
   const [lang, setLang] = useState<'sv' | 'en'>(() => initialApp.lang ?? 'sv');
   const [viewMode, setViewMode] = useState<'geoguesser' | 'timeline' | 'cards'>(() => initialApp.viewMode ?? 'geoguesser');
   const [geoGuesserPersonId, setGeoGuesserPersonId] = useState<string | null>(null);
+
+  // Egna quiz ("Skapa ditt eget quiz" + delade länkar /q/<id>)
+  const [isQuizBuilderOpen, setIsQuizBuilderOpen] = useState(false);
+  const [customQuizToPlay, setCustomQuizToPlay] = useState<{ quiz: CustomQuiz; startNonce: number } | null>(null);
+  const [customQuizError, setCustomQuizError] = useState<string | null>(null);
+
+  // Känner av /q/<id> vid start och historiknavigering
+  useEffect(() => {
+    const handleUrl = () => {
+      if (typeof window === 'undefined') return;
+      const qId = parseQuizIdFromPath(window.location.pathname);
+      if (qId) {
+        fetchCustomQuiz(qId)
+          .then((quiz) => {
+            setCustomQuizToPlay({ quiz, startNonce: Date.now() });
+            setViewMode('geoguesser');
+            setCustomQuizError(null);
+          })
+          .catch(() => {
+            setCustomQuizError(lang === 'sv' ? 'Kunde inte hitta quizet.' : 'Could not find the quiz.');
+            if (window.location.pathname.startsWith('/q/')) {
+              window.history.replaceState(null, '', '/');
+            }
+          });
+      }
+    };
+    handleUrl();
+    window.addEventListener('popstate', handleUrl);
+    return () => window.removeEventListener('popstate', handleUrl);
+  }, [lang]);
+
+  const handlePlayCustomQuiz = async (quizId: string) => {
+    try {
+      const quiz = await fetchCustomQuiz(quizId);
+      setCustomQuizToPlay({ quiz, startNonce: Date.now() });
+      setViewMode('geoguesser');
+      setCustomQuizError(null);
+      if (typeof window !== 'undefined' && window.location.pathname !== `/q/${quiz.id}`) {
+        window.history.pushState(null, '', `/q/${quiz.id}`);
+      }
+    } catch {
+      alert(lang === 'sv' ? 'Kunde inte ladda quizet.' : 'Could not load the quiz.');
+    }
+  };
+
+  const handleExitCustomQuiz = () => {
+    setCustomQuizToPlay(null);
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/q/')) {
+      window.history.replaceState(null, '', '/');
+    }
+  };
 
   useEffect(() => {
     saveAppState({ lang, viewMode });
@@ -197,119 +250,55 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ minHeight: '100svh', height: viewMode === 'geoguesser' ? '100svh' : undefined, display: 'flex', flexDirection: 'column' }}>
       {/* Topp-header */}
       <header
         style={{
           background: '#fff',
           borderBottom: '1px solid var(--border-color)',
-          padding: isMobile ? '7px 10px' : '0.85rem 1.5rem',
+          padding: isMobile ? '6px 10px' : '0.55rem 1.25rem',
           position: 'sticky',
           top: 0,
           zIndex: 100,
           boxShadow: 'var(--shadow-sm)',
         }}
       >
-        <div style={{ maxWidth: '1400px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'nowrap', gap: isMobile ? '8px' : '1rem' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '10px' }}>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: isMobile ? '28px' : '36px',
-                  height: isMobile ? '28px' : '36px',
-                  borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
-                  color: '#fff',
-                  fontSize: isMobile ? '0.95rem' : '1.15rem',
-                  boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)',
-                  flexShrink: 0,
-                }}
-              >
-                {viewMode === 'geoguesser' ? '🧭' : viewMode === 'timeline' ? '⏳' : '🏛️'}
-              </span>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <h1
-                    className="serif-font"
-                    style={{
-                      margin: 0,
-                      fontSize: isMobile ? '1.05rem' : '1.35rem',
-                      fontWeight: 900,
-                      color: 'var(--text-primary)',
-                      letterSpacing: '0.03em',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    LIVSLINJEN
-                  </h1>
-                  {!isMobile && (
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: '2px 9px',
-                        borderRadius: '999px',
-                        fontSize: '0.73rem',
-                        fontWeight: 800,
-                        background:
-                          viewMode === 'geoguesser'
-                            ? '#dbeafe'
-                            : viewMode === 'timeline'
-                            ? '#fef3c7'
-                            : '#f1f5f9',
-                        color:
-                          viewMode === 'geoguesser'
-                            ? '#1e40af'
-                            : viewMode === 'timeline'
-                            ? '#92400e'
-                            : '#334155',
-                        border:
-                          viewMode === 'geoguesser'
-                            ? '1px solid #bfdbfe'
-                            : viewMode === 'timeline'
-                            ? '1px solid #fde68a'
-                            : '1px solid #cbd5e1',
-                      }}
-                    >
-                      {viewMode === 'geoguesser'
-                        ? isSv
-                          ? '🗺️ Geografisk Person-Gåta'
-                          : '🗺️ Historical Geo-Mystery'
-                        : viewMode === 'timeline'
-                        ? isSv
-                          ? '⏳ Interaktiv Tidslinje'
-                          : '⏳ Interactive Timeline'
-                        : isSv
-                        ? '📚 Uppslagsverk'
-                        : '📚 Encyclopedia'}
-                    </span>
-                  )}
-                </div>
-                {!isMobile && (
-                  <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '1px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {viewMode === 'geoguesser'
-                      ? isSv
-                        ? 'Följ livsresan på kartan och lista ut vem personen är med så få ledtrådar som möjligt'
-                        : 'Follow the life journey on the map and deduce the mystery figure with minimal clues'
-                      : viewMode === 'timeline'
-                      ? isSv
-                        ? 'Res genom historien år för år och se vilka kända personer som levde samtidigt'
-                        : 'Travel through history year by year and see which famous figures lived at the same time'
-                      : isSv
-                      ? `Utforska och sök bland ${dataset?.counts.total?.toLocaleString('sv-SE') ?? '7 829'} historiska och nutida personer`
-                      : `Explore and search ${dataset?.counts.total?.toLocaleString('en-US') ?? '7,829'} historical and contemporary figures`}
-                  </p>
-                )}
-              </div>
-            </div>
+        <div style={{ maxWidth: '1400px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'nowrap', gap: isMobile ? '6px' : '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '9px', minWidth: 0 }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: isMobile ? '28px' : '32px',
+                height: isMobile ? '28px' : '32px',
+                borderRadius: '9px',
+                background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
+                color: '#fff',
+                fontSize: isMobile ? '0.9rem' : '1rem',
+                boxShadow: '0 2px 6px rgba(37, 99, 235, 0.22)',
+                flexShrink: 0,
+              }}
+            >
+              {viewMode === 'geoguesser' ? '🧭' : viewMode === 'timeline' ? '⏳' : '🏛️'}
+            </span>
+            <h1
+              className="serif-font"
+              style={{
+                margin: 0,
+                fontSize: isMobile ? '1rem' : '1.22rem',
+                fontWeight: 900,
+                color: 'var(--text-primary)',
+                letterSpacing: '0.03em',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              LIVSLINJEN
+            </h1>
           </div>
 
-          {/* Visningsläge (Kort vs Tidslinje), Profilknapp, Språkväxlare & Slumpa-knapp */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '0.75rem', flexWrap: 'nowrap' }}>
+          {/* Visningsläge, Skapa quiz (desktop), Profil & Språkväxlare */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '0.6rem', flexWrap: 'nowrap' }}>
             {/* Vy-väljare */}
             <div style={{ display: 'flex', border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden', background: '#fff' }}>
               <button
@@ -317,59 +306,59 @@ export const App: React.FC = () => {
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '4px',
-                  minHeight: isMobile ? '34px' : undefined,
-                  padding: isMobile ? '6px 9px' : '7px 13px',
+                  gap: '5px',
+                  minHeight: isMobile ? '32px' : undefined,
+                  padding: isMobile ? '5px 9px' : '6px 12px',
                   background: viewMode === 'geoguesser' ? 'var(--accent-blue)' : '#fff',
                   color: viewMode === 'geoguesser' ? '#fff' : 'var(--text-secondary)',
                   border: 'none',
                   fontWeight: viewMode === 'geoguesser' ? 700 : 500,
-                  fontSize: isMobile ? '0.78rem' : '0.85rem',
+                  fontSize: isMobile ? '0.76rem' : '0.84rem',
                 }}
-                title="GeoGuesser"
+                title={isSv ? 'Spela' : 'Play'}
               >
-                <Compass size={isMobile ? 14 : 15} />
-                <span>{isMobile ? 'Geo' : 'GeoGuesser'}</span>
+                <Compass size={isMobile ? 13 : 14} />
+                <span>{isSv ? 'Spela' : 'Play'}</span>
               </button>
               <button
                 onClick={() => setViewMode('timeline')}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '4px',
-                  minHeight: isMobile ? '34px' : undefined,
-                  padding: isMobile ? '6px 9px' : '7px 12px',
+                  gap: '5px',
+                  minHeight: isMobile ? '32px' : undefined,
+                  padding: isMobile ? '5px 9px' : '6px 12px',
                   background: viewMode === 'timeline' ? 'var(--accent-blue)' : '#fff',
                   color: viewMode === 'timeline' ? '#fff' : 'var(--text-secondary)',
                   border: 'none',
                   borderLeft: '1px solid var(--border-color)',
                   fontWeight: viewMode === 'timeline' ? 700 : 500,
-                  fontSize: isMobile ? '0.78rem' : '0.85rem',
+                  fontSize: isMobile ? '0.76rem' : '0.84rem',
                 }}
                 title={isSv ? 'Tidslinje' : 'Timeline'}
               >
-                <Clock size={isMobile ? 14 : 15} />
-                <span>{isMobile ? 'Tid' : (isSv ? 'Tidslinje' : 'Timeline')}</span>
+                <Clock size={isMobile ? 13 : 14} />
+                <span>{isMobile ? (isSv ? 'Tid' : 'Time') : (isSv ? 'Tidslinje' : 'Timeline')}</span>
               </button>
               <button
                 onClick={() => setViewMode('cards')}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '4px',
-                  minHeight: isMobile ? '34px' : undefined,
-                  padding: isMobile ? '6px 9px' : '7px 12px',
+                  gap: '5px',
+                  minHeight: isMobile ? '32px' : undefined,
+                  padding: isMobile ? '5px 9px' : '6px 12px',
                   background: viewMode === 'cards' ? 'var(--accent-blue)' : '#fff',
                   color: viewMode === 'cards' ? '#fff' : 'var(--text-secondary)',
                   border: 'none',
                   borderLeft: '1px solid var(--border-color)',
                   fontWeight: viewMode === 'cards' ? 700 : 500,
-                  fontSize: isMobile ? '0.78rem' : '0.85rem',
+                  fontSize: isMobile ? '0.76rem' : '0.84rem',
                 }}
-                title={isSv ? 'Kortvy' : 'Cards'}
+                title={isSv ? 'Uppslagsverk' : 'Archive'}
               >
-                <LayoutGrid size={isMobile ? 14 : 15} />
-                <span>{isMobile ? 'Kort' : (isSv ? 'Kortvy' : 'Cards')}</span>
+                <LayoutGrid size={isMobile ? 13 : 14} />
+                <span>{isMobile ? (isSv ? 'Arkiv' : 'List') : (isSv ? 'Uppslagsverk' : 'Archive')}</span>
               </button>
             </div>
 
@@ -379,19 +368,43 @@ export const App: React.FC = () => {
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
-                  padding: '7px 12px',
+                  gap: '5px',
+                  padding: '6px 11px',
                   borderRadius: '8px',
                   background: 'var(--accent-gold)',
                   color: '#fff',
                   border: 'none',
                   fontWeight: 700,
-                  fontSize: '0.85rem',
-                  boxShadow: '0 2px 5px rgba(197, 155, 39, 0.3)',
+                  fontSize: '0.83rem',
+                  boxShadow: '0 2px 5px rgba(197, 155, 39, 0.25)',
                 }}
               >
-                <Shuffle size={15} />
+                <Shuffle size={14} />
                 {isSv ? 'Slumpa' : 'Random'}
+              </button>
+            )}
+
+            {/* Skapa eget quiz (på mobil nås det i Spela-modalen) */}
+            {!isMobile && (
+              <button
+                onClick={() => setIsQuizBuilderOpen(true)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 11px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-color)',
+                  background: '#fff',
+                  color: 'var(--text-primary)',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                }}
+                title={isSv ? 'Skapa ditt eget quiz' : 'Create your own quiz'}
+              >
+                <Pencil size={13} style={{ color: 'var(--accent-blue)' }} />
+                <span>{isSv ? 'Skapa quiz' : 'Create quiz'}</span>
               </button>
             )}
 
@@ -401,22 +414,22 @@ export const App: React.FC = () => {
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: isMobile ? '5px' : '7px',
-                minHeight: isMobile ? '34px' : undefined,
-                padding: isMobile ? '5px 8px' : '6px 12px',
+                gap: isMobile ? '4px' : '6px',
+                minHeight: isMobile ? '32px' : undefined,
+                padding: isMobile ? '4px 8px' : '5px 10px',
                 borderRadius: '8px',
                 border: '1px solid var(--border-color)',
                 background: '#f8fafc',
                 color: 'var(--text-primary)',
                 fontWeight: 700,
-                fontSize: isMobile ? '0.78rem' : '0.83rem',
+                fontSize: isMobile ? '0.76rem' : '0.82rem',
                 cursor: 'pointer',
               }}
               title={isSv ? 'Öppna spelarprofil, poäng & samling' : 'Open player profile, scores & collection'}
             >
-              <span style={{ fontSize: isMobile ? '0.95rem' : '1.05rem' }}>{activeProfile.avatar}</span>
+              <span style={{ fontSize: isMobile ? '0.9rem' : '1rem' }}>{activeProfile.avatar}</span>
               {!isMobile && (
-                <span style={{ maxWidth: '110px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ maxWidth: '100px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {activeProfile.name}
                 </span>
               )}
@@ -426,7 +439,7 @@ export const App: React.FC = () => {
                   color: '#166534',
                   padding: '1px 6px',
                   borderRadius: '999px',
-                  fontSize: '0.72rem',
+                  fontSize: '0.7rem',
                   fontWeight: 800,
                 }}
               >
@@ -434,42 +447,33 @@ export const App: React.FC = () => {
               </span>
             </button>
 
-            <div style={{ display: 'flex', border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden' }}>
-              <button
-                onClick={() => setLang('sv')}
-                style={{
-                  minHeight: isMobile ? '34px' : undefined,
-                  padding: isMobile ? '6px 8px' : '6px 10px',
-                  background: lang === 'sv' ? 'var(--tag-bg)' : '#fff',
-                  border: 'none',
-                  fontWeight: lang === 'sv' ? 700 : 400,
-                  fontSize: isMobile ? '0.8rem' : '0.8rem',
-                }}
-                title="Svenska"
-              >
-                🇸🇪{isMobile ? '' : ' Svenska'}
-              </button>
-              <button
-                onClick={() => setLang('en')}
-                style={{
-                  minHeight: isMobile ? '34px' : undefined,
-                  padding: isMobile ? '6px 8px' : '6px 10px',
-                  background: lang === 'en' ? 'var(--tag-bg)' : '#fff',
-                  border: 'none',
-                  fontWeight: lang === 'en' ? 700 : 400,
-                  fontSize: isMobile ? '0.8rem' : '0.8rem',
-                }}
-                title="English"
-              >
-                🇬🇧{isMobile ? '' : ' English'}
-              </button>
-            </div>
+            {/* Kompakt språkväxlare */}
+            <button
+              onClick={() => setLang((prev) => (prev === 'sv' ? 'en' : 'sv'))}
+              style={{
+                minHeight: isMobile ? '32px' : undefined,
+                padding: isMobile ? '5px 8px' : '6px 10px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                background: '#fff',
+                color: 'var(--text-primary)',
+                fontWeight: 700,
+                fontSize: '0.78rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+              title={isSv ? 'Switch to English' : 'Byt till svenska'}
+            >
+              <span>{lang === 'sv' ? '🇸🇪' : '🇬🇧'}</span>
+              <span>{lang === 'sv' ? 'SV' : 'EN'}</span>
+            </button>
           </div>
         </div>
 
         {/* Statistik-chips (döljs i GeoGuesser och på mobil för att ge maximal yta) */}
         {!isMobile && viewMode !== 'geoguesser' && (
-          <div style={{ maxWidth: '1400px', margin: '0.75rem auto 0', display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.78rem' }}>
+          <div style={{ maxWidth: '1400px', margin: '0.6rem auto 0', display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.76rem' }}>
             <span style={{ color: 'var(--text-muted)' }}>{isSv ? 'I databasen:' : 'In database:'}</span>
             <span className="badge badge-ref">{isSv ? 'Totalt' : 'Total'}: {dataset?.counts.total}</span>
             <span className="badge badge-guess">⭐ {isSv ? 'Standard' : 'Standard'}: {dataset?.counts.standard}</span>
@@ -482,8 +486,32 @@ export const App: React.FC = () => {
         )}
       </header>
 
+      {customQuizError && (
+        <div
+          style={{
+            background: '#fef2f2',
+            color: '#991b1b',
+            borderBottom: '1px solid #fecaca',
+            padding: '7px 16px',
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span>⚠️ {customQuizError}</span>
+          <button
+            onClick={() => setCustomQuizError(null)}
+            style={{ background: 'none', border: 'none', color: '#991b1b', cursor: 'pointer', fontWeight: 900 }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {viewMode === 'geoguesser' ? (
-        <main style={{ height: isMobile ? 'calc(100svh - 49px)' : 'calc(100vh - 74px)', width: '100%', position: 'relative', overflow: 'hidden' }}>
+        <main style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
           <GeoGuesserView
             allPeople={people}
             lang={lang}
@@ -493,6 +521,9 @@ export const App: React.FC = () => {
             onMatchComplete={(match) => setProfileState((prev) => recordMatchInState(prev, match))}
             onInspectPerson={(person) => setInspectedPerson(person)}
             onBackToExplorer={() => setViewMode('timeline')}
+            onOpenCustomQuiz={() => setIsQuizBuilderOpen(true)}
+            customQuiz={customQuizToPlay}
+            onExitCustomQuiz={handleExitCustomQuiz}
           />
         </main>
       ) : viewMode === 'timeline' ? (
@@ -783,6 +814,15 @@ export const App: React.FC = () => {
           setGeoGuesserPersonId(person.id);
           setViewMode('geoguesser');
         }}
+      />
+
+      {/* Modal för att skapa eget quiz */}
+      <CustomQuizBuilder
+        isOpen={isQuizBuilderOpen}
+        onClose={() => setIsQuizBuilderOpen(false)}
+        allPeople={people}
+        lang={lang}
+        onPlayQuiz={(quizId) => handlePlayCustomQuiz(quizId)}
       />
 
       {/* Footer (visas i kortvy och tidslinje, men döljs i GeoGuesser för helskärmskarta) */}

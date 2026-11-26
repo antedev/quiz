@@ -5,12 +5,8 @@ import {
   Compass,
   Sparkles,
   Shuffle,
-  CheckCircle2,
-  XCircle,
-  Eye,
   AlertTriangle,
   ArrowRight,
-  Search,
   Briefcase,
   Award,
   BookOpen,
@@ -22,8 +18,8 @@ import {
   Trophy,
   UserCheck,
   RotateCcw,
-  Check,
   SlidersHorizontal,
+  Eye,
 } from 'lucide-react';
 
 import { searchPeopleForgiving } from '../engine/fuzzySearch.ts';
@@ -35,21 +31,24 @@ import {
   type WikiSummaryData,
 } from '../engine/wikipedia.ts';
 import { ClueCard } from './geoguesser/ClueCard.tsx';
+import {
+  GameSetupModal,
+  type GameFilters,
+  type SetupModalMode,
+} from './geoguesser/GameSetupModal.tsx';
+import { GuessHistory, GuessInput } from './geoguesser/GuessPanel.tsx';
+import { ResultCard } from './geoguesser/ResultCard.tsx';
 import { loadGeoSession, saveGeoSession } from '../engine/sessionPersistence.ts';
 import type { SavedRoundRecord, SavedMatchRecord } from '../engine/profileStore.ts';
+import type { CustomQuiz, SubmitScoreResponse } from '../engine/customQuiz.ts';
+import { SubmitScorePanel } from './customQuiz/SubmitScorePanel.tsx';
 import {
-  CENTURY_OPTIONS,
-  QUICK_COUNTRY_IDS,
-  extractAvailableCountries,
+  COUNTRY_FLAGS,
   matchesCenturies,
   matchesCountries,
   matchesLifeStatuses,
   matchesTiers,
   normalizeTierList,
-  toggleCentury,
-  toggleCountry,
-  toggleLifeStatus,
-  toggleTier,
   type CountryMatchMode,
   type LifeStatusOption,
 } from '../engine/filters.ts';
@@ -63,6 +62,14 @@ interface GeoGuesserViewProps {
   onMatchComplete?: (match: Omit<SavedMatchRecord, 'id' | 'date'>) => void;
   onInspectPerson?: (person: Person) => void;
   onBackToExplorer?: () => void;
+  onOpenCustomQuiz?: () => void;
+  /**
+   * Eget quiz att starta (från en delad länk /q/<id> eller "Spela nu" i quizbyggaren).
+   * `startNonce` ändras varje gång quizet ska (om)startas.
+   */
+  customQuiz?: { quiz: CustomQuiz; startNonce: number } | null;
+  /** Anropas när ett eget quiz avslutas/avbryts (t.ex. för att återställa URL:en). */
+  onExitCustomQuiz?: () => void;
 }
 
 export type ClueType =
@@ -121,13 +128,11 @@ function getGeodesicPath(p1: [number, number], p2: [number, number], numPoints =
   const dLambda = lambda2 - lambda1;
   const dPhi = phi2 - phi1;
 
-  // Angulärt avstånd på sfären (Haversine)
   const sinHalfDPhi = Math.sin(dPhi / 2);
   const sinHalfDLambda = Math.sin(dLambda / 2);
   const a = sinHalfDPhi * sinHalfDPhi + Math.cos(phi1) * Math.cos(phi2) * sinHalfDLambda * sinHalfDLambda;
   const d = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
 
-  // Om orterna är extremt nära varandra (< 100m) räcker en rak linje
   if (d < 0.0001) {
     return [p1, p2];
   }
@@ -135,7 +140,6 @@ function getGeodesicPath(p1: [number, number], p2: [number, number], numPoints =
   const sinD = Math.sin(d);
   const points: [number, number][] = [];
 
-  // Beräkna punkter längs jordens faktiska sfäriska geodet (storcirkel)
   for (let i = 0; i <= numPoints; i++) {
     const f = i / numPoints;
     const A = Math.sin((1 - f) * d) / sinD;
@@ -162,6 +166,9 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   onRoundComplete,
   onMatchComplete,
   onInspectPerson,
+  onOpenCustomQuiz,
+  customQuiz,
+  onExitCustomQuiz,
 }) => {
   const isSv = lang === 'sv';
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -177,7 +184,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     return exists ? s : null;
   });
 
-  // Filter-tillstånd (flerval): Standard är ['standard'] och ['historical']
+  // Filter-tillstånd: Standard är ['standard'] och ['historical']
   const [selectedTiers, setSelectedTiers] = useState<Tier[]>(() =>
     normalizeTierList(initialSession?.selectedTiers, initialSession?.selectedTier)
   );
@@ -202,29 +209,37 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   );
   const [requireBothCoords, setRequireBothCoords] = useState<boolean>(() => initialSession?.requireBothCoords ?? true);
 
-  const eligiblePeople = useMemo(() => {
-    return allPeople.filter((p) => {
-      // 1. Nivå (flerval): Lätt / Medel / Svår
-      if (!matchesTiers(p, selectedTiers)) return false;
-
-      // 2. Epok / Århundrade (flerval: födelseår ELLER dödsår)
-      if (!matchesCenturies(p, selectedCenturies)) return false;
-
-      // 3. Livsstatus (flerval): Historiska / Nu levande
-      if (!matchesLifeStatuses(p, lifeStatuses)) return false;
-
-      // 4. Länder (flerval med valbar kopplingstyp)
-      if (!matchesCountries(p, selectedCountries, countryMatchMode)) return false;
-
-      // 5. Måste ha minst en koordinat för att kunna visas på kartan
+  const filterPeopleWith = (
+    tiers: Tier[],
+    centuries: string[],
+    statuses: LifeStatusOption[],
+    countries: string[],
+    cMode: CountryMatchMode,
+    bothCoords: boolean
+  ) =>
+    allPeople.filter((p) => {
+      if (!matchesTiers(p, tiers)) return false;
+      if (!matchesCenturies(p, centuries)) return false;
+      if (!matchesLifeStatuses(p, statuses)) return false;
+      if (!matchesCountries(p, countries, cMode)) return false;
       if (!p.birthPlace?.coord && !p.deathPlace?.coord) return false;
-
-      // 6. Kräver hel resa med både födelse- och dödsort om aktiverat
-      if (requireBothCoords && (!p.birthPlace?.coord || (!p.deathPlace?.coord && p.deathDate))) return false;
-
+      if (bothCoords && (!p.birthPlace?.coord || (!p.deathPlace?.coord && p.deathDate))) return false;
       return true;
     });
-  }, [allPeople, selectedTiers, selectedCenturies, lifeStatuses, selectedCountries, countryMatchMode, requireBothCoords]);
+
+  const eligiblePeople = useMemo(
+    () =>
+      filterPeopleWith(
+        selectedTiers,
+        selectedCenturies,
+        lifeStatuses,
+        selectedCountries,
+        countryMatchMode,
+        requireBothCoords
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allPeople, selectedTiers, selectedCenturies, lifeStatuses, selectedCountries, countryMatchMode, requireBothCoords]
+  );
 
   // Current person
   const [currentPerson, setCurrentPerson] = useState<Person>(() => {
@@ -243,7 +258,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     return preferred;
   });
 
-  // Game state: purchasedClues tracks permanent point deductions; expandedClues tracks UI toggle state
+  // Game state
   const [purchasedClues, setPurchasedClues] = useState<Set<ClueType>>(() => {
     if (initialSession?.purchasedClues) {
       return new Set(initialSession.purchasedClues as ClueType[]);
@@ -259,7 +274,9 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   const [isSolved, setIsSolved] = useState(() => initialSession?.isSolved ?? false);
   const [isSurrendered, setIsSurrendered] = useState(() => initialSession?.isSurrendered ?? false);
   const [earnedRoundScore, setEarnedRoundScore] = useState<number | null>(() => initialSession?.earnedRoundScore ?? null);
-  const [deductionsAtEnd, setDeductionsAtEnd] = useState<{ cluesCost: number; wrongCost: number } | null>(() => initialSession?.deductionsAtEnd ?? null);
+  const [deductionsAtEnd, setDeductionsAtEnd] = useState<{ cluesCost: number; wrongCost: number } | null>(
+    () => initialSession?.deductionsAtEnd ?? null
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [wrongGuesses, setWrongGuesses] = useState<Person[]>(() => {
     if (initialSession?.wrongGuessIds) {
@@ -273,9 +290,15 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   const [wikiData, setWikiData] = useState<WikiSummaryData | null>(null);
   const [wikiLoading, setWikiLoading] = useState<boolean>(false);
 
+  // 2-stegsbekräftelser utan webbläsarens confirm()
+  const [confirmingSurrender, setConfirmingSurrender] = useState(false);
+  const [confirmingCancelMatch, setConfirmingCancelMatch] = useState(false);
+
+  // Enhetlig GameSetupModal ('freeplay' | 'match' | null)
+  const [setupModalMode, setSetupModalMode] = useState<SetupModalMode | null>(null);
+
   // Match state (5 ronders spelomgång)
   const [isMatchActive, setIsMatchActive] = useState<boolean>(() => initialSession?.isMatchActive ?? false);
-  const [showMatchModal, setShowMatchModal] = useState<boolean>(false);
   const [matchRounds, setMatchRounds] = useState<Person[]>(() => {
     if (initialSession?.matchRoundIds && initialSession.isMatchActive) {
       const byId = new Map(allPeople.map((p) => [p.id, p]));
@@ -305,33 +328,19 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   });
   const [isMatchSummaryOpen, setIsMatchSummaryOpen] = useState<boolean>(() => initialSession?.isMatchSummaryOpen ?? false);
 
-  // Match setup form-tillstånd (flerval)
-  const [matchCenturies, setMatchCenturies] = useState<string[]>(() => {
-    if (initialSession?.matchCenturies) return initialSession.matchCenturies;
-    if (initialSession?.matchCentury && initialSession.matchCentury !== 'all') return [initialSession.matchCentury];
-    return [];
-  });
-  const [matchTiers, setMatchTiers] = useState<Tier[]>(() =>
-    normalizeTierList(initialSession?.matchTiers, initialSession?.matchTier)
+  // Eget quiz
+  const [activeCustomQuiz, setActiveCustomQuiz] = useState<{ id: string; name: string } | null>(() =>
+    initialSession?.isMatchActive && initialSession.customQuizId
+      ? { id: initialSession.customQuizId, name: initialSession.customQuizName ?? '' }
+      : null
   );
-  const [matchLifeStatuses, setMatchLifeStatuses] = useState<LifeStatusOption[]>(() => {
-    if (initialSession?.matchLifeStatuses?.length) return initialSession.matchLifeStatuses as LifeStatusOption[];
-    if (initialSession?.matchLifeStatus === 'all') return ['historical', 'living'];
-    if (initialSession?.matchLifeStatus === 'living') return ['living'];
-    return ['historical'];
-  });
-  const [matchCountries, setMatchCountries] = useState<string[]>(() => {
-    if (initialSession?.matchCountries) return initialSession.matchCountries;
-    if (initialSession?.matchOnlySwedish) return ['Q34'];
-    return [];
-  });
-  const [matchCountryMatchMode, setMatchCountryMatchMode] = useState<CountryMatchMode>(
-    () => (initialSession?.matchCountryMatchMode as CountryMatchMode) ?? 'any'
+  const [customQuizSubmission, setCustomQuizSubmission] = useState<SubmitScoreResponse | null>(() =>
+    initialSession?.isMatchActive && initialSession.customQuizId ? initialSession.customQuizSubmission ?? null : null
   );
-  const [showMoreCountries, setShowMoreCountries] = useState<boolean>(false);
-  const [countrySearch, setCountrySearch] = useState<string>('');
+  const matchLength = matchRounds.length || 5;
+  const lastRoundIndex = matchLength - 1;
 
-  // Spara spelsession i localStorage så inte framsteg försvinner vid skärmsläckning eller flikomladdning
+  // Spara spelsession i localStorage
   useEffect(() => {
     saveGeoSession({
       selectedTier: selectedTiers.length === 3 ? 'all' : (selectedTiers[0] ?? 'standard'),
@@ -364,15 +373,18 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         wrongGuessesCount: r.wrongGuessesCount,
       })),
       isMatchSummaryOpen,
-      matchCentury: matchCenturies.length === 0 ? 'all' : matchCenturies.join(','),
-      matchCenturies,
-      matchTier: matchTiers.length === 3 ? 'all' : (matchTiers[0] ?? 'standard'),
-      matchTiers,
-      matchLifeStatus: matchLifeStatuses.length === 2 ? 'all' : (matchLifeStatuses[0] ?? 'historical'),
-      matchLifeStatuses,
-      matchOnlySwedish: matchCountries.length === 1 && matchCountries[0] === 'Q34',
-      matchCountries,
-      matchCountryMatchMode,
+      matchCentury: selectedCenturies.length === 0 ? 'all' : selectedCenturies.join(','),
+      matchCenturies: selectedCenturies,
+      matchTier: selectedTiers.length === 3 ? 'all' : (selectedTiers[0] ?? 'standard'),
+      matchTiers: selectedTiers,
+      matchLifeStatus: lifeStatuses.length === 2 ? 'all' : (lifeStatuses[0] ?? 'historical'),
+      matchLifeStatuses: lifeStatuses,
+      matchOnlySwedish: selectedCountries.length === 1 && selectedCountries[0] === 'Q34',
+      matchCountries: selectedCountries,
+      matchCountryMatchMode: countryMatchMode,
+      customQuizId: activeCustomQuiz?.id ?? null,
+      customQuizName: activeCustomQuiz?.name ?? null,
+      customQuizSubmission,
     });
   }, [
     selectedTiers,
@@ -395,29 +407,21 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     currentRoundIndex,
     matchResults,
     isMatchSummaryOpen,
-    matchCenturies,
-    matchTiers,
-    matchLifeStatuses,
-    matchCountries,
-    matchCountryMatchMode,
+    activeCustomQuiz,
+    customQuizSubmission,
   ]);
 
-  // Ladda in lokala Wikipedia-sammanfattningar i bakgrunden så de finns i minnet direkt
   useEffect(() => {
     loadLocalWikipediaSummaries();
   }, []);
 
-  // Nollställ Wikipedia-data vid språkbyte så rätt språk hämtas om ledtråden är öppen
   useEffect(() => {
     setWikiData(null);
   }, [lang]);
 
-  // UI state: whether the floating overlay sidebar is expanded or minimized
+  // UI state
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-
-  // Mobil-anpassat tillstånd
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
-  const [showMobileFilterModal, setShowMobileFilterModal] = useState(false);
   const [isMobileSheetExpanded, setIsMobileSheetExpanded] = useState(false);
 
   const touchStartYRef = useRef<number | null>(null);
@@ -434,13 +438,10 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     const currentY = e.touches[0]?.clientY ?? 0;
     const deltaY = currentY - touchStartYRef.current;
 
-    // När panelen är nere: svep UPPÅT (deltaY < -20) -> expandera ledtrådar mjukt
     if (deltaY < -20 && !isMobileSheetExpanded) {
       setIsMobileSheetExpanded(true);
       touchStartYRef.current = null;
-    }
-    // När panelen är uppe: svep NEDÅT (deltaY > 25) -> minimera tillbaka till kartan
-    else if (deltaY > 25 && isMobileSheetExpanded && !isSolved && !isSurrendered) {
+    } else if (deltaY > 25 && isMobileSheetExpanded && !isSolved && !isSurrendered) {
       if (touchStartScrollTopRef.current <= 0) {
         setIsMobileSheetExpanded(false);
         touchStartYRef.current = null;
@@ -458,7 +459,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Initialize Map (endast vid mount så språkbyte inte förstör och återskapar kartan)
+  // Initialize Map
   useEffect(() => {
     if (!mapContainerRef.current) return;
     if (mapRef.current) return;
@@ -466,18 +467,16 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     const map = L.map(mapContainerRef.current, {
       center: [48.8566, 2.3522],
       zoom: 4,
-      zoomControl: false, // will add custom positioned zoom
+      zoomControl: false,
       minZoom: 2,
       maxZoom: 18,
-      zoomSnap: 0.1, // Mycket finfördelad zoom (inga stora hopp!)
-      zoomDelta: 0.25, // Mjuka steg vid knappar
-      wheelPxPerZoomLevel: 180, // Mjuk och precis zoomning med mushjul
+      zoomSnap: 0.1,
+      zoomDelta: 0.25,
+      wheelPxPerZoomLevel: 180,
     });
 
-    // Zoom control at bottom left to avoid overlapping top bars
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
-    // Free tile layers: Esri World Topo Map & OpenStreetMap
     const topoLayer = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
       {
@@ -525,7 +524,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
 
   const lastFittedKeyRef = useRef<string>('');
 
-  // Säkerställ att Leaflet uppdaterar sin canvas-storlek när mobillayoutens dockade balkar ändrar höjd
   useEffect(() => {
     const timer = setTimeout(() => {
       mapRef.current?.invalidateSize();
@@ -574,7 +572,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
 
       if (dist < 8) {
         const mergedHtml = `
-          <div class="geo-marker-container geo-marker-same">
+          <div class="geo-marker-container geo-marker-same geo-pos-above">
             <div class="geo-marker-pill">
               <span class="pin-icon">🏛️</span>
               <span class="pin-place">${birthPlaceName}</span>
@@ -596,7 +594,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         }
       } else {
         const birthHtml = `
-          <div class="geo-marker-container geo-marker-birth">
+          <div class="geo-marker-container geo-marker-birth geo-pos-above">
             <div class="geo-marker-pill">
               <span class="pin-icon">🐣</span>
               <span class="pin-place">${birthPlaceName}</span>
@@ -615,7 +613,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         L.marker(birthCoord, { icon: birthIcon }).addTo(layers);
 
         const deathHtml = `
-          <div class="geo-marker-container geo-marker-death">
+          <div class="geo-marker-container geo-marker-death geo-pos-above">
             <div class="geo-marker-pill">
               <span class="pin-icon">🪦</span>
               <span class="pin-place">${deathPlaceName}</span>
@@ -642,7 +640,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         }).addTo(layers);
 
         if (shouldMoveCamera) {
-          // På mobil har kartan en egen fri yta mellan topp- och bottenbalken utan överlappande paneler!
           const bounds = L.latLngBounds([birthCoord, deathCoord]).pad(isMobile ? 0.65 : 0.8);
           map.fitBounds(bounds, {
             paddingTopLeft: isMobile ? [32, 32] : [70, 70],
@@ -654,7 +651,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
       }
     } else if (birthCoord) {
       const birthHtml = `
-        <div class="geo-marker-container geo-marker-birth">
+        <div class="geo-marker-container geo-marker-birth geo-pos-above">
           <div class="geo-marker-pill">
             <span class="pin-icon">🐣</span>
             <span class="pin-place">${birthPlaceName}</span>
@@ -676,7 +673,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
       }
     } else if (deathCoord) {
       const deathHtml = `
-        <div class="geo-marker-container geo-marker-death">
+        <div class="geo-marker-container geo-marker-death geo-pos-above">
           <div class="geo-marker-pill">
             <span class="pin-icon">🪦</span>
             <span class="pin-place">${deathPlaceName}</span>
@@ -701,13 +698,46 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     }
   }, [currentPerson, lang, isSv, isMobile, isSolved, isSurrendered]);
 
-  // Rita Spökmarkörer (Ghost Pins) för felgissade personer utan att störa kamerans fokus
+  // Rita Spökmarkörer (Ghost Pins)
   useEffect(() => {
     const ghostLayers = ghostLayerGroupRef.current;
     if (!ghostLayers) return;
 
     ghostLayers.clearLayers();
     if (!showGhostPins || wrongGuesses.length === 0) return;
+
+    const placedGhostCoords: [number, number][] = [];
+
+    const getGhostSlot = (coord: [number, number]): number => {
+      const nearby = placedGhostCoords.filter((c) => haversineKm(coord, c) < 18).length;
+      placedGhostCoords.push(coord);
+      return nearby;
+    };
+
+    const buildGhostMarkerHtml = (
+      name: string,
+      placeStr: string,
+      yearStr: string,
+      slot: number
+    ): string => {
+      const isTier2 = slot === 1;
+      const isTier3 = slot >= 2;
+      const tierClass = isTier3 ? 'geo-pos-tier3' : isTier2 ? 'geo-pos-tier2' : '';
+      const stemHtml = isTier2 || isTier3 ? '<div class="geo-marker-stem"></div>' : '';
+
+      return `
+        <div class="geo-marker-container geo-marker-ghost geo-pos-below ${tierClass}">
+          <div class="geo-marker-dot"></div>
+          ${stemHtml}
+          <div class="geo-marker-tip"></div>
+          <div class="geo-marker-pill">
+            <span class="pin-icon">👻</span>
+            <span class="pin-place">${name}${placeStr ? ` ${placeStr}` : ''}</span>
+            <span class="pin-year">${yearStr}</span>
+          </div>
+        </div>
+      `;
+    };
 
     for (const gp of wrongGuesses) {
       const gName = loc(gp.name, lang, isSv ? 'Gissning' : 'Guess');
@@ -721,47 +751,26 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
       if (gBirthCoord && gDeathCoord) {
         const dist = haversineKm(gBirthCoord, gDeathCoord);
         if (dist < 10) {
-          const html = `
-            <div class="geo-marker-container geo-marker-ghost">
-              <div class="geo-marker-pill">
-                <span class="pin-icon">👻</span>
-                <span class="pin-place">${gName}${gBirthPlace ? ` · ${gBirthPlace}` : ''}</span>
-                <span class="pin-year">${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}</span>
-              </div>
-              <div class="geo-marker-tip"></div>
-              <div class="geo-marker-dot"></div>
-            </div>
-          `;
+          const slot = getGhostSlot(gBirthCoord);
+          const placeStr = gBirthPlace ? `· ${gBirthPlace}` : '';
+          const yearStr = `${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}`;
+          const html = buildGhostMarkerHtml(gName, placeStr, yearStr, slot);
           L.marker(gBirthCoord, {
             icon: L.divIcon({ html, className: 'custom-geo-marker', iconSize: [0, 0], iconAnchor: [0, 0] }),
           }).addTo(ghostLayers);
         } else {
-          const birthHtml = `
-            <div class="geo-marker-container geo-marker-ghost">
-              <div class="geo-marker-pill">
-                <span class="pin-icon">👻</span>
-                <span class="pin-place">${gName}${gBirthPlace ? ` (${gBirthPlace})` : ''}</span>
-                <span class="pin-year">🐣 ${gBirthYear}</span>
-              </div>
-              <div class="geo-marker-tip"></div>
-              <div class="geo-marker-dot"></div>
-            </div>
-          `;
+          const birthSlot = getGhostSlot(gBirthCoord);
+          const birthPlaceStr = gBirthPlace ? `(${gBirthPlace})` : '';
+          const birthYearStr = `🐣 ${gBirthYear}`;
+          const birthHtml = buildGhostMarkerHtml(gName, birthPlaceStr, birthYearStr, birthSlot);
           L.marker(gBirthCoord, {
             icon: L.divIcon({ html: birthHtml, className: 'custom-geo-marker', iconSize: [0, 0], iconAnchor: [0, 0] }),
           }).addTo(ghostLayers);
 
-          const deathHtml = `
-            <div class="geo-marker-container geo-marker-ghost">
-              <div class="geo-marker-pill">
-                <span class="pin-icon">👻</span>
-                <span class="pin-place">${gName}${gDeathPlace ? ` (${gDeathPlace})` : ''}</span>
-                <span class="pin-year">🪦 ${gDeathYear ?? (isSv ? 'nu' : 'now')}</span>
-              </div>
-              <div class="geo-marker-tip"></div>
-              <div class="geo-marker-dot"></div>
-            </div>
-          `;
+          const deathSlot = getGhostSlot(gDeathCoord);
+          const deathPlaceStr = gDeathPlace ? `(${gDeathPlace})` : '';
+          const deathYearStr = `🪦 ${gDeathYear ?? (isSv ? 'nu' : 'now')}`;
+          const deathHtml = buildGhostMarkerHtml(gName, deathPlaceStr, deathYearStr, deathSlot);
           L.marker(gDeathCoord, {
             icon: L.divIcon({ html: deathHtml, className: 'custom-geo-marker', iconSize: [0, 0], iconAnchor: [0, 0] }),
           }).addTo(ghostLayers);
@@ -775,32 +784,18 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
           }).addTo(ghostLayers);
         }
       } else if (gBirthCoord) {
-        const birthHtml = `
-          <div class="geo-marker-container geo-marker-ghost">
-            <div class="geo-marker-pill">
-              <span class="pin-icon">👻</span>
-              <span class="pin-place">${gName}${gBirthPlace ? ` · ${gBirthPlace}` : ''}</span>
-              <span class="pin-year">${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}</span>
-            </div>
-            <div class="geo-marker-tip"></div>
-            <div class="geo-marker-dot"></div>
-          </div>
-        `;
+        const slot = getGhostSlot(gBirthCoord);
+        const placeStr = gBirthPlace ? `· ${gBirthPlace}` : '';
+        const yearStr = `${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}`;
+        const birthHtml = buildGhostMarkerHtml(gName, placeStr, yearStr, slot);
         L.marker(gBirthCoord, {
           icon: L.divIcon({ html: birthHtml, className: 'custom-geo-marker', iconSize: [0, 0], iconAnchor: [0, 0] }),
         }).addTo(ghostLayers);
       } else if (gDeathCoord) {
-        const deathHtml = `
-          <div class="geo-marker-container geo-marker-ghost">
-            <div class="geo-marker-pill">
-              <span class="pin-icon">👻</span>
-              <span class="pin-place">${gName}${gDeathPlace ? ` · ${gDeathPlace}` : ''}</span>
-              <span class="pin-year">${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}</span>
-            </div>
-            <div class="geo-marker-tip"></div>
-            <div class="geo-marker-dot"></div>
-          </div>
-        `;
+        const slot = getGhostSlot(gDeathCoord);
+        const placeStr = gDeathPlace ? `· ${gDeathPlace}` : '';
+        const yearStr = `${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}`;
+        const deathHtml = buildGhostMarkerHtml(gName, placeStr, yearStr, slot);
         L.marker(gDeathCoord, {
           icon: L.divIcon({ html: deathHtml, className: 'custom-geo-marker', iconSize: [0, 0], iconAnchor: [0, 0] }),
         }).addTo(ghostLayers);
@@ -838,19 +833,21 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     return source[Math.floor(Math.random() * source.length)] || allPeople[0]!;
   };
 
-  const handleNextPerson = (specified?: Person) => {
+  const handleNextPerson = (specified?: Person, overridePool?: Person[]) => {
     let next: Person;
     if (specified) {
       next = specified;
     } else {
-      const candidates = eligiblePeople.filter((p) => p.id !== currentPerson.id);
-      next = pickRandomPreferUnsolved(candidates);
+      const pool = overridePool ?? eligiblePeople;
+      const candidates = pool.filter((p) => p.id !== currentPerson.id);
+      next = pickRandomPreferUnsolved(candidates.length > 0 ? candidates : pool);
     }
     setCurrentPerson(next);
     setPurchasedClues(new Set());
     setExpandedClues(new Set(getFreeClues(next)));
     setIsSolved(false);
     setIsSurrendered(false);
+    setConfirmingSurrender(false);
     setEarnedRoundScore(null);
     setDeductionsAtEnd(null);
     setSearchQuery('');
@@ -862,7 +859,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     setIsMobileSheetExpanded(false);
   };
 
-  // Om användaren väljer "Spela som gåta i GeoGuesser" från PersonModal när GeoGuesser redan varit monterad
+  // Om användaren väljer "Spela som gåta i GeoGuesser" från PersonModal
   useEffect(() => {
     if (!initialPersonId) return;
     const found = allPeople.find((p) => p.id === initialPersonId);
@@ -874,87 +871,114 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     }
   }, [initialPersonId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const filterPeopleWith = (
-    tiers: Tier[],
-    centuries: string[],
-    statuses: LifeStatusOption[],
-    countries: string[],
-    cMode: CountryMatchMode,
-    bothCoords: boolean
-  ) =>
-    allPeople.filter((p) => {
-      if (!matchesTiers(p, tiers)) return false;
-      if (!matchesCenturies(p, centuries)) return false;
-      if (!matchesLifeStatuses(p, statuses)) return false;
-      if (!matchesCountries(p, countries, cMode)) return false;
-      if (!p.birthPlace?.coord && !p.deathPlace?.coord) return false;
-      if (bothCoords && (!p.birthPlace?.coord || (!p.deathPlace?.coord && p.deathDate))) return false;
-      return true;
-    });
+  const handleApplyFreePlay = (nextFilters: GameFilters) => {
+    setSelectedTiers(nextFilters.tiers);
+    setSelectedCenturies(nextFilters.centuries);
+    setLifeStatuses(nextFilters.lifeStatuses);
+    setSelectedCountries(nextFilters.countries);
+    setCountryMatchMode(nextFilters.countryMatchMode);
+    setRequireBothCoords(nextFilters.requireBothCoords);
+    setSetupModalMode(null);
 
-  const handleTierToggle = (tier: Tier) => {
-    if (isMatchActive) return;
-    const nextTiers = toggleTier(selectedTiers, tier);
-    setSelectedTiers(nextTiers);
-    const candidates = filterPeopleWith(nextTiers, selectedCenturies, lifeStatuses, selectedCountries, countryMatchMode, requireBothCoords);
-    if (candidates.length > 0 && !matchesTiers(currentPerson, nextTiers)) {
-      handleNextPerson(candidates[Math.floor(Math.random() * candidates.length)]!);
+    const candidates = filterPeopleWith(
+      nextFilters.tiers,
+      nextFilters.centuries,
+      nextFilters.lifeStatuses,
+      nextFilters.countries,
+      nextFilters.countryMatchMode,
+      nextFilters.requireBothCoords
+    );
+    const currentMatches = candidates.some((p) => p.id === currentPerson.id);
+    if (candidates.length > 0 && !currentMatches) {
+      handleNextPerson(pickRandomPreferUnsolved(candidates), candidates);
     }
   };
 
-  const handleCenturyToggle = (century: string) => {
-    if (isMatchActive) return;
-    const nextCenturies = toggleCentury(selectedCenturies, century);
-    setSelectedCenturies(nextCenturies);
-    const candidates = filterPeopleWith(selectedTiers, nextCenturies, lifeStatuses, selectedCountries, countryMatchMode, requireBothCoords);
-    if (candidates.length > 0 && !matchesCenturies(currentPerson, nextCenturies)) {
-      handleNextPerson(candidates[Math.floor(Math.random() * candidates.length)]!);
+  const handleStartMatch = (nextFilters: GameFilters) => {
+    const candidates = filterPeopleWith(
+      nextFilters.tiers,
+      nextFilters.centuries,
+      nextFilters.lifeStatuses,
+      nextFilters.countries,
+      nextFilters.countryMatchMode,
+      nextFilters.requireBothCoords
+    );
+
+    if (candidates.length < 5) return;
+
+    const unsolved = solvedPersonIds ? candidates.filter((p) => !solvedPersonIds.has(p.id)) : candidates;
+    const pool = unsolved.length >= 5 ? unsolved : candidates;
+    const shuffled = [...pool].sort(() => 0.5 - Math.random());
+    const five = shuffled.slice(0, 5);
+
+    setSelectedTiers(nextFilters.tiers);
+    setSelectedCenturies(nextFilters.centuries);
+    setLifeStatuses(nextFilters.lifeStatuses);
+    setSelectedCountries(nextFilters.countries);
+    setCountryMatchMode(nextFilters.countryMatchMode);
+    setRequireBothCoords(nextFilters.requireBothCoords);
+
+    setMatchRounds(five);
+    setCurrentRoundIndex(0);
+    setMatchResults([]);
+    setIsMatchActive(true);
+    setIsMatchSummaryOpen(false);
+    setConfirmingCancelMatch(false);
+    setSetupModalMode(null);
+    if (activeCustomQuiz) onExitCustomQuiz?.();
+    setActiveCustomQuiz(null);
+    setCustomQuizSubmission(null);
+
+    handleNextPerson(five[0]);
+  };
+
+  /** Startar (eller startar om) ett eget quiz med personerna i skaparens ordning. */
+  const startCustomQuiz = (quiz: { id: string; name: string }, persons: Person[]) => {
+    if (persons.length === 0) return;
+    setMatchRounds(persons);
+    setCurrentRoundIndex(0);
+    setMatchResults([]);
+    setIsMatchActive(true);
+    setIsMatchSummaryOpen(false);
+    setConfirmingCancelMatch(false);
+    setSetupModalMode(null);
+    setActiveCustomQuiz({ id: quiz.id, name: quiz.name });
+    setCustomQuizSubmission(null);
+    handleNextPerson(persons[0]);
+  };
+
+  useEffect(() => {
+    if (!customQuiz) return;
+    const { quiz } = customQuiz;
+    if (isMatchActive && activeCustomQuiz?.id === quiz.id && matchRounds.length === quiz.personIds.length) return;
+    const byId = new Map(allPeople.map((p) => [p.id, p]));
+    const persons = quiz.personIds.map((id) => byId.get(id)).filter((p): p is Person => !!p);
+    startCustomQuiz(quiz, persons);
+  }, [customQuiz?.startNonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleNextMatchRound = () => {
+    if (currentRoundIndex < lastRoundIndex) {
+      const nextIdx = currentRoundIndex + 1;
+      setCurrentRoundIndex(nextIdx);
+      handleNextPerson(matchRounds[nextIdx]);
+    } else {
+      setIsMatchSummaryOpen(true);
     }
   };
 
-  const handleLifeStatusToggle = (status: LifeStatusOption) => {
-    if (isMatchActive) return;
-    const nextStatuses = toggleLifeStatus(lifeStatuses, status);
-    setLifeStatuses(nextStatuses);
-    // Om endast "Nu levande" är valt och epokfiltret bara har sekler före 1900, nollställ epokfiltret så det finns kandidater
-    const onlyLiving = nextStatuses.length === 1 && nextStatuses[0] === 'living';
-    const nextCenturies =
-      onlyLiving && selectedCenturies.length > 0 && !selectedCenturies.some((c) => c === '1900' || c === '2000')
-        ? []
-        : selectedCenturies;
-    if (nextCenturies !== selectedCenturies) {
-      setSelectedCenturies(nextCenturies);
-    }
-    const candidates = filterPeopleWith(selectedTiers, nextCenturies, nextStatuses, selectedCountries, countryMatchMode, requireBothCoords);
-    if (candidates.length > 0 && !matchesLifeStatuses(currentPerson, nextStatuses)) {
-      handleNextPerson(candidates[Math.floor(Math.random() * candidates.length)]!);
-    }
+  const cancelMatch = () => {
+    setIsMatchActive(false);
+    setMatchRounds([]);
+    setMatchResults([]);
+    setCurrentRoundIndex(0);
+    setIsMatchSummaryOpen(false);
+    setConfirmingCancelMatch(false);
+    if (activeCustomQuiz) onExitCustomQuiz?.();
+    setActiveCustomQuiz(null);
+    setCustomQuizSubmission(null);
   };
 
-  const handleCountryToggle = (countryId: string) => {
-    if (isMatchActive) return;
-    const nextCountries = countryId === 'all' ? [] : toggleCountry(selectedCountries, countryId);
-    setSelectedCountries(nextCountries);
-    const candidates = filterPeopleWith(selectedTiers, selectedCenturies, lifeStatuses, nextCountries, countryMatchMode, requireBothCoords);
-    if (candidates.length > 0 && !matchesCountries(currentPerson, nextCountries, countryMatchMode)) {
-      handleNextPerson(candidates[Math.floor(Math.random() * candidates.length)]!);
-    }
-  };
-
-  const handleCountryMatchModeChange = (nextMode: CountryMatchMode) => {
-    if (isMatchActive) return;
-    setCountryMatchMode(nextMode);
-    const candidates = filterPeopleWith(selectedTiers, selectedCenturies, lifeStatuses, selectedCountries, nextMode, requireBothCoords);
-    if (candidates.length > 0 && !matchesCountries(currentPerson, selectedCountries, nextMode)) {
-      handleNextPerson(candidates[Math.floor(Math.random() * candidates.length)]!);
-    }
-  };
-
-  const handleSwedishToggle = () => {
-    handleCountryToggle('Q34');
-  };
-
-  // Data helpers (behövs för att avgöra vilka ledtrådar som finns tillgängliga för aktuell person)
+  // Data helpers
   const name = loc(currentPerson.name, lang, isSv ? 'Okänd' : 'Unknown');
   const desc = loc(currentPerson.description, lang);
   const birthPlace = currentPerson.birthPlace;
@@ -970,63 +994,15 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   const lifespan = deathYear ? deathYear - birthYear : new Date().getFullYear() - birthYear;
   const distanceKm = birthCoord && deathCoord ? haversineKm(birthCoord, deathCoord) : null;
 
-  const occupations = currentPerson.occupations
-    .map((o) => loc(o.name, lang))
-    .filter(Boolean);
-  const citizenship = currentPerson.citizenship
-    .map((c) => loc(c.name, lang))
-    .filter(Boolean);
-  const works = currentPerson.notableWorks
-    .map((w) => loc(w.name, lang))
-    .filter(Boolean);
+  const occupations = currentPerson.occupations.map((o) => loc(o.name, lang)).filter(Boolean);
+  const citizenship = currentPerson.citizenship.map((c) => loc(c.name, lang)).filter(Boolean);
+  const works = currentPerson.notableWorks.map((w) => loc(w.name, lang)).filter(Boolean);
 
-  // Jämförelsekort för alla felaktiga gissningar under pågående rond
   const guessFeedbacks = useMemo(
     () => wrongGuesses.map((gp) => compareGuess(gp, currentPerson, lang)),
     [wrongGuesses, currentPerson, lang]
   );
 
-  // Härledda ledtråds-badges från nära gissningar
-  const deducedProfileHint = useMemo(() => {
-    const parts: string[] = [];
-    const seen = new Set<string>();
-    for (const fb of guessFeedbacks) {
-      for (const cat of fb.sharedCategories) {
-        const info = QUIZ_CATEGORIES[cat];
-        if (info && !seen.has(cat)) {
-          seen.add(cat);
-          parts.push(`${info.icon} ${info[lang] || info.sv}`);
-        }
-      }
-      if (fb.matchedGenderLabel && !seen.has('gender')) {
-        seen.add('gender');
-        parts.push(fb.matchedGenderLabel);
-      }
-      for (const cit of fb.sharedCitizenships) {
-        if (!seen.has(cit)) {
-          seen.add(cit);
-          parts.push(cit);
-        }
-      }
-    }
-    return parts.length > 0 ? parts.slice(0, 3).join(' · ') : null;
-  }, [guessFeedbacks, lang]);
-
-  const deducedOccupationHint = useMemo(() => {
-    const seen = new Set<string>();
-    const list: string[] = [];
-    for (const fb of guessFeedbacks) {
-      for (const occ of fb.sharedOccupations) {
-        if (!seen.has(occ)) {
-          seen.add(occ);
-          list.push(occ.charAt(0).toUpperCase() + occ.slice(1));
-        }
-      }
-    }
-    return list.length > 0 ? list.slice(0, 2).join(', ') : null;
-  }, [guessFeedbacks]);
-
-  // Vilka ledtrådar som faktiskt har data för aktuell person (5-stegsstege)
   const availableClues = useMemo<ClueType[]>(() => {
     const list: ClueType[] = ['profile'];
     if (occupations.length > 0 || desc) list.push('occupation');
@@ -1037,6 +1013,11 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   }, [occupations.length, desc, works.length, currentPerson.image?.thumb]);
 
   const freeClues = useMemo(() => new Set(getFreeClues(currentPerson)), [currentPerson]);
+
+  const revealedCluesCount = useMemo(
+    () => availableClues.filter((c) => purchasedClues.has(c) || freeClues.has(c)).length,
+    [availableClues, purchasedClues, freeClues]
+  );
 
   const toggleClue = (type: ClueType) => {
     if (!isSolved && !isSurrendered && !purchasedClues.has(type) && !freeClues.has(type)) {
@@ -1053,7 +1034,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
       return;
     }
 
-    // Om ledtråden redan är köpt eller om gåtan är över: växla bara expanderat läge (ingen poängåterbetalning!)
     setExpandedClues((prev) => {
       const next = new Set(prev);
       if (next.has(type)) {
@@ -1089,6 +1069,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
       setEarnedRoundScore(finalScore);
       setDeductionsAtEnd({ cluesCost, wrongCost });
       setIsSolved(true);
+      setConfirmingSurrender(false);
 
       onRoundComplete?.({
         personId: currentPerson.id,
@@ -1111,7 +1092,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         const updatedResults = [...matchResults, newResult];
         setMatchResults(updatedResults);
 
-        if (currentRoundIndex === 4) {
+        if (currentRoundIndex === lastRoundIndex) {
           onMatchComplete?.({
             totalScore: updatedResults.reduce((acc, r) => acc + r.score, 0),
             solvedCount: updatedResults.filter((r) => r.isSolved).length,
@@ -1128,8 +1109,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         }
       }
 
-      // Avslöja alla tillgängliga ledtrådar för fri läsning efter rätt svar utan att påverka poängen
-      setExpandedClues(new Set(availableClues));
       setIsSidebarOpen(true);
       setIsMobileSheetExpanded(true);
       setTimeout(() => sheetScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }), 30);
@@ -1144,6 +1123,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     const cluesCost = Array.from(purchasedClues).reduce((sum, c) => sum + (CLUE_COSTS[c] ?? 0), 0);
     const wrongCost = wrongGuesses.length * WRONG_GUESS_PENALTY;
     setIsSurrendered(true);
+    setConfirmingSurrender(false);
     setEarnedRoundScore(0);
     setDeductionsAtEnd({ cluesCost, wrongCost });
 
@@ -1168,7 +1148,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
       const updatedResults = [...matchResults, newResult];
       setMatchResults(updatedResults);
 
-      if (currentRoundIndex === 4) {
+      if (currentRoundIndex === lastRoundIndex) {
         onMatchComplete?.({
           totalScore: updatedResults.reduce((acc, r) => acc + r.score, 0),
           solvedCount: updatedResults.filter((r) => r.isSolved).length,
@@ -1184,63 +1164,10 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         });
       }
     }
-    setExpandedClues(new Set(availableClues));
+
     setIsSidebarOpen(true);
     setIsMobileSheetExpanded(true);
     setTimeout(() => sheetScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }), 30);
-  };
-
-  const startMatch = (
-    centuries: string[],
-    tiers: Tier[],
-    statuses: LifeStatusOption[],
-    countries: string[],
-    cMode: CountryMatchMode
-  ) => {
-    const candidates = filterPeopleWith(tiers, centuries, statuses, countries, cMode, requireBothCoords);
-
-    if (candidates.length < 5) {
-      alert(isSv ? 'För få personer matchar filtret för en match på 5 ronder (behövs minst 5).' : 'Not enough people match the filter for a 5-round match (at least 5 needed).');
-      return;
-    }
-
-    const unsolved = solvedPersonIds ? candidates.filter((p) => !solvedPersonIds.has(p.id)) : candidates;
-    const pool = unsolved.length >= 5 ? unsolved : candidates;
-    const shuffled = [...pool].sort(() => 0.5 - Math.random());
-    const five = shuffled.slice(0, 5);
-
-    setSelectedCenturies(centuries);
-    setSelectedTiers(tiers);
-    setLifeStatuses(statuses);
-    setSelectedCountries(countries);
-    setCountryMatchMode(cMode);
-
-    setMatchRounds(five);
-    setCurrentRoundIndex(0);
-    setMatchResults([]);
-    setIsMatchActive(true);
-    setIsMatchSummaryOpen(false);
-    setShowMatchModal(false);
-
-    handleNextPerson(five[0]);
-  };
-
-  const handleNextMatchRound = () => {
-    if (currentRoundIndex < 4) {
-      const nextIdx = currentRoundIndex + 1;
-      setCurrentRoundIndex(nextIdx);
-      handleNextPerson(matchRounds[nextIdx]);
-    } else {
-      setIsMatchSummaryOpen(true);
-    }
-  };
-
-  const cancelMatch = () => {
-    setIsMatchActive(false);
-    setMatchRounds([]);
-    setMatchResults([]);
-    setCurrentRoundIndex(0);
-    setIsMatchSummaryOpen(false);
   };
 
   const suggestions = useMemo(() => {
@@ -1248,7 +1175,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     return searchPeopleForgiving(searchQuery, allPeople, 6);
   }, [searchQuery, allPeople, isSolved, isSurrendered]);
 
-  // Hämta Wikipedia-ingress (lokalt i minnet eller fallback från API) när ledtråden öppnas eller när gåtan är avslutad
+  // Hämta Wikipedia-ingress när ledtråden öppnas eller när gåtan är avslutad
   useEffect(() => {
     if (!purchasedClues.has('wikiSummary') && !expandedClues.has('wikiSummary') && !isSolved && !isSurrendered) return;
     if (wikiData || wikiLoading) return;
@@ -1266,32 +1193,51 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   const sanitizedWikiSummary = wikiData?.sanitized || '';
   const wikiSummary = wikiData?.raw || null;
   const wikiTitle = wikiData?.title || currentPerson.wiki[lang] || currentPerson.wiki.sv || currentPerson.wiki.en;
-  const wikiDomain = wikiData?.lang || (currentPerson.wiki[lang] ? lang : (currentPerson.wiki.sv ? 'sv' : 'en'));
+  const wikiDomain = wikiData?.lang || (currentPerson.wiki[lang] ? lang : currentPerson.wiki.sv ? 'sv' : 'en');
   const wikiUrl = wikiTitle
     ? `https://${wikiDomain}.wikipedia.org/wiki/${encodeURIComponent(wikiTitle)}`
     : undefined;
 
-  const matchCandidatesCount = useMemo(() => {
-    return allPeople.filter((p) => {
-      if (!matchesTiers(p, matchTiers)) return false;
-      if (!matchesCenturies(p, matchCenturies)) return false;
-      if (!matchesLifeStatuses(p, matchLifeStatuses)) return false;
-      if (!matchesCountries(p, matchCountries, matchCountryMatchMode)) return false;
-      if (!p.birthPlace?.coord && !p.deathPlace?.coord) return false;
-      if (requireBothCoords && (!p.birthPlace?.coord || (!p.deathPlace?.coord && p.deathDate))) return false;
-      return true;
-    }).length;
-  }, [allPeople, matchTiers, matchCenturies, matchLifeStatuses, matchCountries, matchCountryMatchMode, requireBothCoords]);
+  // Kompakt sammanfattning för den flytande inställningspillen
+  const filterSummaryText = useMemo(() => {
+    const tierPart = (() => {
+      const hasS = selectedTiers.includes('standard');
+      const hasH = selectedTiers.includes('hard');
+      const hasVH = selectedTiers.includes('very_hard');
+      if (hasS && !hasH && !hasVH) return '⭐ Standard';
+      if (hasS && hasH && !hasVH) return isSv ? '🔥 Svår' : '🔥 Hard';
+      if (hasS && hasH && hasVH) return isSv ? '⚡ Mycket svår' : '⚡ Very Hard';
+      return selectedTiers
+        .map((t) => (t === 'standard' ? '⭐' : t === 'hard' ? '🔥' : '⚡'))
+        .join('');
+    })();
 
-  const availableMatchCountries = useMemo(
-    () => extractAvailableCountries(allPeople, lang, matchCountryMatchMode),
-    [allPeople, lang, matchCountryMatchMode]
-  );
+    const parts = [tierPart];
+    if (lifeStatuses.length === 1 && lifeStatuses[0] === 'living') {
+      parts.push(isSv ? 'Nu levande' : 'Living');
+    } else if (lifeStatuses.length === 2) {
+      parts.push(isSv ? 'Alla tider' : 'All');
+    }
+    if (selectedCountries.length === 1) {
+      const flag = COUNTRY_FLAGS[selectedCountries[0]!] ?? '🌍';
+      parts.push(flag);
+    } else if (selectedCountries.length > 1) {
+      parts.push(`${selectedCountries.length} ${isSv ? 'länder' : 'countries'}`);
+    }
+    if (selectedCenturies.length > 0) {
+      parts.push(`${selectedCenturies.length} ${isSv ? 'ep.' : 'era'}`);
+    }
+    return parts.join(' · ');
+  }, [selectedTiers, lifeStatuses, selectedCountries, selectedCenturies, isSv]);
 
-  const availableFreePlayCountries = useMemo(
-    () => extractAvailableCountries(allPeople, lang, countryMatchMode),
-    [allPeople, lang, countryMatchMode]
-  );
+  const currentFilters: GameFilters = {
+    tiers: selectedTiers,
+    centuries: selectedCenturies,
+    lifeStatuses,
+    countries: selectedCountries,
+    countryMatchMode,
+    requireBothCoords,
+  };
 
   return (
     <div
@@ -1304,7 +1250,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         flexDirection: 'column',
       }}
     >
-      {/* MOBIL ZON 1: DOCKAD TOPPBALK MED LIVSRESA, SNABBKONTROLLER & SÖKFÄLT HÖGST UPP (TANGENTBORDSSÄKER!) */}
+      {/* MOBIL ZON 1: DOCKAD TOPPBALK MED LIVSRESA, SNABBKONTROLLER & SÖKFÄLT */}
       {isMobile && (
         <div
           style={{
@@ -1319,7 +1265,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
             gap: '7px',
           }}
         >
-          {/* Rad 1: Livsresa (Född -> Död + Ålder) & Snabbknappar */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
             <div
               style={{
@@ -1332,7 +1277,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 scrollbarWidth: 'none',
               }}
             >
-              {/* Född */}
               <div
                 style={{
                   display: 'inline-flex',
@@ -1346,13 +1290,13 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 }}
               >
                 <span style={{ fontSize: '0.88rem' }}>🐣</span>
-                <strong style={{ color: '#166534', fontWeight: 900, fontSize: '0.88rem' }}>{birthYear}</strong>
+                <strong style={{ color: '#166534', fontWeight: 900, fontSize: '0.86rem' }}>{birthYear}</strong>
                 <span
                   style={{
                     color: '#0f172a',
                     fontWeight: 700,
-                    fontSize: '0.84rem',
-                    maxWidth: '92px',
+                    fontSize: '0.82rem',
+                    maxWidth: '90px',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
@@ -1362,9 +1306,8 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 </span>
               </div>
 
-              <span style={{ color: '#94a3b8', fontWeight: 900, fontSize: '0.82rem', flexShrink: 0 }}>➔</span>
+              <span style={{ color: '#94a3b8', fontWeight: 900, fontSize: '0.8rem', flexShrink: 0 }}>➔</span>
 
-              {/* Död */}
               <div
                 style={{
                   display: 'inline-flex',
@@ -1378,7 +1321,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 }}
               >
                 <span style={{ fontSize: '0.88rem' }}>{isLiving ? '❤️' : '🪦'}</span>
-                <strong style={{ color: isLiving ? '#be123c' : '#991b1b', fontWeight: 900, fontSize: '0.88rem' }}>
+                <strong style={{ color: isLiving ? '#be123c' : '#991b1b', fontWeight: 900, fontSize: '0.86rem' }}>
                   {isLiving ? (isSv ? 'Nu' : 'Now') : deathYear}
                 </strong>
                 {!isLiving && (
@@ -1386,8 +1329,8 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                     style={{
                       color: '#0f172a',
                       fontWeight: 700,
-                      fontSize: '0.84rem',
-                      maxWidth: '92px',
+                      fontSize: '0.82rem',
+                      maxWidth: '90px',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
@@ -1398,7 +1341,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 )}
               </div>
 
-              {/* Ålder */}
               <span
                 style={{
                   background: '#eff6ff',
@@ -1407,7 +1349,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                   padding: '4px 7px',
                   borderRadius: '999px',
                   fontWeight: 800,
-                  fontSize: '0.78rem',
+                  fontSize: '0.76rem',
                   flexShrink: 0,
                 }}
               >
@@ -1415,48 +1357,72 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
               </span>
             </div>
 
-            {/* Snabbknappar (Filter, Ny, Match) */}
+            {/* Snabbknappar: Inställningar/Match + Ny gåta */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
-              {!isMatchActive && (
-                <>
+              {isMatchActive ? (
+                confirmingCancelMatch ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <button
+                      type="button"
+                      onClick={cancelMatch}
+                      style={{
+                        minHeight: '32px',
+                        padding: '4px 8px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: '#dc2626',
+                        color: '#fff',
+                        fontWeight: 800,
+                        fontSize: '0.74rem',
+                      }}
+                    >
+                      {isSv ? 'Avbryt?' : 'Quit?'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingCancelMatch(false)}
+                      style={{
+                        minHeight: '32px',
+                        padding: '4px 7px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)',
+                        background: '#fff',
+                        color: 'var(--text-secondary)',
+                        fontWeight: 700,
+                        fontSize: '0.74rem',
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ) : (
                   <button
-                    onClick={() => setShowMobileFilterModal(true)}
+                    type="button"
+                    onClick={() => setConfirmingCancelMatch(true)}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
                       gap: '4px',
                       minHeight: '34px',
                       padding: '5px 9px',
                       borderRadius: '10px',
-                      background:
-                        selectedCenturies.length > 0 ||
-                        !(selectedTiers.length === 1 && selectedTiers[0] === 'standard') ||
-                        !(lifeStatuses.length === 1 && lifeStatuses[0] === 'historical') ||
-                        selectedCountries.length > 0 ||
-                        !requireBothCoords
-                          ? 'var(--accent-blue)'
-                          : '#f8fafc',
-                      color:
-                        selectedCenturies.length > 0 ||
-                        !(selectedTiers.length === 1 && selectedTiers[0] === 'standard') ||
-                        !(lifeStatuses.length === 1 && lifeStatuses[0] === 'historical') ||
-                        selectedCountries.length > 0 ||
-                        !requireBothCoords
-                          ? '#fff'
-                          : 'var(--text-primary)',
-                      border: '1px solid var(--border-color)',
+                      background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
+                      color: '#fff',
+                      border: 'none',
                       fontWeight: 800,
-                      fontSize: '0.78rem',
-                      cursor: 'pointer',
+                      fontSize: '0.76rem',
                     }}
-                    title={isSv ? 'Filter' : 'Filters'}
+                    title={isSv ? 'Match pågår – tryck för att avbryta' : 'Match active – tap to cancel'}
                   >
-                    <SlidersHorizontal size={14} />
+                    <Trophy size={13} style={{ color: '#fbbf24' }} />
+                    <span>{currentRoundIndex + 1}/{matchLength}</span>
                   </button>
-
+                )
+              ) : (
+                <>
                   <button
-                    onClick={() => handleNextPerson()}
+                    type="button"
+                    onClick={() => setSetupModalMode('freeplay')}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -1470,7 +1436,27 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                       border: '1px solid var(--border-color)',
                       fontWeight: 800,
                       fontSize: '0.78rem',
-                      cursor: 'pointer',
+                    }}
+                    title={isSv ? 'Spelläge & filter' : 'Game mode & filters'}
+                  >
+                    <SlidersHorizontal size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleNextPerson()}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minHeight: '34px',
+                      padding: '5px 9px',
+                      borderRadius: '10px',
+                      background: '#f8fafc',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--border-color)',
+                      fontWeight: 800,
+                      fontSize: '0.78rem',
                     }}
                     title={isSv ? 'Ny gåta' : 'New puzzle'}
                   >
@@ -1478,46 +1464,9 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                   </button>
                 </>
               )}
-
-              <button
-                onClick={() => {
-                  if (isMatchActive) {
-                    if (confirm(isSv ? 'Avbryta matchen?' : 'Cancel match?')) {
-                      cancelMatch();
-                    }
-                  } else {
-                    setMatchCenturies(selectedCenturies);
-                    setMatchTiers(selectedTiers);
-                    setMatchLifeStatuses(lifeStatuses);
-                    setMatchCountries(selectedCountries);
-                    setMatchCountryMatchMode(countryMatchMode);
-                    setShowMatchModal(true);
-                  }
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                  minHeight: '34px',
-                  padding: '5px 9px',
-                  borderRadius: '10px',
-                  background: isMatchActive ? 'linear-gradient(135deg, #1e3a8a, #2563eb)' : '#eff6ff',
-                  color: isMatchActive ? '#fff' : '#1e3a8a',
-                  border: isMatchActive ? 'none' : '1px solid #bfdbfe',
-                  fontWeight: 800,
-                  fontSize: '0.78rem',
-                  cursor: 'pointer',
-                }}
-                title="Match"
-              >
-                <Trophy size={14} style={{ color: isMatchActive ? '#fbbf24' : '#2563eb' }} />
-                {isMatchActive && <span>{currentRoundIndex + 1}/5</span>}
-              </button>
             </div>
           </div>
 
-          {/* Eventuell varning om en ort saknar koordinater */}
           {(!birthCoord || (!deathCoord && !isLiving)) && (
             <div
               style={{
@@ -1526,7 +1475,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 border: '1px solid #fde68a',
                 padding: '3px 10px',
                 borderRadius: '8px',
-                fontSize: '0.76rem',
+                fontSize: '0.74rem',
                 fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
@@ -1550,132 +1499,22 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
             </div>
           )}
 
-          {/* Rad 2: Topp-dockat Sökfält (under pågående gissning) ELLER Snabb resultatrad (efter avslutad gåta) */}
           {!isSolved && !isSurrendered ? (
-            <div style={{ position: 'relative' }}>
-              <Search
-                size={18}
-                style={{
-                  position: 'absolute',
-                  left: '12px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: 'var(--accent-blue)',
-                  pointerEvents: 'none',
-                }}
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setShowSuggestions(true);
-                }}
-                onFocus={() => setShowSuggestions(true)}
-                placeholder={isSv ? 'Gissa vem personen är...' : 'Guess who it is...'}
-                style={{
-                  width: '100%',
-                  padding: '10px 38px 10px 38px',
-                  borderRadius: '10px',
-                  border: '2px solid var(--border-focus)',
-                  fontSize: '16px',
-                  fontWeight: 600,
-                  outline: 'none',
-                  background: '#fcfaf5',
-                  color: '#0f172a',
-                }}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  style={{
-                    position: 'absolute',
-                    right: '4px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    width: '34px',
-                    height: '34px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <X size={18} />
-                </button>
-              )}
-
-              {/* Autocomplete-dropdown öppnas NEDÅT från topp-sökfältet så tangentbordet aldrig täcker den! */}
-              {showSuggestions && suggestions.length > 0 && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 5px)',
-                    left: 0,
-                    right: 0,
-                    background: '#ffffff',
-                    borderRadius: '12px',
-                    border: '2px solid var(--accent-blue)',
-                    boxShadow: '0 14px 36px rgba(0, 0, 0, 0.28)',
-                    zIndex: 9999,
-                    maxHeight: '220px',
-                    overflowY: 'auto',
-                  }}
-                >
-                  {suggestions.map((p) => {
-                    const pName = loc(p.name, lang, isSv ? 'Okänd' : 'Unknown');
-                    const alreadyGuessed = wrongGuesses.some((wg) => wg.id === p.id);
-                    return (
-                      <div
-                        key={p.id}
-                        onClick={() => {
-                          if (!alreadyGuessed) handleSelectGuess(p);
-                        }}
-                        style={{
-                          padding: '12px 14px',
-                          minHeight: '46px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          borderBottom: '1px solid #f1f5f9',
-                          cursor: alreadyGuessed ? 'not-allowed' : 'pointer',
-                          background: alreadyGuessed ? '#f8fafc' : '#ffffff',
-                          opacity: alreadyGuessed ? 0.6 : 1,
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                          <span style={{ fontSize: '1.1rem', flexShrink: 0 }}>{alreadyGuessed ? '👻' : '👤'}</span>
-                          <span style={{ fontWeight: 800, fontSize: '0.96rem', color: '#0f172a' }}>{pName}</span>
-                        </div>
-                        {alreadyGuessed ? (
-                          <span style={{ fontSize: '0.78rem', color: '#94a3b8', fontWeight: 700, flexShrink: 0 }}>
-                            {isSv ? 'Redan gissad' : 'Guessed'}
-                          </span>
-                        ) : (
-                          <span
-                            style={{
-                              fontSize: '0.8rem',
-                              color: '#ffffff',
-                              background: 'var(--accent-blue)',
-                              padding: '4px 10px',
-                              borderRadius: '999px',
-                              fontWeight: 800,
-                              flexShrink: 0,
-                            }}
-                          >
-                            {isSv ? 'Gissa' : 'Guess'}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <GuessInput
+              lang={lang}
+              searchQuery={searchQuery}
+              suggestions={suggestions}
+              showSuggestions={showSuggestions}
+              wrongGuesses={wrongGuesses}
+              isMobile
+              onQueryChange={(q) => {
+                setSearchQuery(q);
+                setShowSuggestions(true);
+              }}
+              onFocus={() => setShowSuggestions(true)}
+              onCloseSuggestions={() => setShowSuggestions(false)}
+              onSelectGuess={handleSelectGuess}
+            />
           ) : (
             <div
               style={{
@@ -1693,7 +1532,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 <span>{isSolved ? '🎉' : '👀'}</span>
                 <strong
                   style={{
-                    fontSize: '0.95rem',
+                    fontSize: '0.94rem',
                     color: '#0f172a',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
@@ -1707,7 +1546,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                     style={{
                       background: '#166534',
                       color: '#fff',
-                      fontSize: '0.78rem',
+                      fontSize: '0.76rem',
                       fontWeight: 800,
                       padding: '2px 7px',
                       borderRadius: '999px',
@@ -1720,9 +1559,10 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={() => {
                   if (isMatchActive) {
-                    if (currentRoundIndex < 4) handleNextMatchRound();
+                    if (currentRoundIndex < lastRoundIndex) handleNextMatchRound();
                     else setIsMatchSummaryOpen(true);
                   } else {
                     handleNextPerson();
@@ -1751,19 +1591,66 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         </div>
       )}
 
-      {/* 1. KARTYTA (PÅ MOBIL: DEDIKERAD FRILAGD FLEX-YTA MELLAN TOPP & BOTTEN; PÅ DESKTOP: 100% HELSKÄRM) */}
+      {/* 1. KARTYTA (+ flytande spöknål-kontroll som aldrig överlappar topp- eller bottenbalken) */}
       <div
-        ref={mapContainerRef}
         style={{
+          position: 'relative',
           width: '100%',
           flex: isMobile ? 1 : undefined,
           height: isMobile ? 'auto' : '100%',
           minHeight: isMobile ? '150px' : undefined,
-          zIndex: 1,
         }}
-      />
+      >
+        <div
+          ref={mapContainerRef}
+          style={{
+            width: '100%',
+            height: '100%',
+            zIndex: 1,
+          }}
+        />
 
-      {/* 2 & 3. DESKTOP TOPP-OVERLAY: KONTROLLER TILL VÄNSTER & KOMPAKT LIVSRESA-HUD CENTRERAD PÅ KARTYTA (INGEN ÖVERLAPPNING!) */}
+        {wrongGuesses.length > 0 && !isSolved && !isSurrendered && (
+          <button
+            type="button"
+            onClick={() => setShowGhostPins((v) => !v)}
+            className="map-ghost-toggle"
+            style={{
+              position: 'absolute',
+              left: isMobile ? '10px' : '54px',
+              bottom: isMobile ? '28px' : '22px',
+              zIndex: 900,
+              background: showGhostPins ? 'rgba(255, 255, 255, 0.94)' : 'rgba(248, 250, 252, 0.85)',
+              backdropFilter: 'blur(8px)',
+              border: '1px solid var(--border-color)',
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.14)',
+              borderRadius: '999px',
+              padding: '5px 11px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              color: showGhostPins ? '#1e293b' : '#64748b',
+              cursor: 'pointer',
+            }}
+            title={isSv ? 'Visa/dölj felgissade personer på kartan' : 'Show/hide wrong guesses on map'}
+          >
+            <span>👻</span>
+            <span>
+              {showGhostPins
+                ? isSv
+                  ? 'Spöknålar: På'
+                  : 'Ghost pins: On'
+                : isSv
+                ? 'Spöknålar: Av'
+                : 'Ghost pins: Off'}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* 2. DESKTOP TOPP-OVERLAY: KOMPAKT INSTÄLLNINGSPILL + CENTRERAD LIVSRESA-HUD */}
       {!isMobile && (
         <div
           style={{
@@ -1774,337 +1661,99 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
             zIndex: 1000,
             pointerEvents: 'none',
             display: 'flex',
-            flexWrap: 'wrap',
             alignItems: 'flex-start',
             justifyContent: 'space-between',
-            gap: '10px',
+            gap: '12px',
           }}
         >
-          {/* Vänster: Filter (i frispel) ELLER kompakt matchstatus (under pågående 5-ronders match) */}
-          <div
-            style={{
-              pointerEvents: 'auto',
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: '6px',
-              background: 'rgba(255, 255, 255, 0.95)',
-              backdropFilter: 'blur(12px)',
-              padding: '6px 10px',
-              borderRadius: '12px',
-              border: '1px solid var(--border-color)',
-              boxShadow: '0 4px 14px rgba(0,0,0,0.12)',
-            }}
-          >
-            {isMatchActive ? (
-              <>
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '4px 10px',
-                    borderRadius: '8px',
-                    background: '#eff6ff',
-                    border: '1px solid #bfdbfe',
-                    color: '#1e3a8a',
-                    fontWeight: 800,
-                    fontSize: '0.8rem',
-                  }}
-                >
-                  <Trophy size={14} style={{ color: '#d97706' }} />
-                  <span>
-                    {isSv ? `Match: Rond ${currentRoundIndex + 1} av 5` : `Match: Round ${currentRoundIndex + 1} of 5`}
-                  </span>
-                </div>
-                <span
-                  style={{
-                    padding: '4px 9px',
-                    borderRadius: '8px',
-                    background: '#fffbeb',
-                    border: '1px solid #fde68a',
-                    color: '#92400e',
-                    fontWeight: 800,
-                    fontSize: '0.78rem',
-                  }}
-                >
-                  {matchResults.reduce((sum, r) => sum + r.score, 0)} p
-                </span>
-                <button
-                  onClick={() => {
-                    if (confirm(isSv ? 'Vill du avbryta den pågående matchen?' : 'Do you want to cancel the active match?')) {
-                      cancelMatch();
-                    }
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '5px 10px',
-                    borderRadius: '8px',
-                    background: '#fef2f2',
-                    color: '#b91c1c',
-                    border: '1px solid #fecaca',
-                    fontWeight: 700,
-                    fontSize: '0.75rem',
-                    cursor: 'pointer',
-                  }}
-                  title={isSv ? 'Avbryt pågående match' : 'Cancel active match'}
-                >
-                  <X size={13} />
-                  {isSv ? 'Avbryt' : 'Cancel'}
-                </button>
-              </>
-            ) : (
-              <>
-                {/* Svårighetsgrad (flerval utan "Alla"-knapp): Standard / Svår / Mycket svår */}
-                <div style={{ display: 'flex', border: '1px solid var(--border-color)', borderRadius: '6px', overflow: 'hidden' }}>
-                  <button
-                    onClick={() => handleTierToggle('standard')}
-                    style={{
-                      padding: '5px 9px',
-                      background: selectedTiers.includes('standard') ? 'var(--accent-blue)' : '#fff',
-                      color: selectedTiers.includes('standard') ? '#fff' : 'var(--text-secondary)',
-                      border: 'none',
-                      fontWeight: selectedTiers.includes('standard') ? 800 : 500,
-                      fontSize: '0.76rem',
-                      cursor: 'pointer',
-                    }}
-                    title={isSv ? 'Standard: Välkända personer & ikoner (flerval)' : 'Standard: Well-known icons & figures (multi-select)'}
-                  >
-                    ⭐ {isSv ? 'Standard' : 'Standard'}
-                  </button>
-                  <button
-                    onClick={() => handleTierToggle('hard')}
-                    style={{
-                      padding: '5px 9px',
-                      background: selectedTiers.includes('hard') ? 'var(--accent-blue)' : '#fff',
-                      color: selectedTiers.includes('hard') ? '#fff' : 'var(--text-secondary)',
-                      border: 'none',
-                      borderLeft: '1px solid var(--border-color)',
-                      fontWeight: selectedTiers.includes('hard') ? 800 : 500,
-                      fontSize: '0.76rem',
-                      cursor: 'pointer',
-                    }}
-                    title={isSv ? 'Svår: God allmänbildning & historia (flerval)' : 'Hard: General knowledge & history (multi-select)'}
-                  >
-                    🔥 {isSv ? 'Svår' : 'Hard'}
-                  </button>
-                  <button
-                    onClick={() => handleTierToggle('very_hard')}
-                    style={{
-                      padding: '5px 9px',
-                      background: selectedTiers.includes('very_hard') ? 'var(--accent-blue)' : '#fff',
-                      color: selectedTiers.includes('very_hard') ? '#fff' : 'var(--text-secondary)',
-                      border: 'none',
-                      borderLeft: '1px solid var(--border-color)',
-                      fontWeight: selectedTiers.includes('very_hard') ? 800 : 500,
-                      fontSize: '0.76rem',
-                      cursor: 'pointer',
-                    }}
-                    title={isSv ? 'Mycket svår: Fördjupad nisch & historia (väljer alla 3 från start, klicka för att avmarkera)' : 'Very Hard: In-depth niche & history'}
-                  >
-                    ⚡ {isSv ? 'Mycket svår' : 'Very Hard'}
-                  </button>
-                </div>
+          {/* Vänster: Kompakt spelläges-pill i frispel (döljs i Match eftersom matchstatus visas i sidopanelen) */}
+          {!isMatchActive ? (
+            <div
+              style={{
+                pointerEvents: 'auto',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                background: 'rgba(255, 255, 255, 0.95)',
+                backdropFilter: 'blur(12px)',
+                padding: '5px',
+                borderRadius: '999px',
+                border: '1px solid var(--border-color)',
+                boxShadow: '0 4px 14px rgba(0,0,0,0.12)',
+                flexShrink: 0,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setSetupModalMode('freeplay')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '5px 11px',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: '#f8fafc',
+                  color: 'var(--text-primary)',
+                  fontWeight: 700,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                }}
+                title={isSv ? 'Ändra svårighetsgrad, epok eller land' : 'Change difficulty, era or country'}
+              >
+                <span>{filterSummaryText}</span>
+                <ChevronDown size={13} style={{ color: 'var(--text-muted)' }} />
+              </button>
 
-                {/* Livsstatus / Spelläge (flerval utan "Båda"-knapp): Historiska & Nu levande */}
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    borderRadius: '6px',
-                    border: '1px solid var(--border-color)',
-                    overflow: 'hidden',
-                    background: '#fff',
-                  }}
-                >
-                  <button
-                    onClick={() => handleLifeStatusToggle('historical')}
-                    style={{
-                      padding: '5px 9px',
-                      background: lifeStatuses.includes('historical') ? '#7c2d12' : '#fff',
-                      color: lifeStatuses.includes('historical') ? '#fff' : 'var(--text-secondary)',
-                      border: 'none',
-                      fontWeight: lifeStatuses.includes('historical') ? 800 : 500,
-                      fontSize: '0.76rem',
-                      cursor: 'pointer',
-                    }}
-                    title={isSv ? 'Historiska (avlidna) personer – kan kombineras med Nu levande' : 'Historical (deceased) figures – can combine with Living'}
-                  >
-                    🏛️ {isSv ? 'Historiska' : 'Historical'}
-                  </button>
-                  <button
-                    onClick={() => handleLifeStatusToggle('living')}
-                    style={{
-                      padding: '5px 9px',
-                      background: lifeStatuses.includes('living') ? '#be123c' : '#fff',
-                      color: lifeStatuses.includes('living') ? '#fff' : 'var(--text-secondary)',
-                      border: 'none',
-                      borderLeft: '1px solid var(--border-color)',
-                      fontWeight: lifeStatuses.includes('living') ? 800 : 500,
-                      fontSize: '0.76rem',
-                      cursor: 'pointer',
-                    }}
-                    title={isSv ? 'Nu levande personer – kan kombineras med Historiska' : 'Living people – can combine with Historical'}
-                  >
-                    🌟 {isSv ? 'Nu levande' : 'Living'}
-                  </button>
-                </div>
+              <button
+                type="button"
+                onClick={() => handleNextPerson()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '5px 11px',
+                  borderRadius: '999px',
+                  background: 'var(--accent-gold)',
+                  color: '#fff',
+                  border: 'none',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                }}
+                title={isSv ? 'Slumpa en ny person' : 'New random mystery person'}
+              >
+                <Shuffle size={13} />
+                <span>{isSv ? 'Ny gåta' : 'New'}</span>
+              </button>
 
-                {/* Snabbknapp för Sverige + Fler epoker & länder */}
-                <button
-                  onClick={handleSwedishToggle}
-                  style={{
-                    padding: '5px 9px',
-                    borderRadius: '6px',
-                    border: selectedCountries.includes('Q34') ? '1px solid #137333' : '1px solid var(--border-color)',
-                    background: selectedCountries.includes('Q34') ? '#e6f4ea' : '#fff',
-                    color: selectedCountries.includes('Q34') ? '#137333' : 'var(--text-secondary)',
-                    fontWeight: 700,
-                    fontSize: '0.76rem',
-                    cursor: 'pointer',
-                  }}
-                  title={isSv ? 'Växla Sverige i landfiltret' : 'Toggle Sweden in country filter'}
-                >
-                  🇸🇪 {isSv ? 'Sverige' : 'Sweden'}
-                </button>
+              <button
+                type="button"
+                onClick={() => setSetupModalMode('match')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '5px 11px',
+                  borderRadius: '999px',
+                  background: '#eff6ff',
+                  color: '#1e3a8a',
+                  border: '1px solid #bfdbfe',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                }}
+                title={isSv ? 'Starta en 5-ronders match' : 'Start a 5-round match'}
+              >
+                <Trophy size={13} style={{ color: '#d97706' }} />
+                <span>{isSv ? 'Match' : 'Match'}</span>
+              </button>
+            </div>
+          ) : (
+            <div />
+          )}
 
-                <button
-                  onClick={() => setShowMobileFilterModal(true)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    padding: '5px 9px',
-                    borderRadius: '6px',
-                    border:
-                      selectedCenturies.length > 0 || selectedCountries.some((c) => c !== 'Q34') || selectedCountries.length > 1
-                        ? '1.5px solid var(--accent-blue)'
-                        : '1px solid var(--border-color)',
-                    background:
-                      selectedCenturies.length > 0 || selectedCountries.some((c) => c !== 'Q34') || selectedCountries.length > 1
-                        ? '#eff6ff'
-                        : '#fff',
-                    color:
-                      selectedCenturies.length > 0 || selectedCountries.some((c) => c !== 'Q34') || selectedCountries.length > 1
-                        ? 'var(--accent-blue)'
-                        : 'var(--text-primary)',
-                    fontWeight: 700,
-                    fontSize: '0.76rem',
-                    cursor: 'pointer',
-                  }}
-                  title={isSv ? 'Välj flera epoker (födelse-/dödsår) och länder' : 'Select multiple epochs and countries'}
-                >
-                  <SlidersHorizontal size={13} />
-                  <span>
-                    {selectedCenturies.length > 0
-                      ? `${selectedCenturies.length} ${isSv ? 'epoker' : 'eras'}`
-                      : isSv
-                      ? 'Alla epoker'
-                      : 'All eras'}
-                    {selectedCountries.length > 0
-                      ? ` · ${selectedCountries.length} ${isSv ? 'land' : 'country'}`
-                      : ''}
-                  </span>
-                </button>
-
-                {/* Hel resa filter-knapp (döljs om endast "Nu levande" är valt) */}
-                {!(lifeStatuses.length === 1 && lifeStatuses[0] === 'living') && (
-                  <button
-                    onClick={() => {
-                      const nextVal = !requireBothCoords;
-                      setRequireBothCoords(nextVal);
-                      if (nextVal && (!currentPerson.birthPlace?.coord || (!currentPerson.deathPlace?.coord && currentPerson.deathDate))) {
-                        const candidates = filterPeopleWith(
-                          selectedTiers,
-                          selectedCenturies,
-                          lifeStatuses,
-                          selectedCountries,
-                          countryMatchMode,
-                          nextVal
-                        );
-                        if (candidates.length > 0) {
-                          handleNextPerson(candidates[Math.floor(Math.random() * candidates.length)]!);
-                        }
-                      }
-                    }}
-                    style={{
-                      padding: '5px 9px',
-                      borderRadius: '6px',
-                      border: requireBothCoords ? '1px solid var(--border-focus)' : '1px solid var(--border-color)',
-                      background: requireBothCoords ? '#fef3c7' : '#fff',
-                      color: requireBothCoords ? '#92400e' : 'var(--text-secondary)',
-                      fontWeight: 700,
-                      fontSize: '0.76rem',
-                      cursor: 'pointer',
-                    }}
-                    title={isSv ? 'Kräver både födelse- och dödsort på kartan' : 'Require both coords on map'}
-                  >
-                    🗺️ {isSv ? 'Hel resa' : 'Full journey'}
-                  </button>
-                )}
-
-                {/* Antal matchande personer */}
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  ({eligiblePeople.length} {isSv ? 'st' : ''})
-                </span>
-
-                {/* Ny gåta-knapp */}
-                <button
-                  onClick={() => handleNextPerson()}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '5px 11px',
-                    borderRadius: '6px',
-                    background: 'var(--accent-gold)',
-                    color: '#fff',
-                    border: 'none',
-                    fontWeight: 800,
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 4px rgba(197, 155, 39, 0.3)',
-                  }}
-                  title={isSv ? 'Slumpa en ny person utifrån dina filter' : 'New random mystery person'}
-                >
-                  <Shuffle size={13} />
-                  {isSv ? 'Ny gåta' : 'New'}
-                </button>
-
-                {/* Spela match-knapp */}
-                <button
-                  onClick={() => {
-                    setMatchCenturies(selectedCenturies);
-                    setMatchTiers(selectedTiers);
-                    setMatchLifeStatuses(lifeStatuses);
-                    setMatchCountries(selectedCountries);
-                    setMatchCountryMatchMode(countryMatchMode);
-                    setShowMatchModal(true);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    padding: '5px 11px',
-                    borderRadius: '6px',
-                    background: '#fff',
-                    color: '#1e3a8a',
-                    border: '1.5px solid #2563eb',
-                    fontWeight: 800,
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                  }}
-                  title={isSv ? 'Starta en match med 5 gåtor' : 'Start a 5-round match'}
-                >
-                  <Trophy size={13} style={{ color: '#2563eb' }} />
-                  {isSv ? '🏆 Spela match (5 gåtor)' : '🏆 Play match (5 rounds)'}
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Höger / Mitten: Kompakt Fakta-HUD (Född -> Död + Ålder/Avstånd) */}
+          {/* Mitten/Höger: Kompakt Fakta-HUD (Född -> Död + Ålder/Avstånd) */}
           <div
             style={{
               display: 'flex',
@@ -2118,86 +1767,78 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
               style={{
                 pointerEvents: 'auto',
                 background: '#ffffff',
-                padding: '7px 16px',
+                padding: '6px 14px',
                 borderRadius: '999px',
-                border: '2px solid #cbd5e1',
-                boxShadow: '0 4px 20px rgba(0, 0, 0, 0.22)',
+                border: '1.5px solid #cbd5e1',
+                boxShadow: '0 4px 18px rgba(0, 0, 0, 0.18)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '10px',
-                fontSize: '0.86rem',
+                gap: '8px',
+                fontSize: '0.84rem',
                 whiteSpace: 'nowrap',
-                overflow: 'hidden',
               }}
             >
-              {/* Född */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '5px',
-                  minWidth: 0,
                   background: '#f0fdf4',
                   border: '1px solid #86efac',
-                  padding: '4px 10px',
+                  padding: '3px 9px',
                   borderRadius: '999px',
                 }}
               >
-                <span style={{ fontSize: '0.92rem' }}>🐣</span>
-                <strong style={{ color: '#166534', fontWeight: 900, fontSize: '0.92rem' }}>{birthYear}</strong>
+                <span style={{ fontSize: '0.9rem' }}>🐣</span>
+                <strong style={{ color: '#166534', fontWeight: 900 }}>{birthYear}</strong>
                 <span style={{ color: '#0f172a', fontWeight: 700 }}>{safeBirthPlaceLabel}</span>
               </div>
 
-              <span style={{ color: '#94a3b8', fontWeight: 900, fontSize: '0.92rem' }}>➔</span>
+              <span style={{ color: '#94a3b8', fontWeight: 900 }}>➔</span>
 
-              {/* Död */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '5px',
-                  minWidth: 0,
                   background: isLiving ? '#fff1f2' : '#fef2f2',
                   border: isLiving ? '1px solid #fecdd3' : '1px solid #fecaca',
-                  padding: '4px 10px',
+                  padding: '3px 9px',
                   borderRadius: '999px',
                 }}
               >
-                <span style={{ fontSize: '0.92rem' }}>{isLiving ? '❤️' : '🪦'}</span>
-                <strong style={{ color: isLiving ? '#be123c' : '#991b1b', fontWeight: 900, fontSize: '0.92rem' }}>
+                <span style={{ fontSize: '0.9rem' }}>{isLiving ? '❤️' : '🪦'}</span>
+                <strong style={{ color: isLiving ? '#be123c' : '#991b1b', fontWeight: 900 }}>
                   {isLiving ? (isSv ? 'Levande' : 'Alive') : deathYear}
                 </strong>
                 {!isLiving && <span style={{ color: '#0f172a', fontWeight: 700 }}>{safeDeathPlaceLabel}</span>}
               </div>
 
-              {/* Divider */}
-              <div style={{ width: '1px', height: '16px', background: '#cbd5e1', flexShrink: 0 }} />
+              <div style={{ width: '1px', height: '14px', background: '#cbd5e1', flexShrink: 0 }} />
 
-              {/* Livslängd & Sträcka */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
                 <span
                   style={{
                     background: '#eff6ff',
                     border: '1px solid #bfdbfe',
                     color: '#1e40af',
-                    padding: '3px 8px',
+                    padding: '2px 8px',
                     borderRadius: '999px',
                     fontWeight: 800,
-                    fontSize: '0.8rem',
+                    fontSize: '0.78rem',
                   }}
                 >
                   {lifespan} {isSv ? 'år' : 'yr'}
                 </span>
                 {distanceKm !== null && (
-                  <span style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700 }}>
+                  <span style={{ fontSize: '0.76rem', color: '#475569', fontWeight: 700 }}>
                     {distanceKm === 0 ? (isSv ? 'Samma ort' : 'Same city') : `${distanceKm.toLocaleString('sv-SE')} km`}
                   </span>
                 )}
               </div>
             </div>
 
-            {/* Varning om en ort saknar koordinater */}
             {(!birthCoord || (!deathCoord && !isLiving)) && (
               <div
                 style={{
@@ -2205,13 +1846,13 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                   background: 'rgba(254, 243, 199, 0.95)',
                   color: '#92400e',
                   border: '1px solid #fde68a',
-                  padding: '4px 12px',
+                  padding: '3px 11px',
                   borderRadius: '999px',
-                  fontSize: '0.74rem',
+                  fontSize: '0.72rem',
                   fontWeight: 600,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '5px',
                   boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
                 }}
               >
@@ -2235,7 +1876,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         </div>
       )}
 
-      {/* MOBIL ZON 3: DOCKAD BOTTENBALK (POÄNG + SENASTE SPÅRJAKT + STOR LEDTRÅDSKNAPP) */}
+      {/* MOBIL ZON 3: DOCKAD BOTTENBALK */}
       {isMobile && (
         <div
           onTouchStart={handleTouchStart}
@@ -2253,159 +1894,58 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
             gap: '8px',
           }}
         >
-          {/* Om användaren gissat fel: visa senaste gissningens spårkort direkt i bottenbalken med läsbar text! */}
           {!isSolved && !isSurrendered && guessFeedbacks.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#475569' }}>
                   {isSv ? `Senaste gissning (${guessFeedbacks.length}):` : `Latest guess (${guessFeedbacks.length}):`}
                 </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  {guessFeedbacks.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setIsMobileSheetExpanded(true)}
-                      style={{
-                        background: '#eff6ff',
-                        border: '1px solid #bfdbfe',
-                        color: '#1d4ed8',
-                        borderRadius: '999px',
-                        padding: '3px 9px',
-                        fontSize: '0.76rem',
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {isSv ? `Alla (${guessFeedbacks.length}) ▲` : `All (${guessFeedbacks.length}) ▲`}
-                    </button>
-                  )}
+                {guessFeedbacks.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => setShowGhostPins((v) => !v)}
+                    onClick={() => setIsMobileSheetExpanded(true)}
                     style={{
-                      background: showGhostPins ? '#f1f5f9' : '#fff',
-                      border: '1px solid #cbd5e1',
-                      color: showGhostPins ? '#334155' : '#94a3b8',
+                      background: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      color: '#1d4ed8',
                       borderRadius: '999px',
-                      padding: '3px 9px',
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
+                      padding: '2px 9px',
+                      fontSize: '0.74rem',
+                      fontWeight: 800,
                       cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
                     }}
                   >
-                    <span>👻</span>
-                    <span>{showGhostPins ? (isSv ? 'Nålar: På' : 'Pins: On') : (isSv ? 'Nålar: Av' : 'Pins: Off')}</span>
+                    {isSv ? `Alla (${guessFeedbacks.length}) ▲` : `All (${guessFeedbacks.length}) ▲`}
                   </button>
-                </div>
+                )}
               </div>
 
-              {guessFeedbacks.slice(0, 1).map((fb) => (
-                <div
-                  key={fb.guessed.id}
-                  onClick={() => focusPersonOnMap(fb.guessed)}
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    borderLeft: fb.positiveBadges.length > 0 ? '4px solid #16a34a' : '4px solid #ef4444',
-                    borderRadius: '10px',
-                    padding: '7px 10px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                      <span style={{ color: '#dc2626', fontWeight: 900, fontSize: '0.84rem' }}>✕</span>
-                      <span
-                        style={{
-                          fontWeight: 800,
-                          fontSize: '0.9rem',
-                          color: '#0f172a',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {fb.name}
-                      </span>
-                      <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600, flexShrink: 0 }}>
-                        ({fb.lifespanText})
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '0.76rem', color: '#334155', fontWeight: 800, flexShrink: 0 }}>
-                      {fb.eraText}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', alignItems: 'center' }}>
-                    {fb.positiveBadges.length > 0 ? (
-                      fb.positiveBadges.map((badge, bIdx) => (
-                        <span
-                          key={bIdx}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            background: '#dcfce7',
-                            color: '#166534',
-                            border: '1px solid #86efac',
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            fontSize: '0.76rem',
-                            fontWeight: 800,
-                          }}
-                        >
-                          <span>{badge.icon}</span>
-                          <span>{badge.label}</span>
-                        </span>
-                      ))
-                    ) : (
-                      <span style={{ fontSize: '0.76rem', color: '#64748b', fontStyle: 'italic' }}>
-                        {isSv ? 'Ingen träff på kategori, yrke eller ort' : 'No match on category, occupation, or place'}
-                      </span>
-                    )}
-                    {fb.birthDistanceKm !== null && !fb.sameBirthPlace && (
-                      <span
-                        style={{
-                          marginLeft: 'auto',
-                          fontSize: '0.75rem',
-                          color: '#475569',
-                          fontWeight: 700,
-                          flexShrink: 0,
-                        }}
-                      >
-                        📍 {fb.birthDistanceKm} km
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
+              <GuessHistory
+                lang={lang}
+                guessFeedbacks={guessFeedbacks}
+                maxVisible={1}
+                onFocusPerson={focusPersonOnMap}
+              />
             </div>
           )}
 
-          {/* Nedersta raden i dockade bottenbalken: Aktuell poäng + Stor tumvänlig knapp för Ledtrådar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '9px 13px',
+                padding: '9px 12px',
                 borderRadius: '12px',
                 background: '#fff9e6',
                 border: '1.5px solid #fbbf24',
                 color: '#92400e',
                 fontWeight: 900,
-                fontSize: '0.92rem',
+                fontSize: '0.9rem',
                 flexShrink: 0,
               }}
             >
-              <Sparkles size={15} style={{ color: '#d97706' }} />
+              <Sparkles size={14} style={{ color: '#d97706' }} />
               <span>{isSolved || isSurrendered ? `${score} p` : `${currentPotentialScore} p`}</span>
             </div>
 
@@ -2421,45 +1961,31 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
                 color: '#ffffff',
                 fontWeight: 800,
-                fontSize: '0.92rem',
+                fontSize: '0.9rem',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.28)',
+                gap: '7px',
+                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
                 cursor: 'pointer',
               }}
             >
               <span>
                 {isSolved || isSurrendered
                   ? isSv
-                    ? '📖 Visa biografi & alla fakta'
-                    : '📖 View biography & facts'
+                    ? 'Visa resultat & biografi'
+                    : 'View result & biography'
                   : isSv
-                  ? `🧩 Visa ledtrådar (${purchasedClues.size}/${availableClues.length})`
-                  : `🧩 View clues (${purchasedClues.size}/${availableClues.length})`}
+                  ? `Ledtrådar (${revealedCluesCount}/${availableClues.length})`
+                  : `Clues (${revealedCluesCount}/${availableClues.length})`}
               </span>
-              {(deducedProfileHint || deducedOccupationHint) && !isSolved && !isSurrendered && (
-                <span
-                  style={{
-                    background: '#4ade80',
-                    color: '#064e3b',
-                    fontSize: '0.72rem',
-                    fontWeight: 900,
-                    padding: '1px 6px',
-                    borderRadius: '999px',
-                  }}
-                >
-                  💡
-                </span>
-              )}
               <ChevronUp size={18} />
             </button>
           </div>
         </div>
       )}
 
-      {/* MOBIL BACKDROP NÄR LEDTRÅDSPANELEN ÄR ÖPPEN (KLICK PÅ KARTAN STÄNGER PANELEN) */}
+      {/* MOBIL BACKDROP */}
       {isMobile && isMobileSheetExpanded && (
         <div
           onClick={() => setIsMobileSheetExpanded(false)}
@@ -2472,7 +1998,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
         />
       )}
 
-      {/* 4. FLYTANDE SIDOPANEL PÅ DESKTOP / EXPANDERBAR LEDTRÅDS-DRAWER PÅ MOBIL */}
+      {/* 4. FLYTANDE SIDOPANEL PÅ DESKTOP / EXPANDERBAR DRAWER PÅ MOBIL */}
       {isSidebarOpen ? (
         <div
           onTouchStart={handleTouchStart}
@@ -2509,7 +2035,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 }),
             background: 'rgba(255, 255, 255, 0.99)',
             backdropFilter: 'blur(16px)',
-            border: '1px solid rgba(255, 255, 255, 0.8)',
+            border: '1px solid rgba(255, 255, 255, 0.85)',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -2535,7 +2061,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
           {/* Header på panelen */}
           <div
             style={{
-              padding: isMobile ? '10px 14px' : '12px 16px',
+              padding: isMobile ? '10px 14px' : '11px 16px',
               borderBottom: '1px solid var(--border-color)',
               display: 'flex',
               alignItems: 'center',
@@ -2545,11 +2071,11 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
-              <Compass size={18} style={{ color: 'var(--accent-blue)', flexShrink: 0 }} />
+              <Compass size={17} style={{ color: 'var(--accent-blue)', flexShrink: 0 }} />
               <span
                 style={{
                   fontWeight: 800,
-                  fontSize: isMobile ? '0.98rem' : '0.92rem',
+                  fontSize: isMobile ? '0.96rem' : '0.92rem',
                   color: 'var(--text-primary)',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -2558,68 +2084,66 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
               >
                 {isSolved
                   ? isSv
-                    ? '🎉 Rätt svar!'
-                    : '🎉 Correct!'
+                    ? 'Rätt svar!'
+                    : 'Correct!'
                   : isSurrendered
                   ? isSv
-                    ? 'Svar avslöjat'
+                    ? 'Facit'
                     : 'Answer'
                   : isSv
-                  ? 'Ledtrådar & Spår'
-                  : 'Clues & Trail'}
+                  ? 'Gissa & Ledtrådar'
+                  : 'Guess & Clues'}
               </span>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-              {!isSolved && !isSurrendered ? (
+              {/* På desktop visar vi potentiell poäng i panelens header (på mobil finns den redan på dockade balken) */}
+              {!isMobile && !isSolved && !isSurrendered && (
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: '4px',
-                    padding: '5px 10px',
+                    padding: '4px 10px',
                     borderRadius: '999px',
                     background: '#fff9e6',
-                    border: '1.5px solid #fbbf24',
+                    border: '1px solid #fbbf24',
                     color: '#92400e',
                     fontWeight: 800,
-                    fontSize: '0.85rem',
-                    boxShadow: '0 1px 3px rgba(217,119,6,0.1)',
+                    fontSize: '0.82rem',
                   }}
                   title={isSv ? 'Aktuell vinst vid rätt svar' : 'Potential score'}
                 >
                   <Sparkles size={13} style={{ color: '#d97706' }} />
                   <span>{currentPotentialScore} p</span>
                 </div>
-              ) : isSolved ? (
-                <span className="badge badge-swedish" style={{ fontSize: '0.82rem', fontWeight: 800 }}>
-                  +{score} p
-                </span>
-              ) : null}
+              )}
 
               {isMobile ? (
                 <button
+                  type="button"
                   onClick={() => setIsMobileSheetExpanded(false)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '5px',
-                    minHeight: '36px',
+                    gap: '4px',
+                    minHeight: '34px',
                     background: 'var(--accent-blue)',
                     border: 'none',
                     color: '#ffffff',
-                    padding: '6px 12px',
-                    borderRadius: '10px',
-                    fontSize: '0.86rem',
+                    padding: '5px 11px',
+                    borderRadius: '9px',
+                    fontSize: '0.82rem',
                     fontWeight: 800,
                     cursor: 'pointer',
                   }}
                 >
-                  <span>{isSv ? 'Visa karta' : 'Show map'}</span>
-                  <ChevronDown size={16} />
+                  <span>{isSv ? 'Karta' : 'Map'}</span>
+                  <ChevronDown size={15} />
                 </button>
               ) : (
                 <button
+                  type="button"
                   onClick={() => setIsSidebarOpen(false)}
                   style={{
                     background: 'none',
@@ -2629,8 +2153,9 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                     alignItems: 'center',
                     padding: '4px',
                     borderRadius: '4px',
+                    cursor: 'pointer',
                   }}
-                  title={isSv ? 'Minimera panelen för att se mer av kartan' : 'Minimize panel'}
+                  title={isSv ? 'Minimera panelen' : 'Minimize panel'}
                 >
                   <Minimize2 size={16} />
                 </button>
@@ -2638,252 +2163,155 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
             </div>
           </div>
 
-          {/* Desktop: Fast sökfält ovanför scrollen (på mobil ligger sökfältet redan dockat högst upp!) */}
+          {/* Match-framstegsbanner (enda stället på desktop!) */}
+          {isMatchActive && (
+            <div
+              style={{
+                padding: '8px 14px',
+                background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                <Trophy size={14} style={{ color: '#fbbf24', flexShrink: 0 }} />
+                <span style={{ fontWeight: 800, fontSize: '0.82rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {activeCustomQuiz ? `${activeCustomQuiz.name} · ` : ''}
+                  {isSv ? `Rond ${currentRoundIndex + 1}/${matchLength}` : `Round ${currentRoundIndex + 1}/${matchLength}`}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', gap: matchLength > 8 ? '3px' : '4px', alignItems: 'center', flexShrink: 0 }}>
+                {matchRounds.map((_, idx) => {
+                  const res = matchResults[idx];
+                  let bg = 'rgba(255,255,255,0.28)';
+                  let border = 'transparent';
+                  if (idx === currentRoundIndex) {
+                    border = '#fbbf24';
+                    bg = '#fff';
+                  } else if (res) {
+                    bg = res.isSolved ? '#4ade80' : '#f87171';
+                  }
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        width: idx === currentRoundIndex ? '9px' : '7px',
+                        height: idx === currentRoundIndex ? '9px' : '7px',
+                        borderRadius: '50%',
+                        background: bg,
+                        border: `2px solid ${border}`,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#fef08a' }}>
+                  {matchResults.reduce((sum, r) => sum + r.score, 0)} p
+                </span>
+                {!isMobile &&
+                  (confirmingCancelMatch ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <button
+                        type="button"
+                        onClick={cancelMatch}
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: '6px',
+                          border: 'none',
+                          background: '#ef4444',
+                          color: '#fff',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {isSv ? 'Avbryt?' : 'Quit?'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingCancelMatch(false)}
+                        style={{
+                          padding: '2px 6px',
+                          borderRadius: '6px',
+                          border: '1px solid rgba(255,255,255,0.35)',
+                          background: 'transparent',
+                          color: '#fff',
+                          fontSize: '0.72rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingCancelMatch(true)}
+                      style={{
+                        background: 'rgba(255,255,255,0.14)',
+                        border: 'none',
+                        color: '#fff',
+                        borderRadius: '6px',
+                        padding: '3px 7px',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                      title={isSv ? 'Avbryt match' : 'Cancel match'}
+                    >
+                      {isSv ? 'Avbryt' : 'Quit'}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          {/* Desktop: Fast sökfält + Spårjakt ovanför scrollen */}
           {!isMobile && !isSolved && !isSurrendered && (
             <div
               style={{
-                padding: '10px 16px 8px',
+                padding: '10px 14px',
                 background: '#ffffff',
                 borderBottom: '1px solid var(--border-color)',
                 position: 'relative',
                 zIndex: 500,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
               }}
             >
-              <div style={{ position: 'relative' }}>
-                <Search
-                  size={16}
-                  style={{
-                    position: 'absolute',
-                    left: '12px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: 'var(--text-muted)',
-                    pointerEvents: 'none',
-                  }}
-                />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setShowSuggestions(true);
-                  }}
-                  onFocus={() => setShowSuggestions(true)}
-                  placeholder={isSv ? 'Gissa vem personen är...' : 'Guess who it is...'}
-                  style={{
-                    width: '100%',
-                    padding: '9px 36px 9px 36px',
-                    borderRadius: '8px',
-                    border: '1.5px solid var(--border-focus)',
-                    fontSize: '0.88rem',
-                    outline: 'none',
-                    background: '#fff',
-                  }}
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    style={{
-                      position: 'absolute',
-                      right: '4px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--text-muted)',
-                      width: '32px',
-                      height: '32px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <X size={16} />
-                  </button>
-                )}
-              </div>
+              <GuessInput
+                lang={lang}
+                searchQuery={searchQuery}
+                suggestions={suggestions}
+                showSuggestions={showSuggestions}
+                wrongGuesses={wrongGuesses}
+                onQueryChange={(q) => {
+                  setSearchQuery(q);
+                  setShowSuggestions(true);
+                }}
+                onFocus={() => setShowSuggestions(true)}
+                onCloseSuggestions={() => setShowSuggestions(false)}
+                onSelectGuess={handleSelectGuess}
+              />
 
-              {/* Autocomplete-dropdown på desktop */}
-              {showSuggestions && suggestions.length > 0 && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 4px)',
-                    left: '16px',
-                    right: '16px',
-                    background: '#ffffff',
-                    borderRadius: '12px',
-                    border: '2px solid var(--accent-blue)',
-                    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.28)',
-                    zIndex: 9999,
-                    maxHeight: '230px',
-                    overflowY: 'auto',
-                  }}
-                >
-                  {suggestions.map((p) => {
-                    const pName = loc(p.name, lang, isSv ? 'Okänd' : 'Unknown');
-                    const alreadyGuessed = wrongGuesses.some((wg) => wg.id === p.id);
-                    return (
-                      <div
-                        key={p.id}
-                        onClick={() => {
-                          if (!alreadyGuessed) handleSelectGuess(p);
-                        }}
-                        style={{
-                          padding: '11px 12px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          borderBottom: '1px solid #f1f5f9',
-                          cursor: alreadyGuessed ? 'not-allowed' : 'pointer',
-                          background: alreadyGuessed ? '#f8fafc' : '#ffffff',
-                          opacity: alreadyGuessed ? 0.6 : 1,
-                        }}
-                        onMouseEnter={(e) => {
-                          if (!alreadyGuessed) e.currentTarget.style.background = '#eff6ff';
-                        }}
-                        onMouseLeave={(e) => {
-                          if (!alreadyGuessed) e.currentTarget.style.background = '#ffffff';
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
-                          <span style={{ fontSize: '1.05rem', flexShrink: 0 }}>{alreadyGuessed ? '👻' : '👤'}</span>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a' }}>{pName}</div>
-                          </div>
-                        </div>
-                        {alreadyGuessed ? (
-                          <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700, flexShrink: 0 }}>
-                            {isSv ? 'Redan gissad' : 'Already guessed'}
-                          </span>
-                        ) : (
-                          <span style={{ fontSize: '0.72rem', color: 'var(--accent-blue)', fontWeight: 700, flexShrink: 0 }}>
-                            {isSv ? 'Gissa (-100 p)' : 'Guess (-100 p)'}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Spårjakten i fast header på desktop */}
               {guessFeedbacks.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginTop: '7px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                      {isSv ? `Dina gissningar (${guessFeedbacks.length}):` : `Your guesses (${guessFeedbacks.length}):`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowGhostPins((v) => !v)}
-                      style={{
-                        background: showGhostPins ? '#f1f5f9' : '#fff',
-                        border: '1px solid #cbd5e1',
-                        color: showGhostPins ? '#334155' : '#94a3b8',
-                        borderRadius: '999px',
-                        padding: '2px 8px',
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <span>👻</span>
-                      <span>
-                        {showGhostPins
-                          ? isSv
-                            ? 'Kartnålar: På'
-                            : 'Map pins: On'
-                          : isSv
-                          ? 'Kartnålar: Av'
-                          : 'Map pins: Off'}
-                      </span>
-                    </button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {isSv ? `Dina gissningar (${guessFeedbacks.length})` : `Your guesses (${guessFeedbacks.length})`}
                   </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '145px', overflowY: 'auto' }}>
-                    {guessFeedbacks.map((fb) => (
-                      <div
-                        key={fb.guessed.id}
-                        onClick={() => focusPersonOnMap(fb.guessed)}
-                        title={isSv ? 'Klicka för att visa på kartan' : 'Click to pan to person on map'}
-                        style={{
-                          background: '#fff',
-                          border: '1px solid #e2e8f0',
-                          borderLeft: fb.positiveBadges.length > 0 ? '3.5px solid #16a34a' : '3.5px solid #ef4444',
-                          borderRadius: '8px',
-                          padding: '5px 8px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '3px',
-                          cursor: 'pointer',
-                          boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 }}>
-                            <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '0.75rem' }}>✕</span>
-                            <span style={{ fontWeight: 800, fontSize: '0.8rem', color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {fb.name}
-                            </span>
-                            <span style={{ fontSize: '0.71rem', color: '#64748b', fontWeight: 600, flexShrink: 0 }}>
-                              ({fb.lifespanText})
-                            </span>
-                          </div>
-                          <span style={{ fontSize: '0.68rem', color: '#475569', fontWeight: 700, flexShrink: 0 }}>
-                            {fb.eraText}
-                          </span>
-                        </div>
-
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
-                          {fb.positiveBadges.length > 0 ? (
-                            fb.positiveBadges.map((badge, bIdx) => (
-                              <span
-                                key={bIdx}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '3px',
-                                  background: '#dcfce7',
-                                  color: '#166534',
-                                  border: '1px solid #86efac',
-                                  padding: '1px 6px',
-                                  borderRadius: '999px',
-                                  fontSize: '0.68rem',
-                                  fontWeight: 700,
-                                }}
-                              >
-                                <span>{badge.icon}</span>
-                                <span>{badge.label}</span>
-                              </span>
-                            ))
-                          ) : (
-                            <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontStyle: 'italic' }}>
-                              {isSv ? 'Ingen träff på kategori, yrke eller ort' : 'No match on category, occupation, or place'}
-                            </span>
-                          )}
-                          {fb.birthDistanceKm !== null && !fb.sameBirthPlace && (
-                            <span
-                              style={{
-                                marginLeft: 'auto',
-                                fontSize: '0.67rem',
-                                color: '#64748b',
-                                fontWeight: 600,
-                                flexShrink: 0,
-                              }}
-                            >
-                              📍 {fb.birthDistanceKm} km {isSv ? 'bort' : 'away'}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <GuessHistory
+                    lang={lang}
+                    guessFeedbacks={guessFeedbacks}
+                    maxHeight="155px"
+                    onFocusPerson={focusPersonOnMap}
+                  />
                 </div>
               )}
             </div>
@@ -2893,7 +2321,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
           <div
             ref={sheetScrollRef}
             style={{
-              padding: isMobile ? '14px 16px calc(28px + env(safe-area-inset-bottom, 0px))' : '14px 16px',
+              padding: isMobile ? '14px 16px calc(28px + env(safe-area-inset-bottom, 0px))' : '12px 14px',
               overflowY: 'auto',
               overscrollBehavior: 'contain',
               WebkitOverflowScrolling: 'touch',
@@ -2903,723 +2331,405 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
               gap: '12px',
             }}
           >
-            {/* På mobil i expanderat läge: Visa alla gissningar med stor, tydlig typografi */}
+            {/* På mobil i expanderat läge: Visa alla gissningar + bekräftade egenskaper */}
             {isMobile && !isSolved && !isSurrendered && guessFeedbacks.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingBottom: '10px', borderBottom: '1px solid var(--border-color)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                    {isSv ? `Dina gissningar (${guessFeedbacks.length}):` : `Your guesses (${guessFeedbacks.length}):`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowGhostPins((v) => !v)}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingBottom: '8px', borderBottom: '1px solid var(--border-color)' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  {isSv ? `Dina gissningar (${guessFeedbacks.length})` : `Your guesses (${guessFeedbacks.length})`}
+                </div>
+                <GuessHistory lang={lang} guessFeedbacks={guessFeedbacks} onFocusPerson={focusPersonOnMap} />
+              </div>
+            )}
+
+            {/* Efter avslutad rond: enhetligt resultatkort UTAN duplicerade ledtrådskort */}
+            {isSolved || isSurrendered ? (
+              <ResultCard
+                person={currentPerson}
+                lang={lang}
+                isSolved={isSolved}
+                score={score}
+                basePoints={getBasePoints(currentPerson.tier)}
+                deductionsAtEnd={deductionsAtEnd}
+                wikiSummary={wikiSummary ?? (sanitizedWikiSummary || null)}
+                wikiLoading={wikiLoading}
+                wikiUrl={wikiUrl}
+                isMatchActive={isMatchActive}
+                currentRoundIndex={currentRoundIndex}
+                matchLength={matchLength}
+                onInspectPerson={onInspectPerson}
+                onNextFreePlay={() => handleNextPerson()}
+                onNextMatchRound={handleNextMatchRound}
+                onOpenMatchSummary={() => setIsMatchSummaryOpen(true)}
+              />
+            ) : (
+              <>
+                {/* Ledtrådar (kompakt neutral stege) */}
+                <div>
+                  <div
                     style={{
-                      background: showGhostPins ? '#f1f5f9' : '#fff',
-                      border: '1px solid #cbd5e1',
-                      color: showGhostPins ? '#334155' : '#94a3b8',
-                      borderRadius: '999px',
-                      padding: '4px 10px',
-                      fontSize: '0.78rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      color: 'var(--text-muted)',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.04em',
+                      marginBottom: '7px',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '4px',
+                      justifyContent: 'space-between',
                     }}
                   >
-                    <span>👻</span>
                     <span>
-                      {showGhostPins
-                        ? isSv
-                          ? 'Kartnålar: På'
-                          : 'Map pins: On'
-                        : isSv
-                        ? 'Kartnålar: Av'
-                        : 'Map pins: Off'}
+                      {isSv
+                        ? `Ledtrådar (${revealedCluesCount}/${availableClues.length})`
+                        : `Clues (${revealedCluesCount}/${availableClues.length})`}
                     </span>
-                  </button>
-                </div>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 600, textTransform: 'none' }}>
+                      {isSv ? 'Tryck för att öppna' : 'Tap to reveal'}
+                    </span>
+                  </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                  {guessFeedbacks.map((fb) => (
-                    <div
-                      key={fb.guessed.id}
-                      onClick={() => focusPersonOnMap(fb.guessed)}
-                      style={{
-                        background: '#fff',
-                        border: '1px solid #cbd5e1',
-                        borderLeft: fb.positiveBadges.length > 0 ? '4px solid #16a34a' : '4px solid #ef4444',
-                        borderRadius: '10px',
-                        padding: '9px 12px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '5px',
-                        cursor: 'pointer',
-                      }}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                    {/* 1. Profil (-75 p) */}
+                    <ClueCard
+                      title={isSv ? 'Profil (kategori, kön, land)' : 'Profile (category, gender, country)'}
+                      cost={CLUE_COSTS.profile}
+                      isPurchased={purchasedClues.has('profile') || freeClues.has('profile')}
+                      freeLabel={
+                        freeClues.has('profile')
+                          ? isSv
+                            ? 'Gratis'
+                            : 'Free'
+                          : null
+                      }
+                      isExpanded={expandedClues.has('profile')}
+                      isRoundEnded={false}
+                      isSv={isSv}
+                      borderColor="#0891b2"
+                      iconBg="#ecfeff"
+                      icon={<UserCheck size={15} style={{ color: '#0891b2' }} />}
+                      onToggle={() => toggleClue('profile')}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                          <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '0.84rem' }}>✕</span>
-                          <span style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {fb.name}
-                          </span>
-                          <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600, flexShrink: 0 }}>
-                            ({fb.lifespanText})
-                          </span>
-                        </div>
-                        <span style={{ fontSize: '0.78rem', color: '#334155', fontWeight: 800, flexShrink: 0 }}>
-                          {fb.eraText}
-                        </span>
-                      </div>
-
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', alignItems: 'center' }}>
-                        {fb.positiveBadges.length > 0 ? (
-                          fb.positiveBadges.map((badge, bIdx) => (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {(currentPerson.categories && currentPerson.categories.length > 0
+                          ? currentPerson.categories
+                          : (['other'] as const)
+                        ).map((cat) => {
+                          const info = QUIZ_CATEGORIES[cat] || QUIZ_CATEGORIES.other;
+                          return (
                             <span
-                              key={bIdx}
+                              key={cat}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
-                                background: '#dcfce7',
-                                color: '#166534',
-                                border: '1px solid #86efac',
-                                padding: '2px 8px',
+                                padding: '4px 10px',
                                 borderRadius: '999px',
-                                fontSize: '0.78rem',
-                                fontWeight: 800,
+                                background: '#ecfeff',
+                                color: '#0e7490',
+                                fontWeight: 700,
+                                fontSize: '0.84rem',
+                                border: '1px solid #a5f3fc',
                               }}
                             >
-                              <span>{badge.icon}</span>
-                              <span>{badge.label}</span>
+                              <span>{info.icon}</span>
+                              <span>{info[lang] || info.sv}</span>
                             </span>
-                          ))
-                        ) : (
-                          <span style={{ fontSize: '0.78rem', color: '#64748b', fontStyle: 'italic' }}>
-                            {isSv ? 'Ingen träff på kategori, yrke eller ort' : 'No match on category, occupation, or place'}
-                          </span>
-                        )}
-                        {fb.birthDistanceKm !== null && !fb.sameBirthPlace && (
+                          );
+                        })}
+
+                        {currentPerson.gender && (
                           <span
                             style={{
-                              marginLeft: 'auto',
-                              fontSize: '0.76rem',
-                              color: '#475569',
+                              background: '#f5f3ff',
+                              color: '#6d28d9',
+                              border: '1px solid #ddd6fe',
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              fontSize: '0.84rem',
                               fontWeight: 700,
                             }}
                           >
-                            📍 {fb.birthDistanceKm} km {isSv ? 'bort' : 'away'}
+                            {currentPerson.gender === 'female'
+                              ? isSv
+                                ? 'Kvinna ♀'
+                                : 'Female ♀'
+                              : currentPerson.gender === 'male'
+                              ? isSv
+                                ? 'Man ♂'
+                                : 'Male ♂'
+                              : isSv
+                              ? 'Icke-binär / Annat'
+                              : 'Non-binary / Other'}
                           </span>
                         )}
+
+                        {citizenship.map((cit, i) => (
+                          <span
+                            key={i}
+                            style={{
+                              background: '#fef2f2',
+                              color: '#991b1b',
+                              border: '1px solid #fecaca',
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              fontSize: '0.84rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            🌍 {cit}
+                          </span>
+                        ))}
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+                    </ClueCard>
 
-            {/* Match-framstegsbanner (när en match pågår) */}
-            {isMatchActive && (
-              <div
-                style={{
-                  padding: '9px 12px',
-                  background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
-                  color: '#fff',
-                  borderRadius: '10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  boxShadow: '0 2px 8px rgba(37,99,235,0.25)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Trophy size={15} style={{ color: '#fbbf24' }} />
-                  <span style={{ fontWeight: 800, fontSize: '0.86rem' }}>
-                    {isSv ? `Rond ${currentRoundIndex + 1} av 5` : `Round ${currentRoundIndex + 1} of 5`}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-                  {[0, 1, 2, 3, 4].map((idx) => {
-                    const res = matchResults[idx];
-                    let bg = 'rgba(255,255,255,0.25)';
-                    let border = 'transparent';
-                    if (idx === currentRoundIndex) {
-                      border = '#fbbf24';
-                      bg = '#fff';
-                    } else if (res) {
-                      bg = res.isSolved ? '#4ade80' : '#f87171';
-                    }
-                    return (
-                      <div
-                        key={idx}
-                        style={{
-                          width: idx === currentRoundIndex ? '10px' : '8px',
-                          height: idx === currentRoundIndex ? '10px' : '8px',
-                          borderRadius: '50%',
-                          background: bg,
-                          border: `2px solid ${border}`,
-                          transition: 'all 0.2s',
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#fef08a' }}>
-                  {matchResults.reduce((sum, r) => sum + r.score, 0)} p
-                </div>
-              </div>
-            )}
-
-            {/* A. Avslöjad / Rätt svar kort */}
-            {(isSolved || isSurrendered) && (
-              <div
-                style={{
-                  background: isSolved ? '#edf7ed' : '#fdeded',
-                  border: `1.5px solid ${isSolved ? '#4caf50' : '#ef5350'}`,
-                  borderRadius: '12px',
-                  padding: '14px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                }}
-              >
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                  {currentPerson.image?.thumb && (
-                    <img
-                      src={currentPerson.image.thumb}
-                      alt={name}
-                      style={{
-                        width: '58px',
-                        height: '58px',
-                        borderRadius: '50%',
-                        objectFit: 'cover',
-                        border: `2px solid ${isSolved ? '#4caf50' : '#ef5350'}`,
-                      }}
-                    />
-                  )}
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      {isSolved ? (
-                        <CheckCircle2 size={20} style={{ color: '#2e7d32' }} />
-                      ) : (
-                        <XCircle size={20} style={{ color: '#c62828' }} />
-                      )}
-                      <strong style={{ fontSize: '1.15rem' }}>{name}</strong>
-                    </div>
-                    <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                      {birthYear} – {deathYear || (isSv ? 'nu' : 'now')}
-                    </div>
-                  </div>
-                </div>
-
-                {isSolved ? (
-                  <div style={{ fontSize: '0.88rem', color: '#2e7d32', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.94rem' }}>
-                      🎉 {isSv ? `Rätt svar! Du fick +${score} poäng!` : `Correct! +${score} points!`}
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      {(() => {
-                        const base = getBasePoints(currentPerson.tier);
-                        const cCost = deductionsAtEnd?.cluesCost ?? 0;
-                        const wCost = deductionsAtEnd?.wrongCost ?? 0;
-                        if (cCost === 0 && wCost === 0) {
-                          return isSv
-                            ? `Full pott! Inga ledtrådar använda (${base} p)`
-                            : `Full score! No clues or wrong guesses used (${base} p)`;
-                        }
-                        const parts = [isSv ? `Bas: ${base} p` : `Base: ${base} p`];
-                        if (cCost > 0) parts.push(isSv ? `Ledtrådar: -${cCost} p` : `Clues: -${cCost} p`);
-                        if (wCost > 0) parts.push(isSv ? `Felgissningar: -${wCost} p` : `Wrong guesses: -${wCost} p`);
-                        return parts.join(' · ');
-                      })()}
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#c62828' }}>
-                    {isSv ? 'Du gav upp gåtan (0 poäng).' : 'You surrendered (0 points).'}
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
-                  {onInspectPerson && (
-                    <button
-                      onClick={() => onInspectPerson(currentPerson)}
-                      style={{
-                        flex: 1,
-                        padding: '9px',
-                        borderRadius: '8px',
-                        border: '1px solid var(--border-focus)',
-                        background: '#fff',
-                        fontSize: '0.85rem',
-                        fontWeight: 700,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '5px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <Eye size={15} />
-                      {isSv ? 'Inspektera' : 'Inspect'}
-                    </button>
-                  )}
-                  {isMatchActive ? (
-                    currentRoundIndex < 4 ? (
-                      <button
-                        onClick={handleNextMatchRound}
-                        style={{
-                          flex: 1.4,
-                          padding: '9px',
-                          borderRadius: '8px',
-                          border: 'none',
-                          background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
-                          color: '#fff',
-                          fontSize: '0.85rem',
-                          fontWeight: 800,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '5px',
-                          cursor: 'pointer',
-                        }}
+                    {/* 2. Yrke & Roll (-150 p) */}
+                    {availableClues.includes('occupation') && (
+                      <ClueCard
+                        title={isSv ? 'Yrke & roll' : 'Occupation & role'}
+                        cost={CLUE_COSTS.occupation}
+                        isPurchased={purchasedClues.has('occupation')}
+                        isExpanded={expandedClues.has('occupation')}
+                        isRoundEnded={false}
+                        isSv={isSv}
+                        borderColor="#16a34a"
+                        iconBg="#f0fdf4"
+                        icon={<Briefcase size={15} style={{ color: '#16a34a' }} />}
+                        onToggle={() => toggleClue('occupation')}
                       >
-                        {isSv ? `Nästa rond (${currentRoundIndex + 2}/5)` : `Next round (${currentRoundIndex + 2}/5)`}
-                        <ArrowRight size={15} />
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => setIsMatchSummaryOpen(true)}
-                        style={{
-                          flex: 1.4,
-                          padding: '9px',
-                          borderRadius: '8px',
-                          border: 'none',
-                          background: 'linear-gradient(135deg, #b45309, #d97706)',
-                          color: '#fff',
-                          fontSize: '0.85rem',
-                          fontWeight: 800,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '5px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <Trophy size={15} />
-                        {isSv ? 'Se matchresultat 🏆' : 'Match summary 🏆'}
-                      </button>
-                    )
-                  ) : (
-                    <button
-                      onClick={() => handleNextPerson()}
-                      style={{
-                        flex: 1,
-                        padding: '9px',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: 'var(--accent-blue)',
-                        color: '#fff',
-                        fontSize: '0.85rem',
-                        fontWeight: 800,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '5px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {isSv ? 'Nästa gåta' : 'Next'}
-                      <ArrowRight size={15} />
-                    </button>
-                  )}
-                </div>
-
-                {desc && (
-                  <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.4, fontStyle: 'italic' }}>
-                    "{desc}"
-                  </p>
-                )}
-
-                {wikiSummary && (
-                  <div
-                    style={{
-                      background: '#fff',
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border-color)',
-                      fontSize: '0.88rem',
-                      lineHeight: 1.5,
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    <p>{wikiSummary}</p>
-                    {wikiUrl && (
-                      <div style={{ marginTop: '6px', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                        {isSv ? 'Källa:' : 'Source:'}{' '}
-                        <a href={wikiUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--accent-blue)', textDecoration: 'underline' }}>
-                          Wikipedia
-                        </a>{' '}
-                        (CC BY-SA 4.0)
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* C. Ledtrådar: Balanserad 6-stegsstege */}
-            <div style={{ marginTop: '2px', position: 'relative', zIndex: 1 }}>
-              <div
-                style={{
-                  fontSize: '0.82rem',
-                  fontWeight: 800,
-                  color: 'var(--text-muted)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  marginBottom: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <Sparkles size={14} style={{ color: 'var(--accent-gold)' }} />
-                  <span>
-                    {isSv
-                      ? `Ledtrådar (${purchasedClues.size}/${availableClues.length}):`
-                      : `Clues (${purchasedClues.size}/${availableClues.length}):`}
-                  </span>
-                </div>
-                {!isSolved && !isSurrendered && (
-                  <span style={{ fontSize: '0.78rem', color: '#855700', fontWeight: 700, textTransform: 'none' }}>
-                    {isSv ? 'Klicka på ett kort för att avslöja' : 'Tap card to reveal'}
-                  </span>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {/* 1. Profil: Kategori, Kön & Land (-75 p) */}
-                <ClueCard
-                  title={isSv ? 'Profil: Kategori, Kön & Land' : 'Profile: Category, Gender & Country'}
-                  subtitle={isSv ? 'Område, kön och nationalitet' : 'Domain, gender and nationality'}
-                  cost={CLUE_COSTS.profile}
-                  isPurchased={purchasedClues.has('profile') || freeClues.has('profile')}
-                  freeLabel={
-                    freeClues.has('profile')
-                      ? isSv
-                        ? 'Gratis – nu levande person'
-                        : 'Free – person is alive'
-                      : null
-                  }
-                  isExpanded={expandedClues.has('profile')}
-                  isRoundEnded={isSolved || isSurrendered}
-                  isSv={isSv}
-                  borderColor="#0891b2"
-                  shadowColor="rgba(8, 145, 178, 0.08)"
-                  iconBg="#ecfeff"
-                  icon={<UserCheck size={18} style={{ color: '#0891b2' }} />}
-                  hintBadge={deducedProfileHint}
-                  onToggle={() => toggleClue('profile')}
-                >
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-                    {(currentPerson.categories && currentPerson.categories.length > 0
-                      ? currentPerson.categories
-                      : (['other'] as const)
-                    ).map((cat) => {
-                      const info = QUIZ_CATEGORIES[cat] || QUIZ_CATEGORIES.other;
-                      return (
-                        <span
-                          key={cat}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '5px 11px',
-                            borderRadius: '999px',
-                            background: '#ecfeff',
-                            color: '#0e7490',
-                            fontWeight: 800,
-                            fontSize: '0.88rem',
-                            border: '1.5px solid #a5f3fc',
-                          }}
-                        >
-                          <span>{info.icon}</span>
-                          <span>{info[lang] || info.sv}</span>
-                        </span>
-                      );
-                    })}
-
-                    {currentPerson.gender && (
-                      <span
-                        style={{
-                          background: '#f5f3ff',
-                          color: '#6d28d9',
-                          border: '1px solid #ddd6fe',
-                          padding: '5px 11px',
-                          borderRadius: '999px',
-                          fontSize: '0.88rem',
-                          fontWeight: 800,
-                        }}
-                      >
-                        {currentPerson.gender === 'female'
-                          ? isSv
-                            ? 'Kvinna ♀'
-                            : 'Female ♀'
-                          : currentPerson.gender === 'male'
-                          ? isSv
-                            ? 'Man ♂'
-                            : 'Male ♂'
-                          : isSv
-                          ? 'Icke-binär / Annat'
-                          : 'Non-binary / Other'}
-                      </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                          {occupations.length > 0 && (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                              {occupations.map((occ, i) => (
+                                <span
+                                  key={i}
+                                  style={{
+                                    background: '#f0fdf4',
+                                    color: '#166534',
+                                    border: '1px solid #bbf7d0',
+                                    padding: '4px 9px',
+                                    borderRadius: '7px',
+                                    fontSize: '0.84rem',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {occ}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {desc && (
+                            <div
+                              style={{
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                padding: '8px 10px',
+                                borderRadius: '8px',
+                                fontSize: '0.86rem',
+                                color: '#334155',
+                                fontStyle: 'italic',
+                                lineHeight: 1.45,
+                              }}
+                            >
+                              “{desc}”
+                            </div>
+                          )}
+                        </div>
+                      </ClueCard>
                     )}
 
-                    {citizenship.map((cit, i) => (
-                      <span
-                        key={i}
-                        style={{
-                          background: '#fef2f2',
-                          color: '#991b1b',
-                          border: '1px solid #fecaca',
-                          padding: '5px 11px',
-                          borderRadius: '999px',
-                          fontSize: '0.88rem',
-                          fontWeight: 700,
-                        }}
+                    {/* 3. Kända verk (-200 p) */}
+                    {availableClues.includes('works') && (
+                      <ClueCard
+                        title={isSv ? 'Kända verk' : 'Notable works'}
+                        cost={CLUE_COSTS.works}
+                        isPurchased={purchasedClues.has('works')}
+                        isExpanded={expandedClues.has('works')}
+                        isRoundEnded={false}
+                        isSv={isSv}
+                        borderColor="#d97706"
+                        iconBg="#fffbeb"
+                        icon={<Award size={15} style={{ color: '#d97706' }} />}
+                        onToggle={() => toggleClue('works')}
                       >
-                        🌍 {cit}
-                      </span>
-                    ))}
-                  </div>
-                </ClueCard>
-
-                {/* 2. Yrke & Roll (-150 p, kombinerar yrken + kort Wikidata-beskrivning) */}
-                {availableClues.includes('occupation') && (
-                  <ClueCard
-                    title={isSv ? 'Yrke & Roll' : 'Occupation & Role'}
-                    subtitle={isSv ? 'Verksamhet och kort beskrivning' : 'Profession and short description'}
-                    cost={CLUE_COSTS.occupation}
-                    isPurchased={purchasedClues.has('occupation')}
-                    isExpanded={expandedClues.has('occupation')}
-                    isRoundEnded={isSolved || isSurrendered}
-                    isSv={isSv}
-                    borderColor="#16a34a"
-                    shadowColor="rgba(22, 163, 74, 0.08)"
-                    iconBg="#f0fdf4"
-                    icon={<Briefcase size={18} style={{ color: '#16a34a' }} />}
-                    hintBadge={deducedOccupationHint}
-                    onToggle={() => toggleClue('occupation')}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {occupations.length > 0 && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                          {occupations.map((occ, i) => (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                          {works.map((w, i) => (
                             <span
                               key={i}
                               style={{
-                                background: '#f0fdf4',
-                                color: '#166534',
-                                border: '1px solid #bbf7d0',
-                                padding: '5px 11px',
-                                borderRadius: '8px',
-                                fontSize: '0.88rem',
+                                background: '#fffbeb',
+                                color: '#92400e',
+                                border: '1px solid #fde68a',
+                                padding: '4px 9px',
+                                borderRadius: '7px',
+                                fontSize: '0.84rem',
                                 fontWeight: 700,
                               }}
                             >
-                              {occ}
+                              {w}
                             </span>
                           ))}
                         </div>
-                      )}
-                      {desc && (
-                        <div
-                          style={{
-                            background: '#f8fafc',
-                            border: '1px solid #e2e8f0',
-                            padding: '9px 12px',
-                            borderRadius: '8px',
-                            fontSize: '0.9rem',
-                            color: '#334155',
-                            fontStyle: 'italic',
-                            lineHeight: 1.45,
-                          }}
-                        >
-                          "{desc}"
-                        </div>
-                      )}
-                    </div>
-                  </ClueCard>
-                )}
+                      </ClueCard>
+                    )}
 
-                {/* 4. Kända verk & Skapelser (-200 p) */}
-                {availableClues.includes('works') && (
-                  <ClueCard
-                    title={isSv ? 'Kända verk & Skapelser' : 'Notable Works'}
-                    subtitle={isSv ? 'Böcker, tavlor, uppfinningar m.m.' : 'Major works and creations'}
-                    cost={CLUE_COSTS.works}
-                    isPurchased={purchasedClues.has('works')}
-                    isExpanded={expandedClues.has('works')}
-                    isRoundEnded={isSolved || isSurrendered}
-                    isSv={isSv}
-                    borderColor="#d97706"
-                    shadowColor="rgba(217, 119, 6, 0.08)"
-                    iconBg="#fffbeb"
-                    icon={<Award size={18} style={{ color: '#d97706' }} />}
-                    onToggle={() => toggleClue('works')}
-                  >
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      {works.map((w, i) => (
-                        <span
-                          key={i}
-                          style={{
-                            background: '#fffbeb',
-                            color: '#92400e',
-                            border: '1px solid #fde68a',
-                            padding: '5px 11px',
-                            borderRadius: '8px',
-                            fontSize: '0.88rem',
-                            fontWeight: 700,
-                          }}
-                        >
-                          {w}
-                        </span>
-                      ))}
-                    </div>
-                  </ClueCard>
-                )}
-
-                {/* 5. Biografisk berättelse (Wikipedia) (-300 p) */}
-                <ClueCard
-                  title={isSv ? 'Biografisk berättelse (Wikipedia)' : 'Biographical summary (Wikipedia)'}
-                  subtitle={isSv ? 'Ingress med personens historia' : 'Wikipedia intro narrative'}
-                  cost={CLUE_COSTS.wikiSummary}
-                  isPurchased={purchasedClues.has('wikiSummary')}
-                  isExpanded={expandedClues.has('wikiSummary')}
-                  isRoundEnded={isSolved || isSurrendered}
-                  isSv={isSv}
-                  borderColor="#3b82f6"
-                  shadowColor="rgba(59, 130, 246, 0.08)"
-                  iconBg="#eff6ff"
-                  icon={<BookOpen size={18} style={{ color: '#2563eb' }} />}
-                  onToggle={() => toggleClue('wikiSummary')}
-                >
-                  <div style={{ fontSize: '0.92rem', color: '#1e293b', lineHeight: 1.55 }}>
-                    {wikiLoading ? (
-                      <div style={{ fontStyle: 'italic', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                        {isSv ? 'Hämtar sammanfattning från Wikipedia...' : 'Loading summary from Wikipedia...'}
-                      </div>
-                    ) : sanitizedWikiSummary ? (
-                      <>
-                        <p style={{ margin: 0, fontStyle: 'italic' }}>"{sanitizedWikiSummary}"</p>
-                        {wikiUrl && (
-                          <div style={{ marginTop: '6px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                            {isSv ? 'Källa:' : 'Source:'}{' '}
-                            <a
-                              href={wikiUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              style={{ color: 'var(--accent-blue)', textDecoration: 'underline', fontWeight: 600 }}
-                            >
-                              Wikipedia (CC BY-SA 4.0)
-                            </a>
+                    {/* 4. Biografi (Wikipedia) (-300 p) */}
+                    <ClueCard
+                      title={isSv ? 'Biografi (Wikipedia)' : 'Biography (Wikipedia)'}
+                      cost={CLUE_COSTS.wikiSummary}
+                      isPurchased={purchasedClues.has('wikiSummary')}
+                      isExpanded={expandedClues.has('wikiSummary')}
+                      isRoundEnded={false}
+                      isSv={isSv}
+                      borderColor="#2563eb"
+                      iconBg="#eff6ff"
+                      icon={<BookOpen size={15} style={{ color: '#2563eb' }} />}
+                      onToggle={() => toggleClue('wikiSummary')}
+                    >
+                      <div style={{ fontSize: '0.88rem', color: '#1e293b', lineHeight: 1.55 }}>
+                        {wikiLoading ? (
+                          <div style={{ fontStyle: 'italic', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                            {isSv ? 'Hämtar sammanfattning från Wikipedia...' : 'Loading summary from Wikipedia...'}
+                          </div>
+                        ) : sanitizedWikiSummary ? (
+                          <>
+                            <p style={{ margin: 0, fontStyle: 'italic' }}>“{sanitizedWikiSummary}”</p>
+                            {wikiUrl && (
+                              <div style={{ marginTop: '6px', fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                                {isSv ? 'Källa:' : 'Source:'}{' '}
+                                <a
+                                  href={wikiUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ color: 'var(--accent-blue)', textDecoration: 'underline', fontWeight: 600 }}
+                                >
+                                  Wikipedia (CC BY-SA 4.0)
+                                </a>
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <div style={{ fontStyle: 'italic', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                            {isSv ? 'Kunde inte hämta sammanfattning från Wikipedia.' : 'Could not fetch summary from Wikipedia.'}
                           </div>
                         )}
-                      </>
-                    ) : (
-                      <div style={{ fontStyle: 'italic', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                        {isSv ? 'Kunde inte hämta sammanfattning från Wikipedia för denna person.' : 'Could not fetch summary from Wikipedia.'}
                       </div>
+                    </ClueCard>
+
+                    {/* 5. Porträtt (-350 p) */}
+                    {availableClues.includes('portrait') && currentPerson.image?.thumb && (
+                      <ClueCard
+                        title={isSv ? 'Porträtt' : 'Portrait'}
+                        cost={CLUE_COSTS.portrait}
+                        isPurchased={purchasedClues.has('portrait')}
+                        isExpanded={expandedClues.has('portrait')}
+                        isRoundEnded={false}
+                        isSv={isSv}
+                        borderColor="#c026d3"
+                        iconBg="#fdf4ff"
+                        icon={<Eye size={15} style={{ color: '#c026d3' }} />}
+                        onToggle={() => toggleClue('portrait')}
+                      >
+                        <div style={{ textAlign: 'center' }}>
+                          <img
+                            src={currentPerson.image.thumb}
+                            alt="Portrait"
+                            style={{
+                              width: '100px',
+                              height: '100px',
+                              borderRadius: '50%',
+                              objectFit: 'cover',
+                              border: '3px solid var(--accent-gold)',
+                              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                            }}
+                          />
+                        </div>
+                      </ClueCard>
                     )}
                   </div>
-                </ClueCard>
+                </div>
 
-                {/* 6. Porträtt (-350 p) */}
-                {availableClues.includes('portrait') && currentPerson.image?.thumb && (
-                  <ClueCard
-                    title={isSv ? 'Porträttbild' : 'Portrait Image'}
-                    subtitle={isSv ? 'Historiskt foto eller målning' : 'Historical photo or artwork'}
-                    cost={CLUE_COSTS.portrait}
-                    isPurchased={purchasedClues.has('portrait')}
-                    isExpanded={expandedClues.has('portrait')}
-                    isRoundEnded={isSolved || isSurrendered}
-                    isSv={isSv}
-                    borderColor="#c026d3"
-                    shadowColor="rgba(192, 38, 211, 0.08)"
-                    iconBg="#fdf4ff"
-                    icon={<Eye size={18} style={{ color: '#c026d3' }} />}
-                    onToggle={() => toggleClue('portrait')}
-                  >
-                    <div style={{ textAlign: 'center' }}>
-                      <img
-                        src={currentPerson.image.thumb}
-                        alt="Portrait"
-                        style={{
-                          width: '104px',
-                          height: '104px',
-                          borderRadius: '50%',
-                          objectFit: 'cover',
-                          border: '3px solid var(--accent-gold)',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-                        }}
-                      />
+                {/* 2-stegsbekräftelse för "Ge upp" (samma på både desktop & mobil) */}
+                <div style={{ marginTop: 'auto', paddingTop: '6px' }}>
+                  {confirmingSurrender ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        borderRadius: '9px',
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#991b1b' }}>
+                        {isSv ? 'Visa svaret (0 p)?' : 'Reveal answer (0 p)?'}
+                      </span>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={handleSurrender}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '7px',
+                            border: 'none',
+                            background: '#dc2626',
+                            color: '#fff',
+                            fontSize: '0.76rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {isSv ? 'Ja, visa' : 'Yes, show'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingSurrender(false)}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '7px',
+                            border: '1px solid var(--border-color)',
+                            background: '#fff',
+                            color: 'var(--text-secondary)',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {isSv ? 'Avbryt' : 'Cancel'}
+                        </button>
+                      </div>
                     </div>
-                  </ClueCard>
-                )}
-
-                {/* Mobil ge upp-knapp i botten av listan */}
-                {!isSolved && !isSurrendered && isMobile && (
-                  <button
-                    onClick={() => {
-                      if (confirm(isSv ? 'Ge upp gåtan och visa svaret?' : 'Give up and show answer?')) {
-                        handleSurrender();
-                      }
-                    }}
-                    style={{
-                      marginTop: '8px',
-                      padding: '12px 14px',
-                      borderRadius: '10px',
-                      border: '1px solid #fecaca',
-                      background: '#fff5f5',
-                      color: '#b91c1c',
-                      fontSize: '0.88rem',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {isSv ? 'Ge upp gåtan och visa svaret' : 'Give up and show answer'}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* D. Ge upp-knapp i botten (visas på desktop, på mobil finns den i snabbkontrollerna) */}
-            {!isSolved && !isSurrendered && !isMobile && (
-              <button
-                onClick={handleSurrender}
-                style={{
-                  marginTop: 'auto',
-                  padding: '7px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-color)',
-                  background: 'none',
-                  color: 'var(--text-muted)',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  textAlign: 'center',
-                }}
-              >
-                {isSv ? 'Ge upp och visa vem det var' : 'Give up and show answer'}
-              </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingSurrender(true)}
+                      style={{
+                        width: '100%',
+                        padding: isMobile ? '10px 12px' : '7px 12px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)',
+                        background: 'none',
+                        color: 'var(--text-muted)',
+                        fontSize: isMobile ? '0.84rem' : '0.76rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        textAlign: 'center',
+                      }}
+                    >
+                      {isSv ? 'Ge upp och visa svaret' : 'Give up and show answer'}
+                    </button>
+                  )}
+                </div>
+              </>
             )}
           </div>
         </div>
       ) : (
-        /* Minimerad knapp om användaren stängt sidopanelen på desktop */
         !isMobile && (
           <button
+            type="button"
             onClick={() => setIsSidebarOpen(true)}
             style={{
               position: 'absolute',
@@ -3631,599 +2741,38 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
               border: '1px solid var(--border-color)',
               boxShadow: '0 4px 14px rgba(0,0,0,0.15)',
               borderRadius: '999px',
-              padding: '8px 16px',
+              padding: '8px 15px',
               display: 'flex',
               alignItems: 'center',
               gap: '7px',
               fontWeight: 800,
-              fontSize: '0.85rem',
+              fontSize: '0.84rem',
               color: 'var(--accent-blue)',
               cursor: 'pointer',
             }}
           >
-            <Search size={15} />
-            {isSv ? 'Gissa / Ledtrådar' : 'Guess / Clues'}
+            <Compass size={15} />
+            <span>{isSv ? 'Gissa & Ledtrådar' : 'Guess & Clues'}</span>
             <ChevronRight size={15} />
           </button>
         )
       )}
 
-      {/* 5. MATCH SETUP MODAL */}
-      {showMatchModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 2000,
-            background: 'rgba(0, 0, 0, 0.55)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-          }}
-          onClick={() => setShowMatchModal(false)}
-        >
-          <div
-            style={{
-              background: '#fff',
-              borderRadius: '20px',
-              maxWidth: '500px',
-              width: '100%',
-              maxHeight: '92dvh',
-              overflowY: 'auto',
-              padding: '22px',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.3)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '16px',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div
-                  style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: '#fef3c7',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#b45309',
-                  }}
-                >
-                  <Trophy size={20} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                    {isSv ? 'Starta en Match (5 gåtor)' : 'Start a Match (5 rounds)'}
-                  </h3>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    {isSv ? 'Gissa 5 personer och samla upp till 5 000–7 500 poäng' : 'Guess 5 figures and collect up to 5,000–7,500 points'}
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowMatchModal(false)}
-                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '4px' }}
-              >
-                <X size={20} />
-              </button>
-            </div>
+      {/* 5. ENHETLIG SPELSETUP-MODAL (Frispel, Match 5 gåtor, länk till Eget quiz) */}
+      <GameSetupModal
+        isOpen={setupModalMode !== null}
+        initialMode={setupModalMode ?? 'freeplay'}
+        lang={lang}
+        allPeople={allPeople}
+        filters={currentFilters}
+        isMobile={isMobile}
+        onApplyFreePlay={handleApplyFreePlay}
+        onStartMatch={handleStartMatch}
+        onOpenCustomQuiz={() => onOpenCustomQuiz?.()}
+        onClose={() => setSetupModalMode(null)}
+      />
 
-            {/* Filter-sektion (Flerval i alla kategorier) */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', background: '#fcfaf6', padding: '16px', borderRadius: '12px', border: '1px solid #f0e9dc' }}>
-              {/* 1. Spelläge: Historiska / Nu levande (Flerval utan "Båda"-ruta) */}
-              <div>
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                    🏛️ {isSv ? 'Personkategori / Spelläge' : 'Figure Type / Game Mode'}
-                  </label>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                    {isSv ? 'Välj en eller båda' : 'Select one or both'}
-                  </span>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                  {([
-                    {
-                      id: 'historical' as LifeStatusOption,
-                      label: isSv ? 'Historiska' : 'Historical',
-                      icon: '🏛️',
-                      activeBorder: '#7c2d12',
-                      activeBg: '#ffedd5',
-                      activeColor: '#7c2d12',
-                    },
-                    {
-                      id: 'living' as LifeStatusOption,
-                      label: isSv ? 'Nu levande' : 'Living',
-                      icon: '🌟',
-                      activeBorder: '#be123c',
-                      activeBg: '#ffe4e6',
-                      activeColor: '#be123c',
-                    },
-                  ]).map((opt) => {
-                    const active = matchLifeStatuses.includes(opt.id);
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          const next = toggleLifeStatus(matchLifeStatuses, opt.id);
-                          setMatchLifeStatuses(next);
-                          const onlyLiving = next.length === 1 && next[0] === 'living';
-                          if (onlyLiving && matchCenturies.length > 0 && !matchCenturies.some((c) => c === '1900' || c === '2000')) {
-                            setMatchCenturies([]);
-                          }
-                        }}
-                        style={{
-                          padding: '8px 10px',
-                          borderRadius: '8px',
-                          border: active ? `1.5px solid ${opt.activeBorder}` : '1px solid var(--border-color)',
-                          background: active ? opt.activeBg : '#fff',
-                          color: active ? opt.activeColor : 'var(--text-secondary)',
-                          fontWeight: 700,
-                          fontSize: '0.78rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '6px',
-                        }}
-                      >
-                        <span>
-                          {opt.icon} {opt.label}
-                        </span>
-                        <span
-                          style={{
-                            width: '16px',
-                            height: '16px',
-                            borderRadius: '4px',
-                            border: active ? `1.5px solid ${opt.activeBorder}` : '1px solid #cbd5e1',
-                            background: active ? opt.activeBorder : '#fff',
-                            color: '#fff',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: '0.66rem',
-                            fontWeight: 900,
-                          }}
-                        >
-                          {active ? '✓' : ''}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 2. Epok / Århundrade (Flerval: födelseår ELLER dödsår) */}
-              <div>
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '6px', gap: '6px' }}>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                    ⏳ {isSv ? 'Epok / Århundrade' : 'Epoch / Century'}
-                  </label>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                    {isSv ? 'Födelse- eller dödsår (flerval)' : 'Birth or death year (multi-select)'}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setMatchCenturies([])}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '7px',
-                      border: matchCenturies.length === 0 ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                      background: matchCenturies.length === 0 ? '#e0f2fe' : '#fff',
-                      color: matchCenturies.length === 0 ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                      fontWeight: 700,
-                      fontSize: '0.73rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {isSv ? 'Alla epoker' : 'All eras'}
-                  </button>
-                  {CENTURY_OPTIONS.map((c) => {
-                    const active = matchCenturies.includes(c.value);
-                    return (
-                      <button
-                        key={c.value}
-                        type="button"
-                        onClick={() => setMatchCenturies((prev) => toggleCentury(prev, c.value))}
-                        style={{
-                          padding: '5px 9px',
-                          borderRadius: '7px',
-                          border: active ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                          background: active ? '#e0f2fe' : '#fff',
-                          color: active ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                          fontWeight: 700,
-                          fontSize: '0.73rem',
-                          cursor: 'pointer',
-                        }}
-                        title={isSv ? c.label : c.labelEn}
-                      >
-                        {isSv ? c.shortLabel : c.shortLabelEn}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 3. Svårighetsgrad (Flerval utan "Alla"-knapp; klick på Svår från Lätt väljer alla 3) */}
-              <div>
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                    🎯 {isSv ? 'Svårighetsgrad / Urval' : 'Difficulty / Tier'}
-                  </label>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                    {isSv ? 'Flerval – klicka för att kombinera' : 'Multi-select'}
-                  </span>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                  {([
-                    { id: 'standard' as Tier, label: isSv ? 'Standard' : 'Standard', icon: '⭐' },
-                    { id: 'hard' as Tier, label: isSv ? 'Svår' : 'Hard', icon: '🔥' },
-                    { id: 'very_hard' as Tier, label: isSv ? 'Mycket svår' : 'Very Hard', icon: '⚡' },
-                  ]).map((t) => {
-                    const active = matchTiers.includes(t.id);
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setMatchTiers((prev) => toggleTier(prev, t.id))}
-                        style={{
-                          padding: '8px 8px',
-                          borderRadius: '8px',
-                          border: active ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                          background: active ? '#e0f2fe' : '#fff',
-                          color: active ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                          fontWeight: 700,
-                          fontSize: '0.76rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '4px',
-                        }}
-                      >
-                        <span>
-                          {t.icon} {t.label}
-                        </span>
-                        <span
-                          style={{
-                            width: '15px',
-                            height: '15px',
-                            borderRadius: '4px',
-                            border: active ? '1.5px solid var(--accent-blue)' : '1px solid #cbd5e1',
-                            background: active ? 'var(--accent-blue)' : '#fff',
-                            color: '#fff',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: '0.64rem',
-                            fontWeight: 900,
-                          }}
-                        >
-                          {active ? '✓' : ''}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 4. Länder & Geografisk koppling (Flerval + tydlig definition av vad land innebär) */}
-              <div>
-                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                    🌍 {isSv ? 'Länder (Flerval)' : 'Countries (Multi-select)'}
-                  </label>
-                  {matchCountries.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setMatchCountries([])}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--accent-blue)',
-                        fontSize: '0.7rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        padding: 0,
-                      }}
-                    >
-                      {isSv ? `Rensa (${matchCountries.length})` : `Clear (${matchCountries.length})`}
-                    </button>
-                  )}
-                </div>
-
-                {/* Snabbval för länder */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setMatchCountries([])}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: '7px',
-                      border: matchCountries.length === 0 ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                      background: matchCountries.length === 0 ? '#e0f2fe' : '#fff',
-                      color: matchCountries.length === 0 ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                      fontWeight: 700,
-                      fontSize: '0.73rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    🌍 {isSv ? 'Alla länder' : 'All countries'}
-                  </button>
-
-                  {(() => {
-                    const quickSet = new Set<string>(QUICK_COUNTRY_IDS);
-                    const displayed = availableMatchCountries.filter(
-                      (c) => quickSet.has(c.id) || matchCountries.includes(c.id)
-                    );
-                    return displayed.map((c) => {
-                      const active = matchCountries.includes(c.id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => setMatchCountries((prev) => toggleCountry(prev, c.id))}
-                          style={{
-                            padding: '5px 9px',
-                            borderRadius: '7px',
-                            border: active ? '1.5px solid #137333' : '1px solid var(--border-color)',
-                            background: active ? '#e6f4ea' : '#fff',
-                            color: active ? '#137333' : 'var(--text-secondary)',
-                            fontWeight: 700,
-                            fontSize: '0.73rem',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <span>{c.flag}</span>
-                          <span>{c.label}</span>
-                        </button>
-                      );
-                    });
-                  })()}
-
-                  <button
-                    type="button"
-                    onClick={() => setShowMoreCountries((v) => !v)}
-                    style={{
-                      padding: '5px 9px',
-                      borderRadius: '7px',
-                      border: '1px dashed var(--accent-blue)',
-                      background: showMoreCountries ? '#eff6ff' : '#fff',
-                      color: 'var(--accent-blue)',
-                      fontWeight: 700,
-                      fontSize: '0.73rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {showMoreCountries
-                      ? isSv
-                        ? '▲ Dölj landlista'
-                        : '▲ Hide country list'
-                      : isSv
-                      ? `➕ Fler länder (${availableMatchCountries.length})...`
-                      : `➕ More countries (${availableMatchCountries.length})...`}
-                  </button>
-                </div>
-
-                {/* Expanderbar sökbar lista med alla länder i databasen */}
-                {showMoreCountries && (
-                  <div
-                    style={{
-                      marginTop: '8px',
-                      padding: '8px',
-                      borderRadius: '8px',
-                      background: '#fff',
-                      border: '1px solid var(--border-color)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '6px',
-                    }}
-                  >
-                    <input
-                      type="text"
-                      value={countrySearch}
-                      onChange={(e) => setCountrySearch(e.target.value)}
-                      placeholder={isSv ? 'Sök bland alla länder/riken...' : 'Search all countries/empires...'}
-                      style={{
-                        width: '100%',
-                        padding: '6px 10px',
-                        borderRadius: '6px',
-                        border: '1px solid var(--border-color)',
-                        fontSize: '0.76rem',
-                        outline: 'none',
-                      }}
-                    />
-                    <div
-                      style={{
-                        maxHeight: '150px',
-                        overflowY: 'auto',
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '4px',
-                      }}
-                    >
-                      {availableMatchCountries
-                        .filter((c) => !countrySearch.trim() || c.label.toLowerCase().includes(countrySearch.toLowerCase()))
-                        .map((c) => {
-                          const active = matchCountries.includes(c.id);
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() => setMatchCountries((prev) => toggleCountry(prev, c.id))}
-                              style={{
-                                padding: '4px 8px',
-                                borderRadius: '6px',
-                                border: active ? '1.5px solid #137333' : '1px solid #e2e8f0',
-                                background: active ? '#e6f4ea' : '#f8fafc',
-                                color: active ? '#137333' : 'var(--text-primary)',
-                                fontWeight: active ? 700 : 600,
-                                fontSize: '0.72rem',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {c.flag} {c.label} <span style={{ opacity: 0.65 }}>({c.count})</span>
-                            </button>
-                          );
-                        })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Tydlig förklaring och val av vad landkoppling betyder */}
-                <div
-                  style={{
-                    marginTop: '8px',
-                    padding: '8px 10px',
-                    borderRadius: '8px',
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                  }}
-                >
-                  <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#475569' }}>
-                    {isSv ? 'Vad innebär koppling till valt land?' : 'What does country connection mean?'}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
-                    {([
-                      { id: 'any' as CountryMatchMode, label: isSv ? 'Alla' : 'Any', icon: '🔗' },
-                      { id: 'citizenship' as CountryMatchMode, label: isSv ? 'Medborgare' : 'Citizen', icon: '🪪' },
-                      { id: 'birth' as CountryMatchMode, label: isSv ? 'Född i' : 'Born in', icon: '🐣' },
-                      { id: 'death' as CountryMatchMode, label: isSv ? 'Död i' : 'Died in', icon: '🪦' },
-                    ]).map((m) => {
-                      const active = matchCountryMatchMode === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setMatchCountryMatchMode(m.id)}
-                          style={{
-                            padding: '5px 4px',
-                            borderRadius: '6px',
-                            border: active ? '1.5px solid var(--accent-blue)' : '1px solid #cbd5e1',
-                            background: active ? '#e0f2fe' : '#fff',
-                            color: active ? 'var(--accent-blue)' : '#475569',
-                            fontWeight: 700,
-                            fontSize: '0.69rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {m.icon} {m.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div style={{ fontSize: '0.69rem', color: '#64748b', lineHeight: 1.35 }}>
-                    {matchCountryMatchMode === 'any' &&
-                      (isSv
-                        ? 'Träffar personer som var medborgare i landet, föddes där eller dog där (inkl. historiska riken).'
-                        : 'Matches people who were citizens of, born in, or died in the country (incl. historical states).')}
-                    {matchCountryMatchMode === 'citizenship' &&
-                      (isSv
-                        ? 'Träffar endast personer med registrerat medborgarskap/nationalitet i landet i Wikidata (så fungerade Sverige-valet tidigare).'
-                        : 'Matches only people with recorded citizenship/nationality in the country in Wikidata.')}
-                    {matchCountryMatchMode === 'birth' &&
-                      (isSv
-                        ? 'Träffar endast personer vars födelseort ligger i landet.'
-                        : 'Matches only people whose birthplace is located in the country.')}
-                    {matchCountryMatchMode === 'death' &&
-                      (isSv
-                        ? 'Träffar endast personer vars dödsort ligger i landet.'
-                        : 'Matches only people whose place of death is located in the country.')}
-                  </div>
-                </div>
-              </div>
-
-              {/* Kandidaträknare */}
-              <div style={{ fontSize: '0.74rem', color: matchCandidatesCount >= 5 ? 'var(--text-muted)' : '#c62828', fontWeight: 700 }}>
-                {matchCandidatesCount >= 5
-                  ? isSv
-                    ? `✨ ${matchCandidatesCount} personer matchar dina val`
-                    : `✨ ${matchCandidatesCount} people available`
-                  : isSv
-                  ? '⚠️ För få personer matchar (minst 5 krävs). Bredda dina val.'
-                  : '⚠️ Less than 5 people match. Broaden filters.'}
-              </div>
-            </div>
-
-            {/* Poänginfo */}
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
-              💡{' '}
-              {isSv
-                ? 'Varje gåta ger 1 000–1 500 baspoäng beroende på svårighetsgrad. Att öppna ledtrådar (-50 till -350p) eller gissa fel (-100p) ger avdrag.'
-                : 'Each round awards 1,000–1,500 base points depending on difficulty. Clues and wrong guesses deduct points.'}
-            </div>
-
-            {/* Knappar */}
-            <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
-              <button
-                type="button"
-                onClick={() => setShowMatchModal(false)}
-                style={{
-                  flex: 1,
-                  padding: '9px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-color)',
-                  background: '#fff',
-                  fontWeight: 700,
-                  fontSize: '0.82rem',
-                  color: 'var(--text-secondary)',
-                  cursor: 'pointer',
-                }}
-              >
-                {isSv ? 'Avbryt' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                disabled={matchCandidatesCount < 5}
-                onClick={() =>
-                  startMatch(
-                    matchCenturies,
-                    matchTiers,
-                    matchLifeStatuses,
-                    matchCountries,
-                    matchCountryMatchMode
-                  )
-                }
-                style={{
-                  flex: 2,
-                  padding: '9px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: matchCandidatesCount >= 5 ? 'linear-gradient(135deg, #1e3a8a, #2563eb)' : '#cbd5e1',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '0.86rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  cursor: matchCandidatesCount >= 5 ? 'pointer' : 'not-allowed',
-                  boxShadow: matchCandidatesCount >= 5 ? '0 4px 12px rgba(37, 99, 235, 0.35)' : 'none',
-                }}
-              >
-                <Trophy size={16} style={{ color: '#fbbf24' }} />
-                {isSv ? 'Starta matchen (5 ronder)' : 'Start match (5 rounds)'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 6. MATCH SUMMARY MODAL (När alla 5 ronder är klara) */}
+      {/* 6. MATCH SUMMARY MODAL */}
       {isMatchSummaryOpen && (
         <div
           style={{
@@ -4255,7 +2804,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Match Result Header */}
             {(() => {
               const totalScore = matchResults.reduce((sum, r) => sum + r.score, 0);
               const maxScore = matchRounds.reduce((sum, p) => sum + getBasePoints(p.tier), 0) || 5000;
@@ -4305,7 +2853,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                   </div>
 
                   <h2 style={{ margin: '4px 0 0', fontSize: '1.4rem', fontWeight: 900, color: 'var(--text-primary)' }}>
-                    {isSv ? 'Matchresultat' : 'Match Results'}
+                    {activeCustomQuiz ? activeCustomQuiz.name : isSv ? 'Matchresultat' : 'Match Results'}
                   </h2>
 
                   <div style={{ fontSize: '2rem', fontWeight: 900, color: 'var(--accent-blue)', letterSpacing: '-0.02em' }}>
@@ -4331,7 +2879,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
               );
             })()}
 
-            {/* Genomgång av de 5 personerna */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 {isSv ? 'Rondernas personer:' : 'Round breakdown:'}
@@ -4403,13 +2950,24 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
               })}
             </div>
 
-            {/* Action buttons */}
+            {activeCustomQuiz && (
+              <SubmitScorePanel
+                quizId={activeCustomQuiz.id}
+                lang={lang}
+                rounds={matchResults.map((r) => ({
+                  personId: r.person.id,
+                  score: r.score,
+                  isSolved: r.isSolved,
+                }))}
+                submitted={customQuizSubmission}
+                onSubmitted={(res) => setCustomQuizSubmission(res)}
+              />
+            )}
+
             <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
               <button
                 type="button"
-                onClick={() => {
-                  cancelMatch();
-                }}
+                onClick={cancelMatch}
                 style={{
                   flex: 1,
                   padding: '10px',
@@ -4425,604 +2983,58 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 {isSv ? 'Avsluta till frispel' : 'Back to Free Play'}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMatchSummaryOpen(false);
-                  setShowMatchModal(true);
-                }}
-                style={{
-                  flex: 1.5,
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '0.85rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
-                }}
-              >
-                <RotateCcw size={15} />
-                {isSv ? 'Spela ny match' : 'Play Another Match'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 7. FILTER-MODAL (MOBIL & DESKTOP FRISPEL) */}
-      {showMobileFilterModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 3000,
-            background: 'rgba(0, 0, 0, 0.6)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: isMobile ? 'flex-end' : 'center',
-            justifyContent: 'center',
-            padding: isMobile ? 0 : '16px',
-          }}
-          onClick={() => setShowMobileFilterModal(false)}
-        >
-          <div
-            style={{
-              background: '#fff',
-              borderRadius: isMobile ? '20px 20px 0 0' : '20px',
-              width: '100%',
-              maxWidth: '500px',
-              padding: isMobile ? '20px 18px calc(20px + env(safe-area-inset-bottom, 0px))' : '22px',
-              boxShadow: '0 -10px 40px rgba(0,0,0,0.25)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '14px',
-              maxHeight: '88dvh',
-              overflowY: 'auto',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <SlidersHorizontal size={18} style={{ color: 'var(--accent-blue)' }} />
-                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
-                  {isSv ? 'Filter & Inställningar' : 'Filters & Settings'}
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowMobileFilterModal(false)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-muted)',
-                  padding: '4px',
-                  borderRadius: '50%',
-                  cursor: 'pointer',
-                }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* 1. Livsstatus / Spelläge (Flerval utan Båda-ruta) */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                  🏛️ {isSv ? 'Personkategori / Spelläge:' : 'Figure Type / Game Mode:'}
-                </label>
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {isSv ? 'Välj en eller båda' : 'Select one or both'}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                {([
-                  {
-                    id: 'historical' as LifeStatusOption,
-                    label: isSv ? 'Historiska' : 'Historical',
-                    icon: '🏛️',
-                    activeBorder: '#7c2d12',
-                    activeBg: '#ffedd5',
-                    activeColor: '#7c2d12',
-                  },
-                  {
-                    id: 'living' as LifeStatusOption,
-                    label: isSv ? 'Nu levande' : 'Living',
-                    icon: '🌟',
-                    activeBorder: '#be123c',
-                    activeBg: '#ffe4e6',
-                    activeColor: '#be123c',
-                  },
-                ]).map((opt) => {
-                  const active = lifeStatuses.includes(opt.id);
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => handleLifeStatusToggle(opt.id)}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: '8px',
-                        border: active ? `2px solid ${opt.activeBorder}` : '1px solid var(--border-color)',
-                        background: active ? opt.activeBg : '#fff',
-                        color: active ? opt.activeColor : 'var(--text-primary)',
-                        fontWeight: 700,
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <span>
-                        {opt.icon} {opt.label}
-                      </span>
-                      <span
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          borderRadius: '4px',
-                          border: active ? `1.5px solid ${opt.activeBorder}` : '1px solid #cbd5e1',
-                          background: active ? opt.activeBorder : '#fff',
-                          color: '#fff',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '0.66rem',
-                          fontWeight: 900,
-                        }}
-                      >
-                        {active ? '✓' : ''}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 2. Epok / Århundrade (Flerval: födelseår ELLER dödsår) */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                  ⏳ {isSv ? 'Epok / Århundrade:' : 'Epoch / Century:'}
-                </label>
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {isSv ? 'Födelse- eller dödsår (flerval)' : 'Birth or death year (multi-select)'}
-                </span>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+              {activeCustomQuiz ? (
                 <button
                   type="button"
-                  onClick={() => handleCenturyToggle('all')}
+                  onClick={() => startCustomQuiz(activeCustomQuiz, matchRounds)}
                   style={{
-                    padding: '6px 10px',
-                    borderRadius: '7px',
-                    border: selectedCenturies.length === 0 ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                    background: selectedCenturies.length === 0 ? '#e0f2fe' : '#fff',
-                    color: selectedCenturies.length === 0 ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                    fontWeight: 700,
-                    fontSize: '0.75rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isSv ? 'Alla epoker' : 'All eras'}
-                </button>
-                {CENTURY_OPTIONS.map((c) => {
-                  const active = selectedCenturies.includes(c.value);
-                  return (
-                    <button
-                      key={c.value}
-                      type="button"
-                      onClick={() => handleCenturyToggle(c.value)}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: '7px',
-                        border: active ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                        background: active ? '#e0f2fe' : '#fff',
-                        color: active ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                        fontWeight: 700,
-                        fontSize: '0.75rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {isSv ? c.shortLabel : c.shortLabelEn}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 3. Svårighetsgrad (Flerval utan Alla-knapp) */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                  🎯 {isSv ? 'Svårighetsgrad:' : 'Difficulty tier:'}
-                </label>
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {isSv ? 'Flerval' : 'Multi-select'}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-                {([
-                  { id: 'standard' as Tier, label: isSv ? 'Standard' : 'Standard', icon: '⭐' },
-                  { id: 'hard' as Tier, label: isSv ? 'Svår' : 'Hard', icon: '🔥' },
-                  { id: 'very_hard' as Tier, label: isSv ? 'Mycket svår' : 'Very Hard', icon: '⚡' },
-                ]).map((t) => {
-                  const active = selectedTiers.includes(t.id);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => handleTierToggle(t.id)}
-                      style={{
-                        padding: '8px 8px',
-                        borderRadius: '8px',
-                        border: active ? '2px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                        background: active ? 'var(--tag-bg)' : '#fff',
-                        color: active ? 'var(--accent-blue)' : 'var(--text-primary)',
-                        fontWeight: 700,
-                        fontSize: '0.76rem',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <span>
-                        {t.icon} {t.label}
-                      </span>
-                      <span
-                        style={{
-                          width: '15px',
-                          height: '15px',
-                          borderRadius: '4px',
-                          border: active ? '1.5px solid var(--accent-blue)' : '1px solid #cbd5e1',
-                          background: active ? 'var(--accent-blue)' : '#fff',
-                          color: '#fff',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '0.64rem',
-                          fontWeight: 900,
-                        }}
-                      >
-                        {active ? '✓' : ''}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 4. Länder & Koppling */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                  🌍 {isSv ? 'Länder (Flerval):' : 'Countries (Multi-select):'}
-                </label>
-                {selectedCountries.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handleCountryToggle('all')}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--accent-blue)',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      padding: 0,
-                    }}
-                  >
-                    {isSv ? `Rensa (${selectedCountries.length})` : `Clear (${selectedCountries.length})`}
-                  </button>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                <button
-                  type="button"
-                  onClick={() => handleCountryToggle('all')}
-                  style={{
-                    padding: '6px 10px',
-                    borderRadius: '7px',
-                    border: selectedCountries.length === 0 ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
-                    background: selectedCountries.length === 0 ? '#e0f2fe' : '#fff',
-                    color: selectedCountries.length === 0 ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                    fontWeight: 700,
-                    fontSize: '0.74rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  🌍 {isSv ? 'Alla länder' : 'All countries'}
-                </button>
-
-                {(() => {
-                  const quickSet = new Set<string>(QUICK_COUNTRY_IDS);
-                  const displayed = availableFreePlayCountries.filter(
-                    (c) => quickSet.has(c.id) || selectedCountries.includes(c.id)
-                  );
-                  return displayed.map((c) => {
-                    const active = selectedCountries.includes(c.id);
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => handleCountryToggle(c.id)}
-                        style={{
-                          padding: '6px 9px',
-                          borderRadius: '7px',
-                          border: active ? '1.5px solid #137333' : '1px solid var(--border-color)',
-                          background: active ? '#e6f4ea' : '#fff',
-                          color: active ? '#137333' : 'var(--text-secondary)',
-                          fontWeight: 700,
-                          fontSize: '0.74rem',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <span>{c.flag}</span>
-                        <span>{c.label}</span>
-                      </button>
-                    );
-                  });
-                })()}
-
-                <button
-                  type="button"
-                  onClick={() => setShowMoreCountries((v) => !v)}
-                  style={{
-                    padding: '6px 9px',
-                    borderRadius: '7px',
-                    border: '1px dashed var(--accent-blue)',
-                    background: showMoreCountries ? '#eff6ff' : '#fff',
-                    color: 'var(--accent-blue)',
-                    fontWeight: 700,
-                    fontSize: '0.74rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {showMoreCountries
-                    ? isSv
-                      ? '▲ Dölj landlista'
-                      : '▲ Hide country list'
-                    : isSv
-                    ? `➕ Fler länder (${availableFreePlayCountries.length})...`
-                    : `➕ More countries (${availableFreePlayCountries.length})...`}
-                </button>
-              </div>
-
-              {showMoreCountries && (
-                <div
-                  style={{
-                    marginTop: '8px',
-                    padding: '8px',
-                    borderRadius: '8px',
-                    background: '#f8fafc',
-                    border: '1px solid var(--border-color)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px',
-                  }}
-                >
-                  <input
-                    type="text"
-                    value={countrySearch}
-                    onChange={(e) => setCountrySearch(e.target.value)}
-                    placeholder={isSv ? 'Sök bland alla länder/riken...' : 'Search all countries/empires...'}
-                    style={{
-                      width: '100%',
-                      padding: '6px 10px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border-color)',
-                      fontSize: '0.76rem',
-                      background: '#fff',
-                      outline: 'none',
-                    }}
-                  />
-                  <div
-                    style={{
-                      maxHeight: '150px',
-                      overflowY: 'auto',
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '4px',
-                    }}
-                  >
-                    {availableFreePlayCountries
-                      .filter((c) => !countrySearch.trim() || c.label.toLowerCase().includes(countrySearch.toLowerCase()))
-                      .map((c) => {
-                        const active = selectedCountries.includes(c.id);
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => handleCountryToggle(c.id)}
-                            style={{
-                              padding: '4px 8px',
-                              borderRadius: '6px',
-                              border: active ? '1.5px solid #137333' : '1px solid #e2e8f0',
-                              background: active ? '#e6f4ea' : '#fff',
-                              color: active ? '#137333' : 'var(--text-primary)',
-                              fontWeight: active ? 700 : 600,
-                              fontSize: '0.72rem',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {c.flag} {c.label} <span style={{ opacity: 0.65 }}>({c.count})</span>
-                          </button>
-                        );
-                      })}
-                  </div>
-                </div>
-              )}
-
-              {/* Vad landkoppling innebär */}
-              <div
-                style={{
-                  marginTop: '8px',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                }}
-              >
-                <div style={{ fontSize: '0.71rem', fontWeight: 700, color: '#475569' }}>
-                  {isSv ? 'Vad innebär koppling till valt land?' : 'What does country connection mean?'}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
-                  {([
-                    { id: 'any' as CountryMatchMode, label: isSv ? 'Alla' : 'Any', icon: '🔗' },
-                    { id: 'citizenship' as CountryMatchMode, label: isSv ? 'Medborgare' : 'Citizen', icon: '🪪' },
-                    { id: 'birth' as CountryMatchMode, label: isSv ? 'Född i' : 'Born in', icon: '🐣' },
-                    { id: 'death' as CountryMatchMode, label: isSv ? 'Död i' : 'Died in', icon: '🪦' },
-                  ]).map((m) => {
-                    const active = countryMatchMode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => handleCountryMatchModeChange(m.id)}
-                        style={{
-                          padding: '5px 4px',
-                          borderRadius: '6px',
-                          border: active ? '1.5px solid var(--accent-blue)' : '1px solid #cbd5e1',
-                          background: active ? '#e0f2fe' : '#fff',
-                          color: active ? 'var(--accent-blue)' : '#475569',
-                          fontWeight: 700,
-                          fontSize: '0.69rem',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {m.icon} {m.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div style={{ fontSize: '0.69rem', color: '#64748b', lineHeight: 1.35 }}>
-                  {countryMatchMode === 'any' &&
-                    (isSv
-                      ? 'Träffar personer som var medborgare i landet, föddes där eller dog där (inkl. historiska riken).'
-                      : 'Matches people who were citizens of, born in, or died in the country (incl. historical states).')}
-                  {countryMatchMode === 'citizenship' &&
-                    (isSv
-                      ? 'Träffar endast personer med registrerat medborgarskap/nationalitet i landet i Wikidata (så fungerade Sverige-valet tidigare).'
-                      : 'Matches only people with recorded citizenship/nationality in the country in Wikidata.')}
-                  {countryMatchMode === 'birth' &&
-                    (isSv
-                      ? 'Träffar endast personer vars födelseort ligger i landet.'
-                      : 'Matches only people whose birthplace is located in the country.')}
-                  {countryMatchMode === 'death' &&
-                    (isSv
-                      ? 'Träffar endast personer vars dödsort ligger i landet.'
-                      : 'Matches only people whose place of death is located in the country.')}
-                </div>
-              </div>
-            </div>
-
-            {/* Hel resa toggle */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isMatchActive) return;
-                  const nextVal = !requireBothCoords;
-                  setRequireBothCoords(nextVal);
-                  if (nextVal && (!currentPerson.birthPlace?.coord || (!currentPerson.deathPlace?.coord && currentPerson.deathDate))) {
-                    const candidates = filterPeopleWith(
-                      selectedTiers,
-                      selectedCenturies,
-                      lifeStatuses,
-                      selectedCountries,
-                      countryMatchMode,
-                      nextVal
-                    );
-                    if (candidates.length > 0) {
-                      handleNextPerson(candidates[Math.floor(Math.random() * candidates.length)]!);
-                    }
-                  }
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  border: requireBothCoords ? '1.5px solid var(--border-focus)' : '1px solid var(--border-color)',
-                  background: requireBothCoords ? '#fef3c7' : '#fff',
-                  fontWeight: 700,
-                  fontSize: '0.84rem',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                <span>🗺️ {isSv ? 'Kräv både födelse- och dödsort (hel resa)' : 'Require both coordinates on map'}</span>
-                {requireBothCoords && <Check size={16} style={{ color: '#b45309' }} />}
-              </button>
-            </div>
-
-            {/* Antal matchande personer */}
-            <div style={{ textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-              {eligiblePeople.length} {isSv ? 'personer matchar dina val' : 'people match your filters'}
-            </div>
-
-            {/* Knappar */}
-            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-              {!isMatchActive && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleNextPerson();
-                    setShowMobileFilterModal(false);
-                  }}
-                  style={{
-                    flex: 1,
+                    flex: 1.5,
                     padding: '10px',
                     borderRadius: '10px',
                     border: 'none',
-                    background: 'var(--accent-gold)',
+                    background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
                     color: '#fff',
                     fontWeight: 800,
-                    fontSize: '0.84rem',
+                    fontSize: '0.85rem',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '6px',
                     cursor: 'pointer',
+                    boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
                   }}
                 >
-                  <Shuffle size={14} />
-                  {isSv ? 'Ny gåta' : 'New puzzle'}
+                  <RotateCcw size={15} />
+                  {isSv ? 'Spela igen' : 'Play Again'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMatchSummaryOpen(false);
+                    setSetupModalMode('match');
+                  }}
+                  style={{
+                    flex: 1.5,
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: '0.85rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
+                  }}
+                >
+                  <RotateCcw size={15} />
+                  {isSv ? 'Spela ny match' : 'Play Another Match'}
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={() => setShowMobileFilterModal(false)}
-                style={{
-                  flex: 1.2,
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: 'var(--accent-blue)',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '0.84rem',
-                  cursor: 'pointer',
-                }}
-              >
-                {isSv ? 'Klar' : 'Done'}
-              </button>
             </div>
           </div>
         </div>

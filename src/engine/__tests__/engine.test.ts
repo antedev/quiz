@@ -5,7 +5,7 @@ import { toHistDate, bestDate } from '../../../pipeline/lib/dates.ts';
 import { loc, type PeopleDataset, type Person } from '../../types/person.ts';
 import { evaluateTransition, draftCards, pickStartPerson } from '../chain.ts';
 import { classifyCategories, computeKandisScore, determineTier, LOCALE_PRESETS } from '../classification.ts';
-import { computeSpikeResistantViews } from '../../../pipeline/03b-pageviews.ts';
+import { computeMedianMonthlyViews } from '../../../pipeline/03b-pageviews.ts';
 import { findContemporaries, formatDate, getSafePlaceName } from '../clues.ts';
 import { levenshtein, normalizePhonetic, searchPeopleForgiving } from '../fuzzySearch.ts';
 import { compareGuess } from '../guessFeedback.ts';
@@ -220,18 +220,15 @@ describe('classification (US-03)', () => {
     expect(determineTier({ sitelinks: 25, swedish: false })).toBe('very_hard');
   });
 
-  it('computes spike-resistant 30-day pageviews by trimming short news spikes while preserving low-traffic resolution', () => {
-    // 26 steady days of 10 views + 4 news-spike days of 5000 views -> trimmed to 10/day * 30 = 300
-    const dailyWithSpike: Record<string, number> = {};
-    for (let i = 1; i <= 26; i++) dailyWithSpike[`2026-09-${String(i).padStart(2, '0')}`] = 10;
-    for (let i = 27; i <= 30; i++) dailyWithSpike[`2026-09-${i}`] = 5000;
-    expect(computeSpikeResistantViews(dailyWithSpike)).toBe(300);
+  it('computes timeless pageviews using multi-year monthly medians, ignoring temporary spikes', () => {
+    // 35 normal months of 44 views + 1 viral / front-page spike month of 3460 views -> median remains 44
+    const months = Array(35).fill(44);
+    months.push(3460);
+    expect(computeMedianMonthlyViews(months)).toBe(44);
 
-    // Low-traffic article (mostly 0s and 1s) retains non-zero resolution
-    const lowTraffic: Record<string, number> = {};
-    for (let i = 1; i <= 20; i++) lowTraffic[`2026-09-${String(i).padStart(2, '0')}`] = 0;
-    for (let i = 21; i <= 30; i++) lowTraffic[`2026-09-${i}`] = 1;
-    expect(computeSpikeResistantViews(lowTraffic)).toBeGreaterThan(0);
+    // Baseline low traffic remains accurate
+    const lowTraffic = [10, 12, 15, 14, 11, 10, 13];
+    expect(computeMedianMonthlyViews(lowTraffic)).toBe(12);
   });
 
   it('generalizes difficulty across languages and shared-language countries (SE, US, GB, AU, DE) without a 2.2x hack', () => {

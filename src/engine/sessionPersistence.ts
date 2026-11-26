@@ -47,7 +47,7 @@ export interface PersistedGeoSession {
   earnedRoundScore: number | null;
   deductionsAtEnd: { cluesCost: number; wrongCost: number } | null;
   wrongGuessIds: string[];
-  // Match (5 ronder)
+  // Match (5 ronder, eller 1–15 ronder för egna quiz)
   isMatchActive: boolean;
   matchRoundIds: string[];
   currentRoundIndex: number;
@@ -62,6 +62,11 @@ export interface PersistedGeoSession {
   matchOnlySwedish?: boolean;
   matchCountries?: string[];
   matchCountryMatchMode?: string;
+  // Eget quiz (delad länk /q/<id>) – om satt är den pågående matchen ett eget quiz
+  customQuizId?: string | null;
+  customQuizName?: string | null;
+  /** Inskickat topplisteresultat för aktuell genomspelning (förhindrar dubbla inskick efter omladdning). */
+  customQuizSubmission?: { entry: { id: string; playerName: string; totalScore: number; solvedCount: number; createdAt: string }; rank: number; totalEntries: number } | null;
 }
 
 export interface PersistedAppState {

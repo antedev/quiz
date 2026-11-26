@@ -1,129 +1,129 @@
 {
-  "generatedAt": "2026-10-30T07:42:10.589Z",
+  "generatedAt": "2026-10-31T13:50:32.774Z",
   "counts": {
     "total": 7829,
-    "standard": 542,
-    "hard": 4238,
-    "very_hard": 3049,
+    "standard": 662,
+    "hard": 4611,
+    "very_hard": 2556,
     "swedish": 1593,
     "living": 2104,
     "withImage": 7672
   },
   "perCentury": {
     "0": {
-      "standard": 3,
-      "hard": 29,
-      "very_hard": 28
+      "standard": 4,
+      "hard": 32,
+      "very_hard": 24
     },
     "100": {
-      "standard": 1,
-      "hard": 21,
-      "very_hard": 22
+      "standard": 2,
+      "hard": 27,
+      "very_hard": 15
     },
     "200": {
       "standard": 2,
-      "hard": 29,
-      "very_hard": 15
+      "hard": 34,
+      "very_hard": 10
     },
     "300": {
       "standard": 2,
-      "hard": 15,
-      "very_hard": 34
+      "hard": 24,
+      "very_hard": 25
     },
     "400": {
       "standard": 0,
-      "hard": 10,
-      "very_hard": 26
+      "hard": 15,
+      "very_hard": 21
     },
     "500": {
       "standard": 1,
-      "hard": 14,
-      "very_hard": 40
+      "hard": 18,
+      "very_hard": 36
     },
     "600": {
       "standard": 0,
-      "hard": 11,
-      "very_hard": 47
+      "hard": 15,
+      "very_hard": 43
     },
     "700": {
       "standard": 1,
-      "hard": 11,
-      "very_hard": 55
+      "hard": 16,
+      "very_hard": 50
     },
     "800": {
       "standard": 0,
-      "hard": 20,
-      "very_hard": 64
+      "hard": 28,
+      "very_hard": 56
     },
     "900": {
-      "standard": 8,
-      "hard": 32,
-      "very_hard": 47
+      "standard": 4,
+      "hard": 40,
+      "very_hard": 43
     },
     "1000": {
-      "standard": 3,
-      "hard": 25,
-      "very_hard": 57
+      "standard": 2,
+      "hard": 33,
+      "very_hard": 50
     },
     "1100": {
-      "standard": 6,
-      "hard": 39,
-      "very_hard": 45
+      "standard": 5,
+      "hard": 42,
+      "very_hard": 43
     },
     "1200": {
-      "standard": 5,
-      "hard": 48,
-      "very_hard": 44
+      "standard": 6,
+      "hard": 52,
+      "very_hard": 39
     },
     "1300": {
-      "standard": 6,
-      "hard": 54,
-      "very_hard": 63
+      "standard": 7,
+      "hard": 57,
+      "very_hard": 59
     },
     "1400": {
-      "standard": 17,
-      "hard": 107,
-      "very_hard": 68
+      "standard": 20,
+      "hard": 117,
+      "very_hard": 55
     },
     "1500": {
       "standard": 22,
-      "hard": 126,
-      "very_hard": 114
+      "hard": 144,
+      "very_hard": 96
     },
     "1600": {
-      "standard": 19,
-      "hard": 125,
-      "very_hard": 153
+      "standard": 24,
+      "hard": 139,
+      "very_hard": 134
     },
     "1700": {
-      "standard": 38,
-      "hard": 243,
-      "very_hard": 167
+      "standard": 47,
+      "hard": 266,
+      "very_hard": 135
     },
     "1800": {
-      "standard": 126,
-      "hard": 790,
-      "very_hard": 586
+      "standard": 138,
+      "hard": 865,
+      "very_hard": 499
     },
     "1900": {
-      "standard": 258,
-      "hard": 2296,
-      "very_hard": 1185
+      "standard": 342,
+      "hard": 2419,
+      "very_hard": 978
     },
     "2000": {
-      "standard": 3,
-      "hard": 89,
-      "very_hard": 57
+      "standard": 7,
+      "hard": 107,
+      "very_hard": 35
     },
     "-100": {
-      "standard": 7,
-      "hard": 30,
-      "very_hard": 23
+      "standard": 9,
+      "hard": 33,
+      "very_hard": 18
     },
     "-400": {
       "standard": 2,
-      "hard": 18,
-      "very_hard": 20
+      "hard": 24,
+      "very_hard": 14
     },
     "-600": {
       "standard": 3,
@@ -131,19 +131,19 @@
       "very_hard": 8
     },
     "-500": {
-      "standard": 3,
-      "hard": 14,
-      "very_hard": 16
+      "standard": 4,
+      "hard": 16,
+      "very_hard": 13
     },
     "-300": {
       "standard": 2,
-      "hard": 8,
-      "very_hard": 33
+      "hard": 10,
+      "very_hard": 31
     },
     "-200": {
-      "standard": 1,
-      "hard": 10,
-      "very_hard": 29
+      "standard": 2,
+      "hard": 13,
+      "very_hard": 25
     },
     "-700": {
       "standard": 1,
@@ -151,8 +151,8 @@
       "very_hard": 1
     },
     "-1400": {
-      "standard": 2,
-      "hard": 3,
+      "standard": 3,
+      "hard": 2,
       "very_hard": 0
     },
     "-1500": {
@@ -162,8 +162,8 @@
     },
     "-800": {
       "standard": 0,
-      "hard": 1,
-      "very_hard": 2
+      "hard": 3,
+      "very_hard": 0
     },
     "-900": {
       "standard": 0,

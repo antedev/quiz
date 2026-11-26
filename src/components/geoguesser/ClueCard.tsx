@@ -1,20 +1,17 @@
 import React from 'react';
-import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export interface ClueCardProps {
   title: string;
-  subtitle: string;
   cost: number;
   isPurchased: boolean;
   isExpanded: boolean;
   isRoundEnded: boolean;
   isSv: boolean;
   borderColor: string;
-  shadowColor: string;
   iconBg: string;
   icon: React.ReactNode;
-  hintBadge?: string | null;
-  /** Visas som en etikett när ledtråden ges gratis (t.ex. för nu levande personer). */
+  /** Visas som en diskret etikett när ledtråden ges gratis (t.ex. för nu levande personer). */
   freeLabel?: string | null;
   onToggle: () => void;
   children: React.ReactNode;
@@ -22,17 +19,14 @@ export interface ClueCardProps {
 
 export const ClueCard: React.FC<ClueCardProps> = ({
   title,
-  subtitle,
   cost,
   isPurchased,
   isExpanded,
   isRoundEnded,
   isSv,
   borderColor,
-  shadowColor,
   iconBg,
   icon,
-  hintBadge,
   freeLabel,
   onToggle,
   children,
@@ -42,126 +36,107 @@ export const ClueCard: React.FC<ClueCardProps> = ({
   return (
     <div
       onClick={onToggle}
+      className={`clue-row${isExpanded ? ' is-expanded' : ''}${isUnlocked ? ' is-unlocked' : ''}`}
       style={{
-        border: isExpanded ? `2px solid ${borderColor}` : hintBadge ? '1.5px solid #86efac' : '1.5px solid #e2e8f0',
-        borderRadius: '14px',
-        padding: '12px 14px',
-        background: isExpanded ? '#ffffff' : hintBadge ? '#f0fdf4' : '#f8fafc',
-        boxShadow: isExpanded ? `0 4px 12px ${shadowColor}` : '0 1px 3px rgba(0,0,0,0.03)',
+        border: isExpanded ? `1.5px solid ${borderColor}` : '1px solid #e2e8f0',
+        borderLeft: isExpanded ? `3.5px solid ${borderColor}` : undefined,
+        borderRadius: '10px',
+        padding: '9px 12px',
+        background: isExpanded ? '#ffffff' : isUnlocked ? '#fcfcfd' : '#f8fafc',
+        boxShadow: isExpanded ? '0 2px 8px rgba(15, 23, 42, 0.06)' : 'none',
         cursor: 'pointer',
-        transition: 'all 0.15s ease',
-        minHeight: '58px',
+        transition: 'background 0.15s ease, border-color 0.15s ease',
+        minHeight: '44px',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
           <div
             style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '10px',
-              background: iconBg,
+              width: '28px',
+              height: '28px',
+              borderRadius: '7px',
+              background: isUnlocked ? iconBg : '#eef2f6',
+              color: isUnlocked ? undefined : '#64748b',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              fontSize: '1.15rem',
             }}
           >
             {icon}
           </div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a', lineHeight: 1.25 }}>{title}</div>
+
+          <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                fontWeight: isUnlocked ? 700 : 600,
+                fontSize: '0.88rem',
+                color: isUnlocked ? '#0f172a' : '#334155',
+                lineHeight: 1.2,
+              }}
+            >
+              {title}
+            </span>
             {freeLabel && (
-              <div
+              <span
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  marginTop: '4px',
-                  padding: '2px 8px',
+                  padding: '1px 7px',
                   borderRadius: '999px',
                   background: '#fef9c3',
                   color: '#854d0e',
                   border: '1px solid #fde047',
-                  fontSize: '0.76rem',
+                  fontSize: '0.7rem',
                   fontWeight: 700,
                 }}
               >
-                🎁 {freeLabel}
-              </div>
-            )}
-            {!isExpanded && (
-              <div style={{ fontSize: '0.81rem', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.25 }}>
-                {subtitle}
-              </div>
-            )}
-            {!isExpanded && hintBadge && (
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  marginTop: '4px',
-                  padding: '2px 8px',
-                  borderRadius: '999px',
-                  background: '#dcfce7',
-                  color: '#166534',
-                  border: '1px solid #86efac',
-                  fontSize: '0.76rem',
-                  fontWeight: 700,
-                }}
-              >
-                💡 {hintBadge}
-              </div>
+                {freeLabel}
+              </span>
             )}
           </div>
         </div>
 
         <div
           style={{
-            padding: '8px 14px',
+            padding: isUnlocked ? '4px 9px' : '4px 10px',
             borderRadius: '999px',
-            fontWeight: 800,
-            fontSize: '0.85rem',
+            fontWeight: 700,
+            fontSize: '0.78rem',
             background: isExpanded
               ? '#f1f5f9'
               : isUnlocked
-              ? '#e0e7ff'
-              : 'linear-gradient(135deg, #1e3a8a, #2563eb)',
-            color: isExpanded ? '#475569' : isUnlocked ? '#3730a3' : '#ffffff',
-            boxShadow: !isUnlocked ? '0 2px 6px rgba(37,99,235,0.25)' : 'none',
+              ? '#eff6ff'
+              : '#eef2f6',
+            color: isExpanded ? '#475569' : isUnlocked ? '#1e40af' : '#334155',
+            border: isUnlocked ? 'none' : '1px solid #cbd5e1',
             flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
-            gap: '5px',
+            gap: '4px',
           }}
         >
           {isExpanded ? (
             <>
               <span>{isSv ? 'Dölj' : 'Hide'}</span>
-              <ChevronUp size={15} />
+              <ChevronUp size={14} />
             </>
           ) : isUnlocked ? (
             <>
               <span>{isSv ? 'Visa' : 'Show'}</span>
-              <ChevronDown size={15} />
+              <ChevronDown size={14} />
             </>
           ) : (
-            <>
-              <Sparkles size={14} style={{ color: '#fef08a' }} />
-              <span>{isSv ? `-${cost} p` : `-${cost} p`}</span>
-            </>
+            <span>-{cost} p</span>
           )}
         </div>
       </div>
 
       {isExpanded && (
         <div
-          style={{ marginTop: '11px', paddingTop: '11px', borderTop: '1px solid #e2e8f0' }}
+          style={{ marginTop: '9px', paddingTop: '9px', borderTop: '1px solid #f1f5f9' }}
           onClick={(e) => e.stopPropagation()}
         >
           {children}

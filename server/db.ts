@@ -1,0 +1,141 @@
+/**
+ * SQLite-lagring för egna quiz och deras topplistor (node:sqlite, inga npm-beroenden).
+ */
+
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { CustomQuiz, CustomQuizRoundResult, LeaderboardEntry } from '../shared/customQuiz.ts';
+
+const ID_ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Kort, URL-vänligt ID utan förväxlingsbara tecken (0/O, 1/l/I). */
+export function generateQuizId(length = 8): string {
+  const bytes = randomBytes(length);
+  let out = '';
+  for (let i = 0; i < length; i++) out += ID_ALPHABET[bytes[i]! % ID_ALPHABET.length];
+  return out;
+}
+
+interface QuizRow {
+  id: string;
+  name: string;
+  person_ids: string;
+  created_at: string;
+}
+
+interface ScoreRow {
+  id: string;
+  player_name: string;
+  total_score: number;
+  solved_count: number;
+  created_at: string;
+}
+
+export class QuizStore {
+  private db: DatabaseSync;
+
+  constructor(path: string) {
+    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+    this.db = new DatabaseSync(path);
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE IF NOT EXISTS quizzes (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        person_ids  TEXT NOT NULL,
+        created_at  TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS scores (
+        id            TEXT PRIMARY KEY,
+        quiz_id       TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+        player_name   TEXT NOT NULL,
+        total_score   INTEGER NOT NULL,
+        solved_count  INTEGER NOT NULL,
+        rounds        TEXT NOT NULL,
+        created_at    TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_scores_quiz_rank ON scores (quiz_id, total_score DESC, created_at ASC);
+    `);
+  }
+
+  createQuiz(name: string, personIds: string[]): CustomQuiz {
+    const createdAt = new Date().toISOString();
+    const insert = this.db.prepare('INSERT INTO quizzes (id, name, person_ids, created_at) VALUES (?, ?, ?, ?)');
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const id = generateQuizId();
+      try {
+        insert.run(id, name, JSON.stringify(personIds), createdAt);
+        return { id, name, personIds, createdAt };
+      } catch (err) {
+        if (!String(err).includes('UNIQUE')) throw err;
+      }
+    }
+    throw new Error('Could not allocate a unique quiz id');
+  }
+
+  getQuiz(id: string): CustomQuiz | null {
+    const row = this.db.prepare('SELECT id, name, person_ids, created_at FROM quizzes WHERE id = ?').get(id) as
+      | QuizRow
+      | undefined;
+    if (!row) return null;
+    return { id: row.id, name: row.name, personIds: JSON.parse(row.person_ids) as string[], createdAt: row.created_at };
+  }
+
+  addScore(
+    quizId: string,
+    playerName: string,
+    totalScore: number,
+    solvedCount: number,
+    rounds: CustomQuizRoundResult[]
+  ): { entry: LeaderboardEntry; rank: number; totalEntries: number } {
+    const entry: LeaderboardEntry = {
+      id: randomUUID(),
+      playerName,
+      totalScore,
+      solvedCount,
+      createdAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        'INSERT INTO scores (id, quiz_id, player_name, total_score, solved_count, rounds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(entry.id, quizId, playerName, totalScore, solvedCount, JSON.stringify(rounds), entry.createdAt);
+
+    const { better } = this.db
+      .prepare(
+        'SELECT COUNT(*) AS better FROM scores WHERE quiz_id = ? AND (total_score > ? OR (total_score = ? AND created_at < ?))'
+      )
+      .get(quizId, totalScore, totalScore, entry.createdAt) as { better: number };
+    return { entry, rank: Number(better) + 1, totalEntries: this.countScores(quizId) };
+  }
+
+  countScores(quizId: string): number {
+    const { n } = this.db.prepare('SELECT COUNT(*) AS n FROM scores WHERE quiz_id = ?').get(quizId) as { n: number };
+    return Number(n);
+  }
+
+  getLeaderboard(quizId: string, limit: number): LeaderboardEntry[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, player_name, total_score, solved_count, created_at
+           FROM scores WHERE quiz_id = ?
+           ORDER BY total_score DESC, created_at ASC
+           LIMIT ?`
+      )
+      .all(quizId, limit) as unknown as ScoreRow[];
+    return rows.map((r) => ({
+      id: r.id,
+      playerName: r.player_name,
+      totalScore: Number(r.total_score),
+      solvedCount: Number(r.solved_count),
+      createdAt: r.created_at,
+    }));
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

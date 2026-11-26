@@ -6,9 +6,10 @@ This document is written specifically for an AI agent (or human operator) runnin
 
 ## 1. Architecture Overview (What You Are Deploying)
 
-- **Application**: Client-side React 19 + TypeScript + Leaflet SPA (`livslinjen-quiz`).
-- **Backend requirements**: **None.** There is no runtime database or Node server needed in production. All 7,829 historical & contemporary people (`public/data/people.json`, ~8 MB) and pre-sanitized Wikipedia summaries (`public/data/wiki_summaries.json`, ~11 MB) are static JSON files bundled into the production build and served with Gzip compression.
-- **Container Setup**: A multi-stage `Dockerfile` (ARM64 native compatible via `node:22-alpine` $\to$ `nginx:alpine`) builds the Vite bundle and serves it on port `80` inside the container, mapped to `127.0.0.1:8088` on the host (adjustable in `docker-compose.yml`).
+- **Application**: Client-side React 19 + TypeScript + Leaflet SPA (`livslinjen-quiz`), served by Nginx with Gzip compression.
+- **Backend & Database**: A lightweight Node 22 API service (`livslinjen-api`) with embedded SQLite (`node:sqlite`, stored in a named Docker volume `quiz-data:/data`) powers custom user quizzes and shared leaderboards. Nginx reverse-proxies `/api/` to `http://livslinjen-api:8787`.
+- **Static Datasets**: All 7,829 historical & contemporary people (`public/data/people.json`, ~8 MB) and pre-sanitized Wikipedia summaries (`public/data/wiki_summaries.json`, ~11 MB) are static JSON files bundled into the production Nginx image.
+- **Container Setup**: Multi-container Docker Compose (`livslinjen-quiz` on Nginx + `livslinjen-api` on Node 22 Alpine, ARM64 compatible), mapped to `127.0.0.1:8088` on the host.
 - **Do NOT run `npm run data` on the RPi5**: The Wikidata/Wikipedia data-fetching pipeline is already pre-built and committed to git in `public/data/`.
 
 ---
@@ -34,8 +35,9 @@ Verify the container is healthy and serving Gzipped responses locally:
 ```bash
 curl -I http://127.0.0.1:8088
 curl -I -H "Accept-Encoding: gzip" http://127.0.0.1:8088/data/people.json
+curl http://127.0.0.1:8088/api/health
 ```
-*(You should see `HTTP/1.1 200 OK` and `Content-Encoding: gzip`).*
+*(You should see `HTTP/1.1 200 OK` and `{"ok":true}`).*
 
 ---
 

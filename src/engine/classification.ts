@@ -204,8 +204,11 @@ export function computeKandisScore(
   const localScore = clamp(((localLog - norm.logFloor) / (norm.logCeiling - norm.logFloor)) * 100, 0, 125);
 
   const balanced = 0.40 * globalScore + 0.60 * localScore;
-  const localDriven = 0.15 * globalScore + 0.85 * localScore;
-  const combined = Math.max(balanced, localDriven);
+  // Endast inhemska/regionalt relevanta profiler tillåts drivas primärt av lokal läsarskara (localDriven).
+  // För utländska profiler krävs att den globala kännedomen (globalScore >= 75 eller sitelinks >= 95)
+  // också bär upp nivån, så att en obskyr utländsk gestalt inte hamnar i Standard enbart på lokal trafik.
+  const allowLocalOverride = isDomestic || globalScore >= 75 || sl >= 95;
+  const combined = allowLocalOverride ? Math.max(balanced, 0.15 * globalScore + 0.85 * localScore) : balanced;
 
   return Math.round(combined * 1.62);
 }
