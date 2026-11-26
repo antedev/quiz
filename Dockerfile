@@ -12,6 +12,7 @@ RUN npm ci
 # Copy application source and pre-built dataset (public/data/people.json & wiki_summaries.json)
 COPY index.html tsconfig.json vite.config.ts ./
 COPY public ./public
+COPY shared ./shared
 COPY src ./src
 
 # Build production bundle into /app/dist
