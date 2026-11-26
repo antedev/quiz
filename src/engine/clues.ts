@@ -6,6 +6,18 @@ export interface ContemporaryMatch {
   relationship: string; // t.ex. "Levde samtidigt som X. När vår person föddes var X ca 45 år gammal."
 }
 
+/**
+ * Escapar HTML-specialtecken för säker interpolering i råa HTML-strängar (t.ex. Leaflet L.divIcon).
+ */
+export function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const SOVEREIGN_OR_COMMON_PLACES = new Set([
   'sverige',
   'sweden',

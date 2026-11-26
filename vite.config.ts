@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: true, // Lyssna på alla nätverksgränssnitt (0.0.0.0 / lokalt nätverk)
+    host: process.env.VITE_HOST === 'true' ? true : 'localhost', // Lyssna endast lokalt som standard (sätt VITE_HOST=true eller --host för LAN)
     port: 5173,
     open: false,
     proxy: {

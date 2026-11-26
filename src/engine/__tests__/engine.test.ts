@@ -537,6 +537,8 @@ import {
   recordMatchInState,
   exportProfileData,
   importProfileData,
+  createEmptyProfile,
+  type ProfileState,
 } from '../profileStore.ts';
 
 describe('profileStore (Phase 1 player profile, scores & collection)', () => {
@@ -780,6 +782,87 @@ describe('multi-choice game filters (filters.ts)', () => {
     expect(extracted.map((c) => c.id)).toContain('Q34');
     expect(extracted.map((c) => c.id)).toContain('Q38');
     expect(extracted.map((c) => c.id)).toContain('Q183');
+  });
+});
+
+import { escapeHtml } from '../clues.ts';
+
+describe('security hardening (escapeHtml & importProfileData validation)', () => {
+  it('escapes HTML special characters in marker labels to prevent DOM XSS in Leaflet divIcon', () => {
+    const malicious = `<img src=x onerror="alert('xss')"> & 'quote'`;
+    const escaped = escapeHtml(malicious);
+    expect(escaped).toBe(`&lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt; &amp; &#39;quote&#39;`);
+    expect(escaped).not.toContain('<');
+    expect(escaped).not.toContain('>');
+  });
+
+  it('rejects malformed nested matchHistory/roundHistory and sanitizes avatar and name length on profile import', () => {
+    const baseProfile = createEmptyProfile('Spelare 1', '🧭');
+    const state: ProfileState = {
+      version: 1,
+      activeProfileId: baseProfile.id,
+      profiles: [baseProfile],
+    };
+
+    const malformedMatchJson = JSON.stringify({
+      name: 'Hacker',
+      solvedPersonIds: ['Q1'],
+      matchHistory: [{ id: 'm1', totalScore: 500 }],
+    });
+    expect(importProfileData(state, malformedMatchJson)).toBeNull();
+
+    const malformedRoundJson = JSON.stringify({
+      name: 'Hacker',
+      solvedPersonIds: ['Q1'],
+      roundHistory: [{ score: 9999 }],
+    });
+    expect(importProfileData(state, malformedRoundJson)).toBeNull();
+
+    const oversizedName = 'A'.repeat(200);
+    const validButUntrustedJson = JSON.stringify({
+      name: oversizedName,
+      avatar: '<script>alert(1)</script>',
+      solvedPersonIds: ['Q42', '', 12345],
+      currentStreak: -50,
+      bestStreak: 10,
+      totalRoundPoints: -999,
+      roundHistory: [
+        {
+          id: 'r1',
+          date: '2026-01-01',
+          personId: 'Q42',
+          personName: 'Douglas Adams',
+          tier: 'standard',
+          score: 850,
+          isSolved: true,
+          cluesUsedCount: 1,
+          wrongGuessesCount: 0,
+        },
+      ],
+      matchHistory: [
+        {
+          id: 'm1',
+          date: '2026-01-01',
+          totalScore: 4000,
+          solvedCount: 5,
+          tierFilter: 'standard',
+          centuryFilter: 'all',
+          swedishOnly: false,
+          rounds: [{ personId: 'Q42', personName: 'Douglas Adams', score: 850, isSolved: true }],
+        },
+      ],
+    });
+
+    const nextState = importProfileData(state, validButUntrustedJson);
+    expect(nextState).not.toBeNull();
+    const imported = nextState!.profiles.find((p) => p.id === nextState!.activeProfileId)!;
+    expect(imported.name.length).toBe(50);
+    expect(imported.avatar).toBe('🧭');
+    expect(imported.solvedPersonIds).toEqual(['Q42']);
+    expect(imported.currentStreak).toBe(0);
+    expect(imported.totalRoundPoints).toBe(0);
+    expect(imported.roundHistory).toHaveLength(1);
+    expect(imported.matchHistory).toHaveLength(1);
   });
 });
 

@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 
 import { searchPeopleForgiving } from '../engine/fuzzySearch.ts';
-import { getSafePlaceName } from '../engine/clues.ts';
+import { escapeHtml, getSafePlaceName } from '../engine/clues.ts';
 import { compareGuess, haversineKm } from '../engine/guessFeedback.ts';
 import {
   getPersonWikipediaSummary,
@@ -543,19 +543,23 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     const deathCoord = currentPerson.deathPlace?.coord;
     const isRevealed = isSolved || isSurrendered;
 
-    const birthPlaceName = getSafePlaceName(
-      currentPerson.birthPlace,
-      currentPerson,
-      lang,
-      isRevealed,
-      isSv ? 'Födelseort' : 'Birthplace'
+    const birthPlaceName = escapeHtml(
+      getSafePlaceName(
+        currentPerson.birthPlace,
+        currentPerson,
+        lang,
+        isRevealed,
+        isSv ? 'Födelseort' : 'Birthplace'
+      )
     );
-    const deathPlaceName = getSafePlaceName(
-      currentPerson.deathPlace,
-      currentPerson,
-      lang,
-      isRevealed,
-      isSv ? 'Dödsort' : 'Deathplace'
+    const deathPlaceName = escapeHtml(
+      getSafePlaceName(
+        currentPerson.deathPlace,
+        currentPerson,
+        lang,
+        isRevealed,
+        isSv ? 'Dödsort' : 'Deathplace'
+      )
     );
 
     const birthYear = currentPerson.birthDate.year;
@@ -740,11 +744,11 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     };
 
     for (const gp of wrongGuesses) {
-      const gName = loc(gp.name, lang, isSv ? 'Gissning' : 'Guess');
+      const gName = escapeHtml(loc(gp.name, lang, isSv ? 'Gissning' : 'Guess'));
       const gBirthCoord = gp.birthPlace?.coord;
       const gDeathCoord = gp.deathPlace?.coord;
-      const gBirthPlace = loc(gp.birthPlace?.name, lang, '');
-      const gDeathPlace = loc(gp.deathPlace?.name, lang, '');
+      const gBirthPlace = escapeHtml(loc(gp.birthPlace?.name, lang, ''));
+      const gDeathPlace = escapeHtml(loc(gp.deathPlace?.name, lang, ''));
       const gBirthYear = gp.birthDate.year;
       const gDeathYear = gp.deathDate?.year;
 

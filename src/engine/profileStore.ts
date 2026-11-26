@@ -62,6 +62,82 @@ export interface ProfileState {
 const PROFILE_STORAGE_KEY = 'livslinjen_profiles_v1';
 const MAX_ROUND_HISTORY = 100;
 const MAX_MATCH_HISTORY = 50;
+const MAX_PROFILE_NAME_LENGTH = 50;
+const MAX_ID_LENGTH = 64;
+const MAX_SOLVED_IDS = 10000;
+
+function sanitizeProfileName(name: unknown, fallback = 'Äventyrare'): string {
+  if (typeof name !== 'string') return fallback;
+  const trimmed = name.trim().slice(0, MAX_PROFILE_NAME_LENGTH);
+  return trimmed || fallback;
+}
+
+function sanitizeAvatar(avatar: unknown, fallback = '🧭'): string {
+  if (typeof avatar === 'string' && (AVATAR_OPTIONS as readonly string[]).includes(avatar)) {
+    return avatar;
+  }
+  return fallback;
+}
+
+function sanitizeNonNegativeInt(val: unknown, fallback = 0): number {
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+    return Math.round(val);
+  }
+  return fallback;
+}
+
+function sanitizeRoundRecord(raw: unknown): SavedRoundRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.personId !== 'string' || !r.personId.trim() || typeof r.personName !== 'string') {
+    return null;
+  }
+  const tier: Tier =
+    r.tier === 'standard' || r.tier === 'hard' || r.tier === 'very_hard' ? r.tier : 'standard';
+  return {
+    id: typeof r.id === 'string' && r.id.trim() ? r.id.slice(0, MAX_ID_LENGTH) : generateId('rnd'),
+    date: typeof r.date === 'string' ? r.date.slice(0, 40) : new Date().toISOString(),
+    personId: r.personId.slice(0, MAX_ID_LENGTH),
+    personName: r.personName.slice(0, 120),
+    tier,
+    score: sanitizeNonNegativeInt(r.score),
+    isSolved: Boolean(r.isSolved),
+    cluesUsedCount: sanitizeNonNegativeInt(r.cluesUsedCount),
+    wrongGuessesCount: sanitizeNonNegativeInt(r.wrongGuessesCount),
+  };
+}
+
+function sanitizeMatchRecord(raw: unknown): SavedMatchRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  if (!Array.isArray(m.rounds)) return null;
+
+  const validRounds: SavedMatchRecord['rounds'] = [];
+  for (const item of m.rounds.slice(0, 20)) {
+    if (!item || typeof item !== 'object') return null;
+    const r = item as Record<string, unknown>;
+    if (typeof r.personId !== 'string' || !r.personId.trim() || typeof r.personName !== 'string') {
+      return null;
+    }
+    validRounds.push({
+      personId: r.personId.slice(0, MAX_ID_LENGTH),
+      personName: r.personName.slice(0, 120),
+      score: sanitizeNonNegativeInt(r.score),
+      isSolved: Boolean(r.isSolved),
+    });
+  }
+
+  return {
+    id: typeof m.id === 'string' && m.id.trim() ? m.id.slice(0, MAX_ID_LENGTH) : generateId('mtc'),
+    date: typeof m.date === 'string' ? m.date.slice(0, 40) : new Date().toISOString(),
+    totalScore: sanitizeNonNegativeInt(m.totalScore),
+    solvedCount: sanitizeNonNegativeInt(m.solvedCount),
+    tierFilter: typeof m.tierFilter === 'string' ? m.tierFilter.slice(0, 50) : 'all',
+    centuryFilter: typeof m.centuryFilter === 'string' ? m.centuryFilter.slice(0, 50) : 'all',
+    swedishOnly: Boolean(m.swedishOnly),
+    rounds: validRounds,
+  };
+}
 
 const memoryFallback = new Map<string, string>();
 
@@ -99,8 +175,8 @@ function generateId(prefix = 'p'): string {
 export function createEmptyProfile(name = ' Äventyrare', avatar = '🧭'): PlayerProfile {
   return {
     id: generateId('prof'),
-    name: name.trim() || 'Äventyrare',
-    avatar,
+    name: sanitizeProfileName(name, 'Äventyrare'),
+    avatar: sanitizeAvatar(avatar),
     createdAt: new Date().toISOString(),
     solvedPersonIds: [],
     currentStreak: 0,
@@ -175,8 +251,8 @@ export function updateActiveProfile(
       if (p.id !== state.activeProfileId) return p;
       return {
         ...p,
-        name: updates.name !== undefined ? updates.name.trim() || p.name : p.name,
-        avatar: updates.avatar ?? p.avatar,
+        name: updates.name !== undefined ? sanitizeProfileName(updates.name, p.name) : p.name,
+        avatar: updates.avatar !== undefined ? sanitizeAvatar(updates.avatar, p.avatar) : p.avatar,
       };
     }),
   };
@@ -281,23 +357,49 @@ export function exportProfileData(profile: PlayerProfile): string {
 export function importProfileData(state: ProfileState, jsonStr: string): ProfileState | null {
   try {
     const parsed = JSON.parse(jsonStr) as Partial<PlayerProfile>;
-    if (!parsed || typeof parsed.name !== 'string' || !Array.isArray(parsed.solvedPersonIds)) {
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.name !== 'string' || !Array.isArray(parsed.solvedPersonIds)) {
       return null;
     }
 
+    if (parsed.roundHistory !== undefined && !Array.isArray(parsed.roundHistory)) {
+      return null;
+    }
+    if (parsed.matchHistory !== undefined && !Array.isArray(parsed.matchHistory)) {
+      return null;
+    }
+
+    const roundHistory: SavedRoundRecord[] = [];
+    for (const rawRound of (parsed.roundHistory ?? []).slice(0, MAX_ROUND_HISTORY)) {
+      const cleanRound = sanitizeRoundRecord(rawRound);
+      if (!cleanRound) return null;
+      roundHistory.push(cleanRound);
+    }
+
+    const matchHistory: SavedMatchRecord[] = [];
+    for (const rawMatch of (parsed.matchHistory ?? []).slice(0, MAX_MATCH_HISTORY)) {
+      const cleanMatch = sanitizeMatchRecord(rawMatch);
+      if (!cleanMatch) return null;
+      matchHistory.push(cleanMatch);
+    }
+
     const imported: PlayerProfile = {
-      id: typeof parsed.id === 'string' ? parsed.id : generateId('prof'),
-      name: parsed.name.trim() || 'Importerad profil',
-      avatar: typeof parsed.avatar === 'string' ? parsed.avatar : '🧭',
-      createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt : new Date().toISOString(),
-      solvedPersonIds: parsed.solvedPersonIds.filter((id): id is string => typeof id === 'string'),
-      currentStreak: typeof parsed.currentStreak === 'number' ? parsed.currentStreak : 0,
-      bestStreak: typeof parsed.bestStreak === 'number' ? parsed.bestStreak : 0,
-      roundsPlayed: typeof parsed.roundsPlayed === 'number' ? parsed.roundsPlayed : 0,
-      roundsSolved: typeof parsed.roundsSolved === 'number' ? parsed.roundsSolved : 0,
-      totalRoundPoints: typeof parsed.totalRoundPoints === 'number' ? parsed.totalRoundPoints : 0,
-      roundHistory: Array.isArray(parsed.roundHistory) ? parsed.roundHistory.slice(0, MAX_ROUND_HISTORY) : [],
-      matchHistory: Array.isArray(parsed.matchHistory) ? parsed.matchHistory.slice(0, MAX_MATCH_HISTORY) : [],
+      id:
+        typeof parsed.id === 'string' && parsed.id.trim()
+          ? parsed.id.trim().slice(0, MAX_ID_LENGTH)
+          : generateId('prof'),
+      name: sanitizeProfileName(parsed.name, 'Importerad profil'),
+      avatar: sanitizeAvatar(parsed.avatar),
+      createdAt: typeof parsed.createdAt === 'string' ? parsed.createdAt.slice(0, 40) : new Date().toISOString(),
+      solvedPersonIds: parsed.solvedPersonIds
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= MAX_ID_LENGTH)
+        .slice(0, MAX_SOLVED_IDS),
+      currentStreak: sanitizeNonNegativeInt(parsed.currentStreak),
+      bestStreak: sanitizeNonNegativeInt(parsed.bestStreak),
+      roundsPlayed: sanitizeNonNegativeInt(parsed.roundsPlayed),
+      roundsSolved: sanitizeNonNegativeInt(parsed.roundsSolved),
+      totalRoundPoints: sanitizeNonNegativeInt(parsed.totalRoundPoints),
+      roundHistory,
+      matchHistory,
     };
 
     const existingIdx = state.profiles.findIndex((p) => p.id === imported.id);
