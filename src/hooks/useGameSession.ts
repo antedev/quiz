@@ -75,23 +75,21 @@ export function useGameSession({
     setWikiLoading(false);
   }, [lang, state.currentPerson.id]);
 
+  const shouldLoadWiki =
+    purchasedCluesSet.has('wikiSummary') ||
+    expandedCluesSet.has('wikiSummary') ||
+    state.isSolved ||
+    state.isSurrendered;
+
   // Hämta Wikipedia-sammanfattning först när ledtråden öppnas eller ronden avslutas
   useEffect(() => {
-    if (
-      !purchasedCluesSet.has('wikiSummary') &&
-      !expandedCluesSet.has('wikiSummary') &&
-      !state.isSolved &&
-      !state.isSurrendered
-    ) {
-      return;
-    }
-    if (wikiData || wikiLoading) return;
+    if (!shouldLoadWiki) return;
 
     let cancelled = false;
     setWikiLoading(true);
     getPersonWikipediaSummary(state.currentPerson, lang)
       .then((data) => {
-        if (!cancelled && data) setWikiData(data);
+        if (!cancelled) setWikiData(data);
       })
       .finally(() => {
         if (!cancelled) setWikiLoading(false);
@@ -99,7 +97,7 @@ export function useGameSession({
     return () => {
       cancelled = true;
     };
-  }, [purchasedCluesSet, expandedCluesSet, state.isSolved, state.isSurrendered, state.currentPerson, lang, wikiData, wikiLoading]);
+  }, [shouldLoadWiki, state.currentPerson, lang]);
 
   const cancelMatch = useCallback(() => {
     if (state.activeCustomQuiz) onExitCustomQuiz?.();
