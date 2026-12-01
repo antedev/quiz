@@ -7,7 +7,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared ./shared
 COPY server ./server
-COPY public/data/people.json ./public/data/people.json
+COPY public/data/person-tiers.json ./public/data/person-tiers.json
 
 # Volume mount point for persistent SQLite database
 VOLUME ["/data"]
@@ -16,7 +16,7 @@ VOLUME ["/data"]
 ENV NODE_ENV=production
 ENV PORT=8787
 ENV DB_PATH=/data/quiz.sqlite
-ENV PEOPLE_JSON=/app/public/data/people.json
+ENV PERSON_TIERS_JSON=/app/public/data/person-tiers.json
 
 EXPOSE 8787
 

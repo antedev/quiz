@@ -6,11 +6,13 @@
  * återansluter efter att telefonen sovit. Allt spelläge som bara ligger i React-minnet går då förlorat.
  *
  * Här sparas en kompakt ögonblicksbild (endast ID:n, inga hela Person-objekt) i localStorage vid
- * varje förändring, och den läses in synkront vid montering. localStorage (inte sessionStorage)
- * används eftersom den överlever både fliknedstängning av OS:et och omstart från hemskärmen.
+ * varje förändring, och den läses in synkront vid montering.
  */
 
-const SESSION_KEY = 'livslinjen_session_v1';
+import { normalizeTierList } from './filters.ts';
+import { readStorageJson, removeStorageKey, writeStorageJson } from './safeStorage.ts';
+
+export const SESSION_KEY = 'livslinjen_session_v1';
 const APP_STATE_KEY = 'livslinjen_app_state_v1';
 /** Sessioner äldre än så här återställs inte (undviker att väcka en uråldrig runda). */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -24,18 +26,14 @@ export interface PersistedMatchResult {
 }
 
 export interface PersistedGeoSession {
-  version: 1;
+  version: 2;
   savedAt: number;
-  // Filter (bakåtkompatibla + nya flervalsfält)
-  selectedTier?: string;
-  selectedTiers?: string[];
-  selectedCentury?: string;
-  selectedCenturies?: string[];
-  lifeStatus?: string;
-  lifeStatuses?: string[];
-  onlySwedish?: boolean;
-  selectedCountries?: string[];
-  countryMatchMode?: string;
+  // Filter (normaliserat v2-format)
+  selectedTiers: string[];
+  selectedCenturies: string[];
+  lifeStatuses: string[];
+  selectedCountries: string[];
+  countryMatchMode: string;
   requireBothCoords: boolean;
   showGhostPins: boolean;
   // Aktuell rond
@@ -53,20 +51,47 @@ export interface PersistedGeoSession {
   currentRoundIndex: number;
   matchResults: PersistedMatchResult[];
   isMatchSummaryOpen: boolean;
-  matchCentury?: string;
-  matchCenturies?: string[];
-  matchTier?: string;
-  matchTiers?: string[];
-  matchLifeStatus?: string;
-  matchLifeStatuses?: string[];
-  matchOnlySwedish?: boolean;
-  matchCountries?: string[];
-  matchCountryMatchMode?: string;
   // Eget quiz (delad länk /q/<id>) – om satt är den pågående matchen ett eget quiz
   customQuizId?: string | null;
   customQuizName?: string | null;
   /** Inskickat topplisteresultat för aktuell genomspelning (förhindrar dubbla inskick efter omladdning). */
-  customQuizSubmission?: { entry: { id: string; playerName: string; totalScore: number; solvedCount: number; createdAt: string }; rank: number; totalEntries: number } | null;
+  customQuizSubmission?: {
+    entry: { id: string; playerName: string; totalScore: number; solvedCount: number; createdAt: string };
+    rank: number;
+    totalEntries: number;
+  } | null;
+}
+
+interface LegacyPersistedGeoSessionV1 {
+  version: 1;
+  savedAt: number;
+  selectedTier?: string;
+  selectedTiers?: string[];
+  selectedCentury?: string;
+  selectedCenturies?: string[];
+  lifeStatus?: string;
+  lifeStatuses?: string[];
+  onlySwedish?: boolean;
+  selectedCountries?: string[];
+  countryMatchMode?: string;
+  requireBothCoords?: boolean;
+  showGhostPins?: boolean;
+  currentPersonId: string;
+  purchasedClues?: string[];
+  expandedClues?: string[];
+  isSolved?: boolean;
+  isSurrendered?: boolean;
+  earnedRoundScore?: number | null;
+  deductionsAtEnd?: { cluesCost: number; wrongCost: number } | null;
+  wrongGuessIds?: string[];
+  isMatchActive?: boolean;
+  matchRoundIds?: string[];
+  currentRoundIndex?: number;
+  matchResults?: PersistedMatchResult[];
+  isMatchSummaryOpen?: boolean;
+  customQuizId?: string | null;
+  customQuizName?: string | null;
+  customQuizSubmission?: PersistedGeoSession['customQuizSubmission'];
 }
 
 export interface PersistedAppState {
@@ -74,65 +99,95 @@ export interface PersistedAppState {
   viewMode: 'geoguesser' | 'timeline' | 'cards';
 }
 
-// In-memory fallback if localStorage is unavailable (e.g. unit test runner, private browsing restrictions, SSR)
-const memoryStore = new Map<string, string>();
+function normalizeLoadedSession(raw: PersistedGeoSession | LegacyPersistedGeoSessionV1): PersistedGeoSession | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.currentPersonId !== 'string') return null;
+  if (raw.version !== 1 && raw.version !== 2) return null;
+  if (typeof raw.savedAt !== 'number' || Date.now() - raw.savedAt > MAX_AGE_MS) return null;
 
-function getStorage(): { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void; removeItem: (k: string) => void } {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      // Test if localStorage is actually usable (can throw in restrictive private browsing modes)
-      const testKey = '__storage_test__';
-      window.localStorage.setItem(testKey, testKey);
-      window.localStorage.removeItem(testKey);
-      return window.localStorage;
-    }
-    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && (globalThis as any).localStorage) {
-      return (globalThis as any).localStorage;
-    }
-  } catch {}
+  if (raw.version === 2) {
+    return {
+      ...raw,
+      selectedTiers: normalizeTierList(raw.selectedTiers),
+      selectedCenturies: Array.isArray(raw.selectedCenturies) ? raw.selectedCenturies : [],
+      lifeStatuses: Array.isArray(raw.lifeStatuses) && raw.lifeStatuses.length > 0 ? raw.lifeStatuses : ['historical'],
+      selectedCountries: Array.isArray(raw.selectedCountries) ? raw.selectedCountries : [],
+      countryMatchMode: raw.countryMatchMode ?? 'any',
+      requireBothCoords: raw.requireBothCoords ?? true,
+      showGhostPins: raw.showGhostPins ?? true,
+      purchasedClues: Array.isArray(raw.purchasedClues) ? raw.purchasedClues : [],
+      expandedClues: Array.isArray(raw.expandedClues) ? raw.expandedClues : [],
+      wrongGuessIds: Array.isArray(raw.wrongGuessIds) ? raw.wrongGuessIds : [],
+      matchRoundIds: Array.isArray(raw.matchRoundIds) ? raw.matchRoundIds : [],
+      matchResults: Array.isArray(raw.matchResults) ? raw.matchResults : [],
+    };
+  }
+
+  // Migrera äldre v1-format (enkelfält -> arrayfält) en gång vid inläsning
+  const legacy = raw as LegacyPersistedGeoSessionV1;
+  const selectedTiers = normalizeTierList(legacy.selectedTiers, legacy.selectedTier);
+  const selectedCenturies = Array.isArray(legacy.selectedCenturies)
+    ? legacy.selectedCenturies
+    : legacy.selectedCentury && legacy.selectedCentury !== 'all'
+    ? legacy.selectedCentury.split(',').filter(Boolean)
+    : [];
+  const lifeStatuses =
+    Array.isArray(legacy.lifeStatuses) && legacy.lifeStatuses.length > 0
+      ? legacy.lifeStatuses
+      : legacy.lifeStatus === 'all'
+      ? ['historical', 'living']
+      : legacy.lifeStatus === 'living'
+      ? ['living']
+      : ['historical'];
+  const selectedCountries = Array.isArray(legacy.selectedCountries)
+    ? legacy.selectedCountries
+    : legacy.onlySwedish
+    ? ['Q34']
+    : [];
+
   return {
-    getItem: (k: string) => memoryStore.get(k) ?? null,
-    setItem: (k: string, v: string) => { memoryStore.set(k, v); },
-    removeItem: (k: string) => { memoryStore.delete(k); },
+    version: 2,
+    savedAt: legacy.savedAt,
+    selectedTiers,
+    selectedCenturies,
+    lifeStatuses,
+    selectedCountries,
+    countryMatchMode: legacy.countryMatchMode ?? 'any',
+    requireBothCoords: legacy.requireBothCoords ?? true,
+    showGhostPins: legacy.showGhostPins ?? true,
+    currentPersonId: legacy.currentPersonId,
+    purchasedClues: Array.isArray(legacy.purchasedClues) ? legacy.purchasedClues : [],
+    expandedClues: Array.isArray(legacy.expandedClues) ? legacy.expandedClues : [],
+    isSolved: Boolean(legacy.isSolved),
+    isSurrendered: Boolean(legacy.isSurrendered),
+    earnedRoundScore: legacy.earnedRoundScore ?? null,
+    deductionsAtEnd: legacy.deductionsAtEnd ?? null,
+    wrongGuessIds: Array.isArray(legacy.wrongGuessIds) ? legacy.wrongGuessIds : [],
+    isMatchActive: Boolean(legacy.isMatchActive),
+    matchRoundIds: Array.isArray(legacy.matchRoundIds) ? legacy.matchRoundIds : [],
+    currentRoundIndex: typeof legacy.currentRoundIndex === 'number' ? legacy.currentRoundIndex : 0,
+    matchResults: Array.isArray(legacy.matchResults) ? legacy.matchResults : [],
+    isMatchSummaryOpen: Boolean(legacy.isMatchSummaryOpen),
+    customQuizId: legacy.customQuizId ?? null,
+    customQuizName: legacy.customQuizName ?? null,
+    customQuizSubmission: legacy.customQuizSubmission ?? null,
   };
 }
 
-function safeRead<T>(key: string): T | null {
-  try {
-    const raw = getStorage().getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-function safeWrite(key: string, value: unknown): void {
-  try {
-    getStorage().setItem(key, JSON.stringify(value));
-  } catch {
-    // Kvot full eller privat läge – spelet fungerar ändå, bara utan persistens.
-  }
-}
-
 export function loadGeoSession(): PersistedGeoSession | null {
-  const s = safeRead<PersistedGeoSession>(SESSION_KEY);
-  if (!s || s.version !== 1 || typeof s.currentPersonId !== 'string') return null;
-  if (typeof s.savedAt !== 'number' || Date.now() - s.savedAt > MAX_AGE_MS) return null;
-  return s;
+  const s = readStorageJson<PersistedGeoSession | LegacyPersistedGeoSessionV1 | null>(SESSION_KEY, null);
+  return s ? normalizeLoadedSession(s) : null;
 }
 
 export function saveGeoSession(session: Omit<PersistedGeoSession, 'version' | 'savedAt'>): void {
-  safeWrite(SESSION_KEY, { ...session, version: 1, savedAt: Date.now() });
+  writeStorageJson(SESSION_KEY, { ...session, version: 2, savedAt: Date.now() });
 }
 
 export function clearGeoSession(): void {
-  try {
-    getStorage().removeItem(SESSION_KEY);
-  } catch {}
+  removeStorageKey(SESSION_KEY);
 }
 
 export function loadAppState(): Partial<PersistedAppState> {
-  const s = safeRead<Partial<PersistedAppState>>(APP_STATE_KEY) ?? {};
+  const s = readStorageJson<Partial<PersistedAppState>>(APP_STATE_KEY, {});
   const out: Partial<PersistedAppState> = {};
   if (s.lang === 'sv' || s.lang === 'en') out.lang = s.lang;
   if (s.viewMode === 'geoguesser' || s.viewMode === 'timeline' || s.viewMode === 'cards') out.viewMode = s.viewMode;
@@ -140,5 +195,5 @@ export function loadAppState(): Partial<PersistedAppState> {
 }
 
 export function saveAppState(state: PersistedAppState): void {
-  safeWrite(APP_STATE_KEY, state);
+  writeStorageJson(APP_STATE_KEY, state);
 }

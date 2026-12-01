@@ -1,4 +1,5 @@
 import type { EntityRef, HistDate, LocalizedText, Place, QuizCategory, Tier } from '../types/person.ts';
+import { canonicalizeCountryId } from './countries.ts';
 
 /**
  * Absoluta tröskelvärden för svårighetsgrad (kändisskapsindex på en 0–200-skala).
@@ -6,8 +7,8 @@ import type { EntityRef, HistDate, LocalizedText, Place, QuizCategory, Tier } fr
  * språkutgåva och hemland (t.ex. Sverige/sv, Tyskland/de, USA/en, Storbritannien/en, Australien/en).
  */
 export const TIER_THRESHOLDS = {
-  standard: 140, // >= 140: Standard (Ikoner & Hushållsnamn)
-  hard: 75,      // >= 75 och < 140: Svår (God allmänbildning & historia)
+  standard: 130, // >= 130: Standard (Ikoner & Hushållsnamn)
+  hard: 75,      // >= 75 och < 130: Svår (God allmänbildning & historia)
   // < 75: Mycket svår (Fördjupning / Historia / Nisch)
 } as const;
 
@@ -82,32 +83,6 @@ export const COUNTRY_WIKI_AUDIENCE_SHARE: Record<string, number> = {
   'it:Q38': 0.92,  // Italien på it.wikipedia
 };
 
-const HISTORICAL_COUNTRY_MAP: Record<string, string> = {
-  Q756617: 'Q35', Q62651: 'Q35',
-  Q174193: 'Q145', Q161885: 'Q145', Q179876: 'Q145', Q230791: 'Q145', Q21: 'Q145', Q22: 'Q145', Q25: 'Q145',
-  Q27306: 'Q183', Q43287: 'Q183', Q41304: 'Q183', Q7318: 'Q183', Q1206012: 'Q183', Q148499: 'Q183',
-  Q12548: 'Q183', Q156199: 'Q183', Q713750: 'Q183', Q16957: 'Q183', Q154195: 'Q183', Q159631: 'Q183',
-  Q155570: 'Q183', Q696651: 'Q183',
-  Q172579: 'Q38', Q170174: 'Q38', Q4948: 'Q38', Q148540: 'Q38', Q2252973: 'Q38', Q154849: 'Q38',
-  Q70972: 'Q142', Q146246: 'Q142', Q70802: 'Q142',
-  Q34266: 'Q159', Q15180: 'Q159', Q11750528: 'Q159', Q2305208: 'Q159', Q186096: 'Q159',
-  Q131964: 'Q40', Q28513: 'Q40', Q533534: 'Q40', Q699964: 'Q40', Q701614: 'Q40',
-  Q29999: 'Q55', Q170072: 'Q55',
-  Q45670: 'Q45',
-  Q129286: 'Q668', Q1775277: 'Q668',
-  Q8733: 'Q148', Q13426199: 'Q148', Q9903: 'Q148', Q7462: 'Q148', Q9683: 'Q148', Q7313: 'Q148',
-  Q188712: 'Q17',
-  Q62633: 'Q33',
-  Q172107: 'Q36', Q207272: 'Q36',
-  Q217196: 'Q29',
-  Q11768: 'Q79',
-  Q12560: 'Q43',
-  Q844930: 'Q41',
-  Q33946: 'Q213',
-  Q2277: 'Q1747689',
-};
-
-const canonCountry = (id: string): string => HISTORICAL_COUNTRY_MAP[id] ?? id;
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 
 export interface FamiliarityCandidate {
@@ -122,12 +97,12 @@ export interface FamiliarityCandidate {
 }
 
 function isAffiliatedWithCountry(person: FamiliarityCandidate, targetCountryId: string): boolean {
-  const target = canonCountry(targetCountryId);
+  const target = canonicalizeCountryId(targetCountryId);
   if (target === 'Q34' && person.swedish) return true;
   for (const c of person.citizenship ?? []) {
-    if (canonCountry(c.id) === target) return true;
+    if (canonicalizeCountryId(c.id) === target) return true;
   }
-  if (person.birthPlace?.country?.id && canonCountry(person.birthPlace.country.id) === target) {
+  if (person.birthPlace?.country?.id && canonicalizeCountryId(person.birthPlace.country.id) === target) {
     return true;
   }
   return false;
@@ -139,10 +114,10 @@ function isAffiliatedWithCountry(person: FamiliarityCandidate, targetCountryId: 
  */
 function computeEraLogAdjustment(person: FamiliarityCandidate): number {
   if (person.deathDate === undefined && person.birthDate === undefined) return 0;
-  if (person.deathDate === null) return -0.22;
+  if (person.deathDate === null) return -0.16;
   const birthYear = person.birthDate?.year ?? 1900;
-  if (birthYear < 1800) return +0.25;
-  if (birthYear < 1900) return +0.15;
+  if (birthYear < 1800) return +0.22;
+  if (birthYear < 1900) return +0.14;
   return 0;
 }
 
@@ -183,16 +158,18 @@ export function computeKandisScore(
 
   const globalScore = 0.60 * slScore + 0.40 * enScore;
 
-  // Om den valda språkutgåvan har sidvisningar (t.ex. 'sv' eller 'en'), använd dem direkt.
-  // Annars (t.ex. 'de' innan de.wikipedia-cache har hämtats) estimera från en.wikipedia + hemlandsandel.
-  const hasLangViews = typeof pv[lang] === 'number';
+  // Språkutgåvor vars sidvisningar vi faktiskt samlar in i pipelinen (sv och en).
+  // Saknas pv.sv för en svensk person har personen ingen sv.wikipedia-artikel alls,
+  // och ska då inte få en konstgjord 12.5x-boost via en.wikipedia-fallback.
+  const collectedLang = lang === 'sv' || lang === 'en';
+  const hasLangViews = typeof pv[lang] === 'number' || collectedLang;
   const activeLang = hasLangViews ? lang : 'en';
   const norm = WIKI_EDITION_NORMS[activeLang] ?? WIKI_EDITION_NORMS.en!;
   const rawLocalViews = pv[activeLang] ?? 0;
   let localLog = Math.log10(rawLocalViews + 1) + eraAdj;
 
   if (isDomestic && rawLocalViews > 0) {
-    const shareKey = `${activeLang}:${canonCountry(country)}`;
+    const shareKey = `${activeLang}:${canonicalizeCountryId(country)}`;
     // Om en icke-engelskspråkig profil (t.ex. Tyskland) faller tillbaka på en.wikipedia,
     // har inhemska tyska profiler ungefär ~8 % relativ räckvidd på en.wikipedia.
     const share = COUNTRY_WIKI_AUDIENCE_SHARE[shareKey] ?? (activeLang === lang ? 0.5 : 0.08);
@@ -204,11 +181,16 @@ export function computeKandisScore(
   const localScore = clamp(((localLog - norm.logFloor) / (norm.logCeiling - norm.logFloor)) * 100, 0, 125);
 
   const balanced = 0.40 * globalScore + 0.60 * localScore;
-  // Endast inhemska/regionalt relevanta profiler tillåts drivas primärt av lokal läsarskara (localDriven).
-  // För utländska profiler krävs att den globala kännedomen (globalScore >= 75 eller sitelinks >= 95)
-  // också bär upp nivån, så att en obskyr utländsk gestalt inte hamnar i Standard enbart på lokal trafik.
-  const allowLocalOverride = isDomestic || globalScore >= 75 || sl >= 95;
-  const combined = allowLocalOverride ? Math.max(balanced, 0.15 * globalScore + 0.85 * localScore) : balanced;
+  // Inhemska kulturikoner (t.ex. svenska komiker, artister, TV-profiler) har ofta låg global
+  // sitelink-spridning trots skyhög inhemsk läsning; låt lokal läsning bära 94 % för inhemska profiler.
+  // För utländska profiler krävs fortfarande att global kännedom (globalScore >= 75 eller sitelinks >= 95)
+  // bär upp nivån så att en obskyr utländsk gestalt inte hamnar i Standard enbart på lokal trafik.
+  let combined = balanced;
+  if (isDomestic) {
+    combined = Math.max(balanced, 0.06 * globalScore + 0.94 * localScore);
+  } else if (globalScore >= 75 || sl >= 95) {
+    combined = Math.max(balanced, 0.15 * globalScore + 0.85 * localScore);
+  }
 
   return Math.round(combined * 1.62);
 }
@@ -363,18 +345,26 @@ const CATEGORY_RULES: CategoryRule[] = [
   }
 ];
 
-function matchesRule(text: string, rule: CategoryRule): boolean {
-  if (rule.terms.some((term) => text.includes(term.toLowerCase()))) {
+interface CompiledCategoryRule {
+  cat: QuizCategory;
+  terms: string[];
+  wordRegexes: RegExp[];
+}
+
+const COMPILED_CATEGORY_RULES: CompiledCategoryRule[] = CATEGORY_RULES.map((rule) => ({
+  cat: rule.cat,
+  terms: rule.terms.map((t) => t.toLowerCase()),
+  wordRegexes: (rule.wordTerms ?? []).map((wt) => {
+    const escaped = wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<=^|[^\\p{L}\\p{N}])${escaped}(?:en|et|ar|er|na|s)?(?=[^\\p{L}\\p{N}]|$)`, 'ui');
+  }),
+}));
+
+function matchesRule(text: string, rule: CompiledCategoryRule): boolean {
+  if (rule.terms.some((term) => text.includes(term))) {
     return true;
   }
-  if (rule.wordTerms) {
-    for (const wt of rule.wordTerms) {
-      const escaped = wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(`(?<=^|[^\\p{L}\\p{N}])${escaped}(?:en|et|ar|er|na|s)?(?=[^\\p{L}\\p{N}]|$)`, 'ui');
-      if (regex.test(text)) return true;
-    }
-  }
-  return false;
+  return rule.wordRegexes.some((regex) => regex.test(text));
 }
 
 /**
@@ -405,7 +395,7 @@ export function classifyCategories(person: {
   const fullText = `${occText} ${descText}`;
 
   const matched: QuizCategory[] = [];
-  for (const rule of CATEGORY_RULES) {
+  for (const rule of COMPILED_CATEGORY_RULES) {
     if (matchesRule(fullText, rule)) {
       matched.push(rule.cat);
     }

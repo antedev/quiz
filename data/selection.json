@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-23T18:47:40.940Z",
+  "generatedAt": "2026-11-30T22:25:11.063Z",
   "people": [
     {
       "id": "Q209518",
@@ -32000,6 +32000,874 @@
     {
       "id": "Q62558",
       "tier": "reference"
+    },
+    {
+      "id": "Q982319",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1378879",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1459831",
+      "tier": "guess"
+    },
+    {
+      "id": "Q713270",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1505766",
+      "tier": "guess"
+    },
+    {
+      "id": "Q905203",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1731248",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6210414",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4580910",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5496814",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1796647",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3141598",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1390886",
+      "tier": "guess"
+    },
+    {
+      "id": "Q44828",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3042906",
+      "tier": "guess"
+    },
+    {
+      "id": "Q765808",
+      "tier": "guess"
+    },
+    {
+      "id": "Q372570",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1398058",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4356337",
+      "tier": "guess"
+    },
+    {
+      "id": "Q2494623",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5945814",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1933016",
+      "tier": "guess"
+    },
+    {
+      "id": "Q2427845",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4579229",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1384492",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4993071",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1938118",
+      "tier": "guess"
+    },
+    {
+      "id": "Q127340",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4353213",
+      "tier": "guess"
+    },
+    {
+      "id": "Q468134",
+      "tier": "guess"
+    },
+    {
+      "id": "Q767041",
+      "tier": "guess"
+    },
+    {
+      "id": "Q719957",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5955553",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1398777",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5626674",
+      "tier": "guess"
+    },
+    {
+      "id": "Q714141",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1776879",
+      "tier": "guess"
+    },
+    {
+      "id": "Q279709",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3373253",
+      "tier": "guess"
+    },
+    {
+      "id": "Q706560",
+      "tier": "guess"
+    },
+    {
+      "id": "Q942438",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3354807",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3376530",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4887789",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6025807",
+      "tier": "guess"
+    },
+    {
+      "id": "Q712370",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6170373",
+      "tier": "guess"
+    },
+    {
+      "id": "Q83848",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5760870",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4837588",
+      "tier": "guess"
+    },
+    {
+      "id": "Q16633463",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5623988",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3440542",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6063214",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4979206",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4990946",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4946251",
+      "tier": "guess"
+    },
+    {
+      "id": "Q982351",
+      "tier": "guess"
+    },
+    {
+      "id": "Q349472",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4567418",
+      "tier": "guess"
+    },
+    {
+      "id": "Q10495133",
+      "tier": "guess"
+    },
+    {
+      "id": "Q10498737",
+      "tier": "guess"
+    },
+    {
+      "id": "Q248575",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5924033",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4938281",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5234881",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4970515",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1653452",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4990091",
+      "tier": "guess"
+    },
+    {
+      "id": "Q941210",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5442231",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1957605",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1108631",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4356245",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4580955",
+      "tier": "guess"
+    },
+    {
+      "id": "Q301452",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4569429",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1437612",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4941990",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1067321",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1341342",
+      "tier": "guess"
+    },
+    {
+      "id": "Q608755",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4994507",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5588378",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3370199",
+      "tier": "guess"
+    },
+    {
+      "id": "Q440826",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4567447",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5975054",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6205198",
+      "tier": "guess"
+    },
+    {
+      "id": "Q970099",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5910828",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1647728",
+      "tier": "guess"
+    },
+    {
+      "id": "Q455372",
+      "tier": "guess"
+    },
+    {
+      "id": "Q932278",
+      "tier": "guess"
+    },
+    {
+      "id": "Q902649",
+      "tier": "guess"
+    },
+    {
+      "id": "Q600998",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5947384",
+      "tier": "guess"
+    },
+    {
+      "id": "Q2280205",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4717763",
+      "tier": "guess"
+    },
+    {
+      "id": "Q746018",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1610305",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3355461",
+      "tier": "guess"
+    },
+    {
+      "id": "Q912866",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3161760",
+      "tier": "guess"
+    },
+    {
+      "id": "Q2746416",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3030676",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6230601",
+      "tier": "guess"
+    },
+    {
+      "id": "Q352831",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4990683",
+      "tier": "guess"
+    },
+    {
+      "id": "Q96336788",
+      "tier": "guess"
+    },
+    {
+      "id": "Q920113",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1360421",
+      "tier": "guess"
+    },
+    {
+      "id": "Q113200",
+      "tier": "guess"
+    },
+    {
+      "id": "Q817234",
+      "tier": "guess"
+    },
+    {
+      "id": "Q7520267",
+      "tier": "guess"
+    },
+    {
+      "id": "Q313381",
+      "tier": "guess"
+    },
+    {
+      "id": "Q221048",
+      "tier": "guess"
+    },
+    {
+      "id": "Q215777",
+      "tier": "guess"
+    },
+    {
+      "id": "Q297142",
+      "tier": "guess"
+    },
+    {
+      "id": "Q9424",
+      "tier": "guess"
+    },
+    {
+      "id": "Q9434",
+      "tier": "guess"
+    },
+    {
+      "id": "Q31082",
+      "tier": "guess"
+    },
+    {
+      "id": "Q103756",
+      "tier": "guess"
+    },
+    {
+      "id": "Q10494",
+      "tier": "guess"
+    },
+    {
+      "id": "Q169814",
+      "tier": "guess"
+    },
+    {
+      "id": "Q295020",
+      "tier": "guess"
+    },
+    {
+      "id": "Q316706",
+      "tier": "guess"
+    },
+    {
+      "id": "Q318204",
+      "tier": "guess"
+    },
+    {
+      "id": "Q486359",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5162259",
+      "tier": "guess"
+    },
+    {
+      "id": "Q260725",
+      "tier": "guess"
+    },
+    {
+      "id": "Q106298476",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4391858",
+      "tier": "guess"
+    },
+    {
+      "id": "Q215506",
+      "tier": "guess"
+    },
+    {
+      "id": "Q23517",
+      "tier": "guess"
+    },
+    {
+      "id": "Q192912",
+      "tier": "guess"
+    },
+    {
+      "id": "Q15280",
+      "tier": "guess"
+    },
+    {
+      "id": "Q190051",
+      "tier": "guess"
+    },
+    {
+      "id": "Q271884",
+      "tier": "guess"
+    },
+    {
+      "id": "Q319648",
+      "tier": "guess"
+    },
+    {
+      "id": "Q12382",
+      "tier": "guess"
+    },
+    {
+      "id": "Q315577",
+      "tier": "guess"
+    },
+    {
+      "id": "Q305177",
+      "tier": "guess"
+    },
+    {
+      "id": "Q7407093",
+      "tier": "guess"
+    },
+    {
+      "id": "Q14837",
+      "tier": "guess"
+    },
+    {
+      "id": "Q207380",
+      "tier": "guess"
+    },
+    {
+      "id": "Q191037",
+      "tier": "guess"
+    },
+    {
+      "id": "Q206685",
+      "tier": "guess"
+    },
+    {
+      "id": "Q389066",
+      "tier": "guess"
+    },
+    {
+      "id": "Q466595",
+      "tier": "guess"
+    },
+    {
+      "id": "Q349352",
+      "tier": "guess"
+    },
+    {
+      "id": "Q958571",
+      "tier": "guess"
+    },
+    {
+      "id": "Q77915",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1038985",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1037921",
+      "tier": "guess"
+    },
+    {
+      "id": "Q561050",
+      "tier": "guess"
+    },
+    {
+      "id": "Q307693",
+      "tier": "guess"
+    },
+    {
+      "id": "Q359274",
+      "tier": "guess"
+    },
+    {
+      "id": "Q246699",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3499134",
+      "tier": "guess"
+    },
+    {
+      "id": "Q450305",
+      "tier": "guess"
+    },
+    {
+      "id": "Q268904",
+      "tier": "guess"
+    },
+    {
+      "id": "Q449563",
+      "tier": "guess"
+    },
+    {
+      "id": "Q272282",
+      "tier": "guess"
+    },
+    {
+      "id": "Q2023538",
+      "tier": "guess"
+    },
+    {
+      "id": "Q451707",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1362037",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1374309",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4953107",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4941458",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4940150",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5780005",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3372224",
+      "tier": "guess"
+    },
+    {
+      "id": "Q290663",
+      "tier": "guess"
+    },
+    {
+      "id": "Q450220",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6226987",
+      "tier": "guess"
+    },
+    {
+      "id": "Q2094373",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5882925",
+      "tier": "guess"
+    },
+    {
+      "id": "Q436012",
+      "tier": "guess"
+    },
+    {
+      "id": "Q435443",
+      "tier": "guess"
+    },
+    {
+      "id": "Q729338",
+      "tier": "guess"
+    },
+    {
+      "id": "Q956640",
+      "tier": "guess"
+    },
+    {
+      "id": "Q1173056",
+      "tier": "guess"
+    },
+    {
+      "id": "Q95513515",
+      "tier": "guess"
+    },
+    {
+      "id": "Q95513516",
+      "tier": "guess"
+    },
+    {
+      "id": "Q192133",
+      "tier": "guess"
+    },
+    {
+      "id": "Q208357",
+      "tier": "guess"
+    },
+    {
+      "id": "Q216160",
+      "tier": "guess"
+    },
+    {
+      "id": "Q216608",
+      "tier": "guess"
+    },
+    {
+      "id": "Q106662",
+      "tier": "guess"
+    },
+    {
+      "id": "Q230151",
+      "tier": "guess"
+    },
+    {
+      "id": "Q23858",
+      "tier": "guess"
+    },
+    {
+      "id": "Q203219",
+      "tier": "guess"
+    },
+    {
+      "id": "Q72911",
+      "tier": "guess"
+    },
+    {
+      "id": "Q181887",
+      "tier": "guess"
+    },
+    {
+      "id": "Q78505",
+      "tier": "guess"
+    },
+    {
+      "id": "Q213425",
+      "tier": "guess"
+    },
+    {
+      "id": "Q209186",
+      "tier": "guess"
+    },
+    {
+      "id": "Q121655",
+      "tier": "guess"
+    },
+    {
+      "id": "Q483583",
+      "tier": "guess"
+    },
+    {
+      "id": "Q173972",
+      "tier": "guess"
+    },
+    {
+      "id": "Q180326",
+      "tier": "guess"
+    },
+    {
+      "id": "Q46347",
+      "tier": "guess"
+    },
+    {
+      "id": "Q188720",
+      "tier": "guess"
+    },
+    {
+      "id": "Q169098",
+      "tier": "guess"
+    },
+    {
+      "id": "Q170376",
+      "tier": "guess"
+    },
+    {
+      "id": "Q180661",
+      "tier": "guess"
+    },
+    {
+      "id": "Q222789",
+      "tier": "guess"
+    },
+    {
+      "id": "Q222086",
+      "tier": "guess"
+    },
+    {
+      "id": "Q182314",
+      "tier": "guess"
+    },
+    {
+      "id": "Q178683",
+      "tier": "guess"
+    },
+    {
+      "id": "Q152871",
+      "tier": "guess"
+    },
+    {
+      "id": "Q171295",
+      "tier": "guess"
+    },
+    {
+      "id": "Q188632",
+      "tier": "guess"
+    },
+    {
+      "id": "Q187198",
+      "tier": "guess"
+    },
+    {
+      "id": "Q185115",
+      "tier": "guess"
+    },
+    {
+      "id": "Q371066",
+      "tier": "guess"
     }
   ]
 }

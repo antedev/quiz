@@ -146,12 +146,13 @@ export const ResultCard: React.FC<ResultCardProps> = ({
               onClick={() => onInspectPerson(person)}
               style={{
                 flex: 1,
-                padding: '9px 10px',
-                borderRadius: '9px',
+                minHeight: '46px',
+                padding: '10px 12px',
+                borderRadius: '11px',
                 border: '1px solid var(--border-color)',
                 background: '#fff',
                 color: 'var(--text-primary)',
-                fontSize: '0.84rem',
+                fontSize: '0.85rem',
                 fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
@@ -160,7 +161,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <Eye size={15} />
+              <Eye size={16} />
               <span>{isSv ? 'Inspektera' : 'Inspect'}</span>
             </button>
           )}
@@ -172,12 +173,13 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                 onClick={onNextMatchRound}
                 style={{
                   flex: 1.5,
-                  padding: '9px 12px',
-                  borderRadius: '9px',
+                  minHeight: '46px',
+                  padding: '10px 14px',
+                  borderRadius: '11px',
                   border: 'none',
                   background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
                   color: '#fff',
-                  fontSize: '0.85rem',
+                  fontSize: '0.86rem',
                   fontWeight: 800,
                   display: 'flex',
                   alignItems: 'center',
@@ -191,7 +193,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                     ? `Nästa rond (${currentRoundIndex + 2}/${matchLength})`
                     : `Next round (${currentRoundIndex + 2}/${matchLength})`}
                 </span>
-                <ArrowRight size={15} />
+                <ArrowRight size={16} />
               </button>
             ) : (
               <button
@@ -199,12 +201,13 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                 onClick={onOpenMatchSummary}
                 style={{
                   flex: 1.5,
-                  padding: '9px 12px',
-                  borderRadius: '9px',
+                  minHeight: '46px',
+                  padding: '10px 14px',
+                  borderRadius: '11px',
                   border: 'none',
                   background: 'linear-gradient(135deg, #b45309, #d97706)',
                   color: '#fff',
-                  fontSize: '0.85rem',
+                  fontSize: '0.86rem',
                   fontWeight: 800,
                   display: 'flex',
                   alignItems: 'center',
@@ -213,7 +216,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
                   cursor: 'pointer',
                 }}
               >
-                <Trophy size={15} />
+                <Trophy size={16} />
                 <span>{isSv ? 'Se matchresultat' : 'Match summary'}</span>
               </button>
             )
@@ -223,12 +226,13 @@ export const ResultCard: React.FC<ResultCardProps> = ({
               onClick={onNextFreePlay}
               style={{
                 flex: 1.5,
-                padding: '9px 12px',
-                borderRadius: '9px',
+                minHeight: '46px',
+                padding: '10px 14px',
+                borderRadius: '11px',
                 border: 'none',
                 background: 'var(--accent-blue)',
                 color: '#fff',
-                fontSize: '0.85rem',
+                fontSize: '0.86rem',
                 fontWeight: 800,
                 display: 'flex',
                 alignItems: 'center',
@@ -238,7 +242,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
               }}
             >
               <span>{isSv ? 'Nästa gåta' : 'Next puzzle'}</span>
-              <ArrowRight size={15} />
+              <ArrowRight size={16} />
             </button>
           )}
         </div>

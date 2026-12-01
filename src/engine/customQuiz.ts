@@ -9,6 +9,7 @@ import type {
   SubmitScoreResponse,
 } from '../../shared/customQuiz.ts';
 import { isValidQuizId } from '../../shared/customQuiz.ts';
+import { readStorageJson, writeStorageJson } from './safeStorage.ts';
 
 export type { CustomQuiz, CustomQuizRoundResult, LeaderboardEntry, SubmitScoreResponse };
 export {
@@ -87,23 +88,8 @@ export function parseQuizIdFromPath(pathname: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// Lokalt minne (localStorage)
+// Lokalt minne (localStorage via safeStorage)
 // ---------------------------------------------------------------------------
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(key: string, value: unknown): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
-}
 
 export interface SavedQuizRef {
   id: string;
@@ -114,40 +100,40 @@ export interface SavedQuizRef {
 
 /** Quiz som skapats på den här enheten, så att man hittar tillbaka till länkarna. */
 export function loadMyQuizzes(): SavedQuizRef[] {
-  const list = readJson<SavedQuizRef[]>(MY_QUIZZES_KEY, []);
+  const list = readStorageJson<SavedQuizRef[]>(MY_QUIZZES_KEY, []);
   return Array.isArray(list) ? list.filter((q) => q && isValidQuizId(q.id)) : [];
 }
 
 export function rememberMyQuiz(quiz: CustomQuiz): SavedQuizRef[] {
   const ref: SavedQuizRef = { id: quiz.id, name: quiz.name, personCount: quiz.personIds.length, createdAt: quiz.createdAt };
   const next = [ref, ...loadMyQuizzes().filter((q) => q.id !== quiz.id)].slice(0, 50);
-  writeJson(MY_QUIZZES_KEY, next);
+  writeStorageJson(MY_QUIZZES_KEY, next);
   return next;
 }
 
 export function forgetMyQuiz(id: string): SavedQuizRef[] {
   const next = loadMyQuizzes().filter((q) => q.id !== id);
-  writeJson(MY_QUIZZES_KEY, next);
+  writeStorageJson(MY_QUIZZES_KEY, next);
   return next;
 }
 
 /** ID:n på topplisteposter som skickats från den här enheten (för att markera "du" i listan). */
 export function loadMyEntryIds(): Set<string> {
-  const list = readJson<string[]>(MY_ENTRIES_KEY, []);
+  const list = readStorageJson<string[]>(MY_ENTRIES_KEY, []);
   return new Set(Array.isArray(list) ? list : []);
 }
 
 export function rememberMyEntryId(entryId: string): void {
   const list = Array.from(loadMyEntryIds());
-  writeJson(MY_ENTRIES_KEY, [entryId, ...list.filter((id) => id !== entryId)].slice(0, 200));
+  writeStorageJson(MY_ENTRIES_KEY, [entryId, ...list.filter((id) => id !== entryId)].slice(0, 200));
 }
 
 /** Senast valda (egna, ej slumpade) topplistenamn. */
 export function loadPreferredPlayerName(): string {
-  const v = readJson<string>(PLAYER_NAME_KEY, '');
+  const v = readStorageJson<string>(PLAYER_NAME_KEY, '');
   return typeof v === 'string' ? v : '';
 }
 
 export function savePreferredPlayerName(name: string): void {
-  writeJson(PLAYER_NAME_KEY, name);
+  writeStorageJson(PLAYER_NAME_KEY, name);
 }

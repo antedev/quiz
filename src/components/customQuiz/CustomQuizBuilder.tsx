@@ -17,7 +17,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { loc, type Person, type Tier } from '../../types/person.ts';
-import { searchPeopleForgiving } from '../../engine/fuzzySearch.ts';
+import { createPersonSearchIndex, searchPeopleForgiving } from '../../engine/fuzzySearch.ts';
 import {
   MAX_QUIZ_NAME_LENGTH,
   MAX_QUIZ_PERSONS,
@@ -31,6 +31,8 @@ import {
   type SavedQuizRef,
 } from '../../engine/customQuiz.ts';
 import { QuizLeaderboard } from './QuizLeaderboard.tsx';
+import { ModalShell } from '../common/ModalShell.tsx';
+import { useIsMobile } from '../../hooks/useMediaQuery.ts';
 
 interface CustomQuizBuilderProps {
   isOpen: boolean;
@@ -70,6 +72,7 @@ function useCopy(): [string | null, (key: string, text: string) => void] {
 
 export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, onClose, allPeople, lang, onPlayQuiz }) => {
   const isSv = lang === 'sv';
+  const isMobile = useIsMobile();
   const [tab, setTab] = useState<Tab>('create');
   const [quizName, setQuizName] = useState('');
   const [placeholderName, setPlaceholderName] = useState(() => generateRandomQuizName());
@@ -80,29 +83,25 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
   const [savedQuiz, setSavedQuiz] = useState<CustomQuiz | null>(null);
   const [myQuizzes, setMyQuizzes] = useState<SavedQuizRef[]>(() => loadMyQuizzes());
   const [expandedQuizId, setExpandedQuizId] = useState<string | null>(null);
+  const [confirmRemoveQuizId, setConfirmRemoveQuizId] = useState<string | null>(null);
   const [copied, copy] = useCopy();
 
   useEffect(() => {
-    if (isOpen) setMyQuizzes(loadMyQuizzes());
+    if (isOpen) {
+      setMyQuizzes(loadMyQuizzes());
+      setConfirmRemoveQuizId(null);
+    }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
-
   const playablePeople = useMemo(() => allPeople.filter(isPlayable), [allPeople]);
+  const playableSearchIndex = useMemo(() => createPersonSearchIndex(playablePeople), [playablePeople]);
   const selectedIds = useMemo(() => new Set(selected.map((p) => p.id)), [selected]);
   const isFull = selected.length >= MAX_QUIZ_PERSONS;
 
   const suggestions = useMemo(() => {
     if (query.trim().length < 2) return [];
-    return searchPeopleForgiving(query, playablePeople, 12).filter((p) => !selectedIds.has(p.id)).slice(0, 8);
-  }, [query, playablePeople, selectedIds]);
+    return searchPeopleForgiving(query, playableSearchIndex, 12).filter((p) => !selectedIds.has(p.id)).slice(0, 8);
+  }, [query, playableSearchIndex, selectedIds]);
 
   if (!isOpen) return null;
 
@@ -245,55 +244,58 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 3000,
-        background: 'rgba(0, 0, 0, 0.6)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '12px',
-      }}
-      onClick={onClose}
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndex={3000}
+      isMobile={isMobile}
+      alignBottomOnMobile
+      maxWidth="620px"
+      maxHeight="92vh"
+      borderRadius="20px"
+      backdropBg="rgba(0, 0, 0, 0.6)"
+      padding={isMobile ? '0' : '12px'}
+      ariaLabel={isSv ? 'Skapa ditt eget quiz' : 'Create your own quiz'}
+      contentStyle={{ boxShadow: '0 24px 60px rgba(0,0,0,0.35)' }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: '#fff',
-          borderRadius: '20px',
-          width: '100%',
-          maxWidth: '620px',
-          maxHeight: '92vh',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 24px 60px rgba(0,0,0,0.35)',
-          overflow: 'hidden',
-        }}
-      >
         {/* Header */}
-        <div style={{ padding: '18px 20px 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
+        <div style={{ padding: isMobile ? '6px 16px 0' : '18px 20px 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', flexShrink: 0 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+            <h2 style={{ margin: 0, fontSize: isMobile ? '1.12rem' : '1.3rem', fontWeight: 900, color: 'var(--text-primary)' }}>
               {isSv ? '✏️ Skapa ditt eget quiz' : '✏️ Create your own quiz'}
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+            <p style={{ margin: '3px 0 0', fontSize: isMobile ? '0.78rem' : '0.84rem', color: 'var(--text-secondary)' }}>
               {isSv
-                ? `Välj upp till ${MAX_QUIZ_PERSONS} personer, spara och skicka länken till dina vänner. Varje quiz får en egen topplista.`
-                : `Pick up to ${MAX_QUIZ_PERSONS} people, save it and send the link to your friends. Every quiz gets its own leaderboard.`}
+                ? `Välj upp till ${MAX_QUIZ_PERSONS} personer och skicka länken till dina vänner.`
+                : `Pick up to ${MAX_QUIZ_PERSONS} people and share the link with friends.`}
             </p>
           </div>
-          <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '4px' }} title={isSv ? 'Stäng' : 'Close'}>
-            <X size={22} />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isSv ? 'Stäng' : 'Close'}
+            style={{
+              background: isMobile ? '#f1f5f9' : 'none',
+              border: 'none',
+              borderRadius: '50%',
+              width: isMobile ? '44px' : undefined,
+              height: isMobile ? '44px' : undefined,
+              flexShrink: 0,
+              cursor: 'pointer',
+              color: 'var(--text-muted)',
+              padding: isMobile ? 0 : '4px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            title={isSv ? 'Stäng' : 'Close'}
+          >
+            <X size={20} />
           </button>
         </div>
 
         {/* Flikar */}
-        <div style={{ display: 'flex', gap: '4px', padding: '14px 20px 0', borderBottom: '1px solid var(--border-color)' }}>
+        <div style={{ display: 'flex', gap: '4px', padding: isMobile ? '10px 16px 0' : '14px 20px 0', borderBottom: '1px solid var(--border-color)', flexShrink: 0 }}>
           {(
             [
               ['create', isSv ? 'Nytt quiz' : 'New quiz'],
@@ -305,6 +307,8 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
               type="button"
               onClick={() => setTab(key)}
               style={{
+                flex: isMobile ? 1 : undefined,
+                minHeight: isMobile ? '44px' : undefined,
                 padding: '8px 14px',
                 border: 'none',
                 borderBottom: `3px solid ${tab === key ? 'var(--accent-blue)' : 'transparent'}`,
@@ -320,7 +324,17 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
           ))}
         </div>
 
-        <div style={{ padding: '16px 20px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div
+          style={{
+            padding: isMobile ? '14px 16px 16px' : '16px 20px 20px',
+            overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+          }}
+        >
           {tab === 'create' && savedQuiz && (
             <>
               <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -334,7 +348,7 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
               </div>
               {renderShareBox(savedQuiz)}
               <QuizLeaderboard quizId={savedQuiz.id} lang={lang} />
-              <button type="button" onClick={resetForm} style={btn('secondary')}>
+              <button type="button" onClick={resetForm} style={{ ...btn('secondary'), minHeight: isMobile ? '44px' : undefined }}>
                 <Plus size={15} />
                 {isSv ? 'Skapa ett till quiz' : 'Create another quiz'}
               </button>
@@ -353,7 +367,15 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                     maxLength={MAX_QUIZ_NAME_LENGTH}
                     onChange={(e) => setQuizName(e.target.value)}
                     placeholder={placeholderName}
-                    style={{ width: '100%', padding: '10px 40px 10px 12px', borderRadius: '10px', border: '1px solid var(--border-color)', fontSize: '0.92rem', outline: 'none' }}
+                    style={{
+                      width: '100%',
+                      minHeight: isMobile ? '44px' : undefined,
+                      padding: '10px 44px 10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border-color)',
+                      fontSize: '0.92rem',
+                      outline: 'none',
+                    }}
                   />
                   <button
                     type="button"
@@ -361,8 +383,23 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                       setQuizName('');
                       setPlaceholderName(generateRandomQuizName());
                     }}
+                    aria-label={isSv ? 'Slumpa ett nytt namn' : 'Roll a new random name'}
                     title={isSv ? 'Slumpa ett nytt namn' : 'Roll a new random name'}
-                    style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-gold-dark)', display: 'flex', padding: '4px' }}
+                    style={{
+                      position: 'absolute',
+                      right: '2px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      width: '40px',
+                      height: '40px',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'var(--accent-gold-dark)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
                   >
                     <Dices size={18} />
                   </button>
@@ -383,7 +420,7 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
-                  <div style={{ position: 'relative', flex: 1 }}>
+                  <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                     <Search size={16} style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                     <input
                       type="text"
@@ -399,12 +436,32 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                       placeholder={
                         isFull
                           ? isSv ? `Max ${MAX_QUIZ_PERSONS} personer valda` : `Maximum of ${MAX_QUIZ_PERSONS} people reached`
-                          : isSv ? 'Sök person, t.ex. Marie Curie…' : 'Search for a person, e.g. Marie Curie…'
+                          : isSv ? 'Sök person...' : 'Search person...'
                       }
-                      style={{ width: '100%', padding: '10px 12px 10px 34px', borderRadius: '10px', border: '1px solid var(--border-color)', fontSize: '0.9rem', outline: 'none', background: isFull ? '#f1f5f9' : '#fff' }}
+                      style={{
+                        width: '100%',
+                        minHeight: isMobile ? '44px' : undefined,
+                        padding: '10px 12px 10px 34px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border-color)',
+                        fontSize: '0.9rem',
+                        outline: 'none',
+                        background: isFull ? '#f1f5f9' : '#fff',
+                      }}
                     />
                   </div>
-                  <button type="button" onClick={addRandomPerson} disabled={isFull} style={{ ...btn('secondary'), opacity: isFull ? 0.5 : 1 }} title={isSv ? 'Lägg till en slumpad person' : 'Add a random person'}>
+                  <button
+                    type="button"
+                    onClick={addRandomPerson}
+                    disabled={isFull}
+                    style={{
+                      ...btn('secondary'),
+                      minHeight: isMobile ? '44px' : undefined,
+                      flexShrink: 0,
+                      opacity: isFull ? 0.5 : 1,
+                    }}
+                    title={isSv ? 'Lägg till en slumpad person' : 'Add a random person'}
+                  >
                     <Dices size={15} />
                     {isSv ? 'Slumpa' : 'Random'}
                   </button>
@@ -422,7 +479,8 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                           alignItems: 'center',
                           gap: '10px',
                           width: '100%',
-                          padding: '7px 10px',
+                          minHeight: isMobile ? '50px' : undefined,
+                          padding: '8px 10px',
                           border: 'none',
                           borderBottom: '1px solid #f1f5f9',
                           background: '#fff',
@@ -430,7 +488,7 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                           textAlign: 'left',
                         }}
                       >
-                        <PersonThumb person={p} lang={lang} size={30} />
+                        <PersonThumb person={p} lang={lang} size={32} />
                         <span style={{ flex: 1, minWidth: 0 }}>
                           <span style={{ display: 'block', fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)' }}>{loc(p.name, lang)}</span>
                           <span style={{ display: 'block', fontSize: '0.74rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -454,7 +512,7 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                   {selected.map((p, idx) => {
                     const badge = TIER_BADGE[p.tier];
                     return (
-                      <li key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 8px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #eef2f7' }}>
+                      <li key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 8px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #eef2f7' }}>
                         <span style={{ width: '20px', textAlign: 'right', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)' }}>{idx + 1}.</span>
                         <PersonThumb person={p} lang={lang} size={32} />
                         <span style={{ flex: 1, minWidth: 0 }}>
@@ -479,28 +537,6 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                   })}
                 </ol>
               )}
-
-              {error && <div style={{ fontSize: '0.84rem', color: '#b91c1c', padding: '8px 10px', background: '#fef2f2', borderRadius: '10px' }}>{error}</div>}
-
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={selected.length === 0 || saving}
-                style={{
-                  ...btn('primary'),
-                  padding: '12px',
-                  fontSize: '0.92rem',
-                  opacity: selected.length === 0 || saving ? 0.5 : 1,
-                  cursor: selected.length === 0 ? 'not-allowed' : saving ? 'wait' : 'pointer',
-                }}
-              >
-                <Save size={16} />
-                {saving
-                  ? isSv ? 'Sparar…' : 'Saving…'
-                  : isSv
-                  ? `Spara quiz & skapa länk (${selected.length} ${selected.length === 1 ? 'person' : 'personer'})`
-                  : `Save quiz & create link (${selected.length} ${selected.length === 1 ? 'person' : 'people'})`}
-              </button>
             </>
           )}
 
@@ -534,17 +570,38 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                         <>
                           {renderShareBox(q)}
                           <QuizLeaderboard quizId={q.id} lang={lang} />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (confirm(isSv ? 'Ta bort quizet från listan på den här enheten? (Länken fortsätter att fungera.)' : 'Remove the quiz from this list on this device? (The link keeps working.)')) {
-                                setMyQuizzes(forgetMyQuiz(q.id));
-                              }
-                            }}
-                            style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--accent-red)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
-                          >
-                            {isSv ? 'Ta bort från listan' : 'Remove from list'}
-                          </button>
+                          {confirmRemoveQuizId === q.id ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                                {isSv ? 'Ta bort från denna enhet? (Länken fungerar fortfarande.)' : 'Remove from this device? (Link still works.)'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMyQuizzes(forgetMyQuiz(q.id));
+                                  setConfirmRemoveQuizId(null);
+                                }}
+                                style={{ background: 'var(--accent-red)', border: 'none', color: '#fff', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', padding: '3px 9px', borderRadius: '6px' }}
+                              >
+                                {isSv ? 'Ja, ta bort' : 'Yes, remove'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveQuizId(null)}
+                                style={{ background: 'none', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', padding: '3px 9px', borderRadius: '6px' }}
+                              >
+                                {isSv ? 'Avbryt' : 'Cancel'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveQuizId(q.id)}
+                              style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--accent-red)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+                            >
+                              {isSv ? 'Ta bort från listan' : 'Remove from list'}
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
@@ -553,8 +610,48 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
               </div>
             ))}
         </div>
-      </div>
-    </div>
+
+        {tab === 'create' && !savedQuiz && (
+          <div
+            style={{
+              flexShrink: 0,
+              borderTop: '1px solid var(--border-color)',
+              background: '#fcfaf6',
+              padding: isMobile ? '10px 16px calc(14px + env(safe-area-inset-bottom, 0px))' : '12px 20px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}
+          >
+            {error && (
+              <div style={{ fontSize: '0.84rem', color: '#b91c1c', padding: '8px 10px', background: '#fef2f2', borderRadius: '10px' }}>
+                {error}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={selected.length === 0 || saving}
+              style={{
+                ...btn('primary'),
+                width: '100%',
+                minHeight: '48px',
+                padding: '12px',
+                fontSize: '0.92rem',
+                opacity: selected.length === 0 || saving ? 0.5 : 1,
+                cursor: selected.length === 0 ? 'not-allowed' : saving ? 'wait' : 'pointer',
+              }}
+            >
+              <Save size={16} />
+              {saving
+                ? isSv ? 'Sparar…' : 'Saving…'
+                : isSv
+                ? `Spara quiz & skapa länk (${selected.length} ${selected.length === 1 ? 'person' : 'personer'})`
+                : `Save quiz & create link (${selected.length} ${selected.length === 1 ? 'person' : 'people'})`}
+            </button>
+          </div>
+        )}
+    </ModalShell>
   );
 };
 
@@ -569,12 +666,17 @@ const IconBtn: React.FC<{ title: string; disabled?: boolean; danger?: boolean; o
   <button
     type="button"
     title={title}
+    aria-label={title}
     disabled={disabled}
     onClick={onClick}
     style={{
       display: 'flex',
-      padding: '5px',
-      borderRadius: '8px',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minWidth: '38px',
+      minHeight: '38px',
+      padding: '6px',
+      borderRadius: '9px',
       border: 'none',
       background: 'none',
       cursor: disabled ? 'default' : 'pointer',

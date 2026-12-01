@@ -79,20 +79,26 @@ function clientIp(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? 'unknown';
 }
 
-/** Enkel minnesbaserad hastighetsbegränsning (glidande fönster på en timme). */
-function createRateLimiter(limitPerHour: number) {
+/** Enkel minnesbaserad hastighetsbegränsning (glidande fönster på en timme) med FIFO-rensning. */
+function createRateLimiter(limitPerHour: number, maxEntries = 10_000) {
   const hits = new Map<string, number[]>();
   return (key: string): boolean => {
     if (limitPerHour <= 0) return true;
     const now = Date.now();
     const recent = (hits.get(key) ?? []).filter((t) => now - t < 3_600_000);
     if (recent.length >= limitPerHour) {
+      hits.delete(key);
       hits.set(key, recent);
       return false;
     }
     recent.push(now);
+    hits.delete(key);
     hits.set(key, recent);
-    if (hits.size > 10_000) hits.clear();
+    while (hits.size > maxEntries) {
+      const oldest = hits.keys().next().value;
+      if (oldest === undefined) break;
+      hits.delete(oldest);
+    }
     return true;
   };
 }
@@ -172,16 +178,24 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}) {
   };
 }
 
-/** Läser in person-ID -> svårighetsgrad från people.json (för validering). */
+/** Läser in person-ID -> svårighetsgrad från person-tiers.json eller people.json (för validering). */
 export function loadPersonTiers(path: string): Map<string, string> | undefined {
   if (!existsSync(path)) return undefined;
-  const data = JSON.parse(readFileSync(path, 'utf8')) as { people: { id: string; tier: string }[] };
+  const raw = JSON.parse(readFileSync(path, 'utf8')) as
+    | { people: { id: string; tier: string }[] }
+    | Record<string, string>;
   const map = new Map<string, string>();
-  for (const p of data.people) {
-    let tier = p.tier;
-    if (tier === 'easy') tier = 'standard';
-    else if (tier === 'medium') tier = 'hard';
-    map.set(p.id, tier);
+  const normalize = (tier: string) =>
+    tier === 'easy' ? 'standard' : tier === 'medium' ? 'hard' : tier;
+
+  if (Array.isArray((raw as { people?: unknown }).people)) {
+    for (const p of (raw as { people: { id: string; tier: string }[] }).people) {
+      map.set(p.id, normalize(p.tier));
+    }
+  } else {
+    for (const [id, tier] of Object.entries(raw as Record<string, string>)) {
+      if (typeof tier === 'string') map.set(id, normalize(tier));
+    }
   }
   return map;
 }
@@ -191,13 +205,15 @@ const isMain = !!process.argv[1] && resolve(process.argv[1]) === fileURLToPath(i
 if (isMain) {
   const port = Number(process.env.PORT ?? 8787);
   const dbPath = resolve(process.env.DB_PATH ?? 'server-data/quiz.sqlite');
-  const peoplePath = resolve(process.env.PEOPLE_JSON ?? 'public/data/people.json');
+  const tiersPath = resolve(process.env.PERSON_TIERS_JSON ?? 'public/data/person-tiers.json');
+  const legacyPeoplePath = resolve(process.env.PEOPLE_JSON ?? 'public/data/people.json');
+  const validationPath = existsSync(tiersPath) ? tiersPath : legacyPeoplePath;
 
-  const personTiers = loadPersonTiers(peoplePath);
+  const personTiers = loadPersonTiers(validationPath);
   if (personTiers) {
-    console.log(`[api] Loaded ${personTiers.size} people from ${peoplePath} for validation`);
+    console.log(`[api] Loaded ${personTiers.size} people from ${validationPath} for validation`);
   } else {
-    console.warn(`[api] ${peoplePath} not found – person ids and scores are only format-validated`);
+    console.warn(`[api] ${validationPath} not found – person ids and scores are only format-validated`);
   }
 
   const store = new QuizStore(dbPath);

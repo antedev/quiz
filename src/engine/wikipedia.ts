@@ -1,8 +1,8 @@
 /**
  * Wikipedia Summary / Extract Service
  *
- * Hämtar korta biografiska sammanfattningar från Wikipedia REST API
- * eller förgenererad lokal JSON-fil.
+ * Hämtar korta biografiska sammanfattningar från shardeade statiska JSON-filer
+ * (`/data/wiki/<00..3f>.json`) vid behov, med fallback till Wikipedias REST API.
  *
  * Licens:
  * Wikipedia-text är licensierad under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
@@ -18,34 +18,50 @@ export interface WikiSummaryData {
   lang: 'sv' | 'en';
 }
 
-let summariesPromise: Promise<Record<string, WikiSummaryData> | null> | null = null;
-let localSummaries: Record<string, WikiSummaryData> | null = null;
-
-/**
- * Läser in lokalt förgenererade Wikipedia-sammanfattningar från public/data/wiki_summaries.json (0 ms fördröjning).
- */
-export async function loadLocalWikipediaSummaries(): Promise<Record<string, WikiSummaryData> | null> {
-  if (localSummaries) return localSummaries;
-  if (!summariesPromise) {
-    summariesPromise = fetch('/data/wiki_summaries.json')
-      .then((res) => {
-        if (!res.ok) return null;
-        return res.json();
-      })
-      .then((data: Record<string, WikiSummaryData>) => {
-        localSummaries = data;
-        return data;
-      })
-      .catch((err) => {
-        console.warn('Kunde inte läsa in wiki_summaries.json:', err);
-        return null;
-      });
-  }
-  return summariesPromise;
+export interface CompactWikiEntry {
+  raw: string;
+  title: string;
+  lang: 'sv' | 'en';
+  sanitized?: string;
 }
 
+export const WIKI_SHARD_COUNT = 64;
+
+/** Deterministisk FNV-1a shardnyckel ('00'..'3f') baserad på personens Wikidata Q-ID. */
+export function getWikiShardKey(personId: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < personId.length; i++) {
+    hash ^= personId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % WIKI_SHARD_COUNT).toString(16).padStart(2, '0');
+}
+
+const shardCache = new Map<string, Promise<Record<string, CompactWikiEntry> | null>>();
 const summaryCache = new Map<string, string>();
 const sanitizedPersonCache = new Map<string, WikiSummaryData>();
+
+/**
+ * Laddar en enskild Wikipedia-shard (~25 KB gzip) från `/data/wiki/<shard>.json` först när den behövs.
+ */
+export function loadWikiShard(shardKey: string): Promise<Record<string, CompactWikiEntry> | null> {
+  const existing = shardCache.get(shardKey);
+  if (existing) return existing;
+
+  const promise = fetch(`/data/wiki/${shardKey}.json`)
+    .then((res) => {
+      if (!res.ok) return null;
+      return res.json() as Promise<Record<string, CompactWikiEntry>>;
+    })
+    .catch((err) => {
+      console.warn(`Kunde inte läsa in /data/wiki/${shardKey}.json:`, err);
+      shardCache.delete(shardKey);
+      return null;
+    });
+
+  shardCache.set(shardKey, promise);
+  return promise;
+}
 
 export async function fetchWikipediaSummary(
   wikiTitle: string,
@@ -152,12 +168,9 @@ export function extractPersonMaskNames(person: Pick<Person, 'name'> & { wiki?: P
  * Ersätter den inledande subjektsfrasen fram till första huvudverbet (utanför parenteser).
  */
 function replaceIntroSubject(text: string, isSv: boolean): string {
-  // Hitta positioner utanför (...) och [...] inom de första 500 tecknen
   const limit = Math.min(text.length, 500);
   let depth = 0;
 
-  // Bygg en mask där tecken inuti parenteser är ersatta med mellanslag av samma längd,
-  // så att vi kan matcha huvudverbet utanför parenteser med exakt index!
   let masked = '';
   for (let i = 0; i < limit; i++) {
     const ch = text[i]!;
@@ -180,8 +193,6 @@ function replaceIntroSubject(text: string, isSv: boolean): string {
 
   const match = verbPattern.exec(masked);
   if (match && match.index !== undefined) {
-    // Kontrollera att det inte finns en riktig meningspunkt före verbet i den omaskerade delen
-    // (tillåt förkortningar som "S.", "J.P.", "St.", "D.C.", "eg.", "el.", "nuv.", "prof.", "dr." etc.)
     const beforeVerbMasked = masked.slice(0, match.index);
     const cleanedAbbrevs = beforeVerbMasked
       .replace(
@@ -197,7 +208,6 @@ function replaceIntroSubject(text: string, isSv: boolean): string {
     }
   }
 
-  // Fallback för uppslagsverks-artiklar utan hjälpverb ("Namn, född X i Y, död Z i W, svensk målare...")
   if (isSv) {
     const verblessMatch = /^[^.!?]{3,160}?\bdöd\b[^.!?]{3,160}?(?:,\s*|\.\s+)/i.exec(masked);
     if (verblessMatch) {
@@ -213,11 +223,7 @@ function replaceIntroSubject(text: string, isSv: boolean): string {
 }
 
 /**
- * Tvättar en Wikipedia-ingress så att den blir en naturlig, fängslande och spoilerfri ledtråd:
- * - Filtrerar bort hatnotes ("Artikeln följer den spanska namnseden..." etc.).
- * - Ersätter hela den inledande namnfrasen (inklusive alla mellannamn, födelsedatum, parenteser)
- *   fram till huvudverbet ("var en...", "är en...") med "Personen var/är en...".
- * - Maskerar eventuella kvarvarande omnämnanden av personens namn (inkl. genitiv -s och diakriter) i senare meningar.
+ * Tvättar en Wikipedia-ingress så att den blir en naturlig, fängslande och spoilerfri ledtråd.
  */
 export function sanitizeWikipediaClue(
   extract: string,
@@ -229,11 +235,8 @@ export function sanitizeWikipediaClue(
   let text = cleanExtractParagraphs(extract);
   if (!text) return '';
 
-  // 1. Ersätt hela inledande subjektsfrasen fram till huvudverbet (utanför parenteser)
   text = replaceIntroSubject(text, isSv);
 
-  // 2. Byt ut eventuella kvarvarande förekomster av personens namn i senare meningar
-  // Använder Unicode-medvetna ordgränser (\p{L}\p{N}) och fångar även genitiv-s (t.ex. "Linnés" -> "personens")
   const names = Array.isArray(namesOrPerson) ? namesOrPerson : extractPersonMaskNames(namesOrPerson);
   const filteredNames = [...new Set(names)]
     .map((n) => n?.trim())
@@ -251,10 +254,8 @@ export function sanitizeWikipediaClue(
     });
   }
 
-  // 3. Tvätta bort kvarvarande parenteser med födelse/dödsdatum ifall de smugit med
   text = text.replace(/\([^)]*(?:född|död|born|died|\b\d{4}\b)[^)]*\)/gi, '');
 
-  // 4. Städa upp upprepade "personen personen" (t.ex. om förnamn + efternamn stod separat)
   text = text
     .replace(/\b(personen)\s+personen(s?)\b/gi, 'personen$2')
     .replace(/\b(the person)\s+the person('s)?\b/gi, 'the person$2')
@@ -262,7 +263,6 @@ export function sanitizeWikipediaClue(
     .replace(/\s+([.,;:!?])/g, '$1')
     .trim();
 
-  // 5. Se till att meningsstarter efter punkt har stor bokstav ("... i Paris. personen blev..." -> "... i Paris. Personen blev...")
   text = text.replace(/(^|[.!?]\s+)(personen|the person)\b/gi, (_m, prefix, word) => {
     const cap = word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     return `${prefix}${cap}`;
@@ -275,9 +275,18 @@ export function sanitizeWikipediaClue(
   return text;
 }
 
+function hydrateShardEntry(entry: CompactWikiEntry, person: Person): WikiSummaryData {
+  return {
+    raw: entry.raw,
+    sanitized: entry.sanitized ?? sanitizeWikipediaClue(entry.raw, extractPersonMaskNames(person), entry.lang),
+    title: entry.title,
+    lang: entry.lang,
+  };
+}
+
 /**
  * Hämtar en persons Wikipedia-sammanfattning (både rå och tvättad) på begärt språk:
- * 1. Först från förladdad lokal JSON-fil om språket matchar (0 ms)
+ * 1. Först från shardeade statiska JSON-filer (/data/wiki/<shard>.json) om språket matchar
  * 2. Annars via direkt Wikipedia REST API på begärt språk (med fallback till det andra språket)
  */
 export async function getPersonWikipediaSummary(
@@ -289,16 +298,16 @@ export async function getPersonWikipediaSummary(
     return sanitizedPersonCache.get(cacheKey)!;
   }
 
-  // 1. Snabb sökning i lokala sammanfattningar (0 ms) om språket stämmer
-  const summaries = await loadLocalWikipediaSummaries();
-  const localEntry = summaries ? summaries[person.id] : undefined;
+  // 1. Snabb läsning från personens shard (~25 KB gzip) om språket stämmer
+  const shard = await loadWikiShard(getWikiShardKey(person.id));
+  const localEntry = shard ? shard[person.id] : undefined;
   if (localEntry && localEntry.lang === lang) {
-    sanitizedPersonCache.set(cacheKey, localEntry);
-    return localEntry;
+    const hydrated = hydrateShardEntry(localEntry, person);
+    sanitizedPersonCache.set(cacheKey, hydrated);
+    return hydrated;
   }
 
-  // 2. Om efterfrågat språk saknas i lokal fil (t.ex. användaren valt 'en' men lokal fil har 'sv'),
-  // hämta direkt från rätt språkversion av Wikipedia
+  // 2. Hämta direkt från rätt språkversion av Wikipedia
   const preferredTitle = person.wiki[lang] || person.name[lang];
   if (preferredTitle) {
     const raw = await fetchWikipediaSummary(preferredTitle, lang);
@@ -316,10 +325,11 @@ export async function getPersonWikipediaSummary(
     }
   }
 
-  // 3. Fallback till lokal sammanfattning på det andra språket om den finns
+  // 3. Fallback till lokal shard-sammanfattning på det andra språket om den finns
   if (localEntry) {
-    sanitizedPersonCache.set(cacheKey, localEntry);
-    return localEntry;
+    const hydrated = hydrateShardEntry(localEntry, person);
+    sanitizedPersonCache.set(cacheKey, hydrated);
+    return hydrated;
   }
 
   // 4. Sista fallback: prova andra språkets titel mot REST API

@@ -150,11 +150,12 @@ export function findContemporaries(
     return overlapEnd - overlapStart >= 15;
   });
 
-  // Sortera efter generaliserat kändisskapsindex (sidvisningar + sitelinks) för valt språk
+  // Sortera efter generaliserat kändisskapsindex (förberäknat utanför .sort())
   const locale: FamiliarityLocale = lang === 'sv' ? { lang: 'sv', country: 'Q34' } : { lang: 'en', country: 'Q30' };
-  candidates.sort((a, b) => computeKandisScore(b, locale) - computeKandisScore(a, locale) || b.sitelinks - a.sitelinks);
+  const scored = candidates.map((p) => ({ person: p, score: computeKandisScore(p, locale) }));
+  scored.sort((a, b) => b.score - a.score || b.person.sitelinks - a.person.sitelinks);
 
-  const selected = candidates.slice(0, maxCount);
+  const selected = scored.slice(0, maxCount).map((entry) => entry.person);
 
   return selected.map((p) => {
     const pName = loc(p.name, lang, lang === 'sv' ? 'En samtida gestalt' : 'A contemporary figure');

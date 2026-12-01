@@ -39,11 +39,11 @@ export interface Place extends EntityRef {
 
 export interface ImageInfo {
   /** Filnamn på Commons, t.ex. "Leonardo_self.jpg" */
-  file: string;
+  file?: string;
   /** Miniatyr-URL (bredd ~ 400 px) */
   thumb: string;
   /** Beskrivningssida på Commons (för attribution) */
-  page: string;
+  page?: string;
   artist?: string;
   license?: string;
   licenseUrl?: string;
@@ -117,7 +117,7 @@ export interface Person {
 }
 
 export interface PeopleDataset {
-  version: 1;
+  version: 1 | 2;
   generatedAt: string;
   source: string;
   license: string;

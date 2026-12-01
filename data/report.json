@@ -1,29 +1,29 @@
 {
-  "generatedAt": "2026-10-31T13:50:32.774Z",
+  "generatedAt": "2026-11-30T22:28:06.246Z",
   "counts": {
-    "total": 7829,
-    "standard": 662,
-    "hard": 4611,
-    "very_hard": 2556,
-    "swedish": 1593,
-    "living": 2104,
-    "withImage": 7672
+    "total": 8045,
+    "standard": 1374,
+    "hard": 4155,
+    "very_hard": 2516,
+    "swedish": 1742,
+    "living": 2240,
+    "withImage": 7872
   },
   "perCentury": {
     "0": {
-      "standard": 4,
-      "hard": 32,
-      "very_hard": 24
+      "standard": 6,
+      "hard": 28,
+      "very_hard": 26
     },
     "100": {
-      "standard": 2,
-      "hard": 27,
+      "standard": 3,
+      "hard": 26,
       "very_hard": 15
     },
     "200": {
       "standard": 2,
-      "hard": 34,
-      "very_hard": 10
+      "hard": 33,
+      "very_hard": 11
     },
     "300": {
       "standard": 2,
@@ -32,122 +32,122 @@
     },
     "400": {
       "standard": 0,
-      "hard": 15,
-      "very_hard": 21
+      "hard": 12,
+      "very_hard": 24
     },
     "500": {
-      "standard": 1,
-      "hard": 18,
-      "very_hard": 36
+      "standard": 2,
+      "hard": 16,
+      "very_hard": 37
     },
     "600": {
-      "standard": 0,
-      "hard": 15,
-      "very_hard": 43
+      "standard": 1,
+      "hard": 13,
+      "very_hard": 44
     },
     "700": {
       "standard": 1,
-      "hard": 16,
-      "very_hard": 50
+      "hard": 15,
+      "very_hard": 51
     },
     "800": {
-      "standard": 0,
-      "hard": 28,
-      "very_hard": 56
+      "standard": 2,
+      "hard": 21,
+      "very_hard": 61
     },
     "900": {
-      "standard": 4,
-      "hard": 40,
-      "very_hard": 43
+      "standard": 6,
+      "hard": 37,
+      "very_hard": 44
     },
     "1000": {
-      "standard": 2,
-      "hard": 33,
+      "standard": 3,
+      "hard": 32,
       "very_hard": 50
     },
     "1100": {
-      "standard": 5,
-      "hard": 42,
-      "very_hard": 43
+      "standard": 10,
+      "hard": 36,
+      "very_hard": 44
     },
     "1200": {
-      "standard": 6,
-      "hard": 52,
-      "very_hard": 39
+      "standard": 11,
+      "hard": 45,
+      "very_hard": 41
     },
     "1300": {
-      "standard": 7,
-      "hard": 57,
-      "very_hard": 59
+      "standard": 9,
+      "hard": 48,
+      "very_hard": 66
     },
     "1400": {
-      "standard": 20,
-      "hard": 117,
+      "standard": 29,
+      "hard": 109,
       "very_hard": 55
     },
     "1500": {
-      "standard": 22,
-      "hard": 144,
-      "very_hard": 96
+      "standard": 35,
+      "hard": 125,
+      "very_hard": 102
     },
     "1600": {
-      "standard": 24,
-      "hard": 139,
-      "very_hard": 134
+      "standard": 40,
+      "hard": 120,
+      "very_hard": 140
     },
     "1700": {
-      "standard": 47,
-      "hard": 266,
-      "very_hard": 135
+      "standard": 71,
+      "hard": 243,
+      "very_hard": 137
     },
     "1800": {
-      "standard": 138,
-      "hard": 865,
-      "very_hard": 499
+      "standard": 246,
+      "hard": 768,
+      "very_hard": 503
     },
     "1900": {
-      "standard": 342,
-      "hard": 2419,
-      "very_hard": 978
+      "standard": 845,
+      "hard": 2194,
+      "very_hard": 891
     },
     "2000": {
-      "standard": 7,
-      "hard": 107,
-      "very_hard": 35
+      "standard": 15,
+      "hard": 106,
+      "very_hard": 31
     },
     "-100": {
-      "standard": 9,
-      "hard": 33,
-      "very_hard": 18
+      "standard": 10,
+      "hard": 29,
+      "very_hard": 21
     },
     "-400": {
-      "standard": 2,
-      "hard": 24,
-      "very_hard": 14
+      "standard": 4,
+      "hard": 21,
+      "very_hard": 15
     },
     "-600": {
-      "standard": 3,
-      "hard": 12,
-      "very_hard": 8
+      "standard": 4,
+      "hard": 10,
+      "very_hard": 9
     },
     "-500": {
-      "standard": 4,
-      "hard": 16,
-      "very_hard": 13
+      "standard": 6,
+      "hard": 13,
+      "very_hard": 14
     },
     "-300": {
-      "standard": 2,
-      "hard": 10,
-      "very_hard": 31
+      "standard": 3,
+      "hard": 8,
+      "very_hard": 32
     },
     "-200": {
       "standard": 2,
-      "hard": 13,
-      "very_hard": 25
+      "hard": 12,
+      "very_hard": 26
     },
     "-700": {
-      "standard": 1,
-      "hard": 6,
+      "standard": 3,
+      "hard": 4,
       "very_hard": 1
     },
     "-1400": {
@@ -172,11 +172,11 @@
     }
   },
   "problemCounts": {
-    "uteslutna: osäkert födelsedatum": 149,
+    "uteslutna: osäkert födelsedatum": 150,
     "uteslutna: osäkert dödsdatum": 22,
-    "info: födelseort saknas": 146,
-    "info: svensk beskrivning saknas": 698,
-    "info: bild saknas": 157,
+    "info: födelseort saknas": 147,
+    "info: svensk beskrivning saknas": 702,
+    "info: bild saknas": 173,
     "info: svenskt namn saknas": 21,
     "info: yrke saknas": 29,
     "info: dödsort saknas": 110
@@ -331,7 +331,8 @@
       "Q561866",
       "Q81794",
       "Q212872",
-      "Q236594"
+      "Q236594",
+      "Q932278"
     ],
     "uteslutna: osäkert dödsdatum": [
       "Q193800",
@@ -503,7 +504,8 @@
       "Q159907",
       "Q78473",
       "Q202631",
-      "Q46840"
+      "Q46840",
+      "Q3372224"
     ],
     "info: svensk beskrivning saknas": [
       "Q171195",
@@ -1203,7 +1205,11 @@
       "Q192789",
       "Q212388",
       "Q734329",
-      "Q299710"
+      "Q299710",
+      "Q9424",
+      "Q316706",
+      "Q486359",
+      "Q208357"
     ],
     "info: bild saknas": [
       "Q112128",
@@ -1362,7 +1368,23 @@
       "Q157322",
       "Q17279884",
       "Q264490",
-      "Q55391"
+      "Q55391",
+      "Q1459831",
+      "Q372570",
+      "Q5955553",
+      "Q3373253",
+      "Q6063214",
+      "Q1957605",
+      "Q4356245",
+      "Q1437612",
+      "Q3161760",
+      "Q96336788",
+      "Q349352",
+      "Q450305",
+      "Q272282",
+      "Q3372224",
+      "Q436012",
+      "Q435443"
     ],
     "info: svenskt namn saknas": [
       "Q140124",

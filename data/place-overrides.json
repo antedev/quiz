@@ -1,0 +1,694 @@
+{
+  "labels": {
+    "Q2262830": {
+      "sv": "Yorba Linda, Kalifornien",
+      "en": "Yorba Linda, California"
+    },
+    "Q7013596": {
+      "sv": "New York",
+      "en": "New York City"
+    },
+    "Q11614939": {
+      "sv": "Iga (Ueno)",
+      "en": "Iga (Ueno)"
+    },
+    "Q4917087": {
+      "sv": "Tampico, Illinois",
+      "en": "Tampico, Illinois"
+    },
+    "Q121091534": {
+      "sv": "Los Angeles (Bel Air)",
+      "en": "Los Angeles (Bel Air)"
+    },
+    "Q1476974": {
+      "sv": "Westmoreland County, Virginia",
+      "en": "Westmoreland County, Virginia"
+    },
+    "Q3181502": {
+      "sv": "Brookline, Massachusetts",
+      "en": "Brookline, Massachusetts"
+    },
+    "Q3896131": {
+      "sv": "Dallas, Texas",
+      "en": "Dallas, Texas"
+    },
+    "Q954276": {
+      "sv": "Hyde Park, New York",
+      "en": "Hyde Park, New York"
+    },
+    "Q2714456": {
+      "sv": "Warm Springs, Georgia",
+      "en": "Warm Springs, Georgia"
+    },
+    "Q38018317": {
+      "sv": "Kierling (Klosterneuburg)",
+      "en": "Kierling (Klosterneuburg)"
+    },
+    "Q2108847": {
+      "sv": "Hope, Arkansas",
+      "en": "Hope, Arkansas"
+    },
+    "Q1669062": {
+      "sv": "Uppsala",
+      "en": "Uppsala"
+    },
+    "Q5885537": {
+      "sv": "Wadowice",
+      "en": "Wadowice"
+    },
+    "Q106766784": {
+      "sv": "Roccasecca (Lazio)",
+      "en": "Roccasecca (Lazio)"
+    },
+    "Q6548118": {
+      "sv": "Plains, Georgia",
+      "en": "Plains, Georgia"
+    },
+    "Q107599584": {
+      "sv": "Plains, Georgia",
+      "en": "Plains, Georgia"
+    },
+    "Q2348968": {
+      "sv": "Marktl (Bayern)",
+      "en": "Marktl (Bavaria)"
+    },
+    "Q5672150": {
+      "sv": "Lamar, Missouri",
+      "en": "Lamar, Missouri"
+    },
+    "Q111362759": {
+      "sv": "Clermont-Ferrand",
+      "en": "Clermont-Ferrand"
+    },
+    "Q5349910": {
+      "sv": "Denison, Texas",
+      "en": "Denison, Texas"
+    },
+    "Q3065522": {
+      "sv": "Abbottabad",
+      "en": "Abbottabad"
+    },
+    "Q5549503": {
+      "sv": "Omaha, Nebraska",
+      "en": "Omaha, Nebraska"
+    },
+    "Q14688998": {
+      "sv": "West Branch, Iowa",
+      "en": "West Branch, Iowa"
+    },
+    "Q14712874": {
+      "sv": "Westmoreland County, Virginia",
+      "en": "Westmoreland County, Virginia"
+    },
+    "Q1381516": {
+      "sv": "New Delhi",
+      "en": "New Delhi"
+    },
+    "Q153491": {
+      "sv": "Berlin",
+      "en": "Berlin"
+    },
+    "Q360607": {
+      "sv": "Braunau am Inn",
+      "en": "Braunau am Inn"
+    },
+    "Q7296924": {
+      "sv": "Rawalpindi",
+      "en": "Rawalpindi"
+    },
+    "Q58450335": {
+      "sv": "New Delhi",
+      "en": "New Delhi"
+    },
+    "Q7288812": {
+      "sv": "Kolkata",
+      "en": "Kolkata"
+    },
+    "Q3280230": {
+      "sv": "Jarnac",
+      "en": "Jarnac"
+    },
+    "Q17534538": {
+      "sv": "Thornton, Yorkshire",
+      "en": "Thornton, Yorkshire"
+    },
+    "Q7279187": {
+      "sv": "Springdale, Pennsylvania",
+      "en": "Springdale, Pennsylvania"
+    },
+    "Q137795320": {
+      "sv": "Azpeitia (Baskien)",
+      "en": "Azpeitia (Basque Country)"
+    },
+    "Q68706518": {
+      "sv": "Kolkata",
+      "en": "Kolkata"
+    },
+    "Q11240365": {
+      "sv": "Tokyo",
+      "en": "Tokyo"
+    },
+    "Q132682082": {
+      "sv": "İzmir",
+      "en": "İzmir"
+    },
+    "Q15816551": {
+      "sv": "Delhi",
+      "en": "Delhi"
+    },
+    "Q7586214": {
+      "sv": "Tiruvannamalai",
+      "en": "Tiruvannamalai"
+    },
+    "Q6257637": {
+      "sv": "Lancaster, Ohio",
+      "en": "Lancaster, Ohio"
+    },
+    "Q368346": {
+      "sv": "Florens (Careggi)",
+      "en": "Florence (Careggi)"
+    },
+    "Q1333383": {
+      "sv": "Saint-Michel (Dordogne)",
+      "en": "Saint-Michel (Dordogne)"
+    },
+    "Q52069": {
+      "sv": "Caprese (Toscana)",
+      "en": "Caprese (Tuscany)"
+    },
+    "Q320299": {
+      "sv": "La Haye-en-Touraine",
+      "en": "La Haye-en-Touraine"
+    },
+    "Q101616": {
+      "sv": "Sotto il Monte (Bergamo)",
+      "en": "Sotto il Monte (Bergamo)"
+    },
+    "Q34638": {
+      "sv": "Arquà (Veneto)",
+      "en": "Arquà (Veneto)"
+    },
+    "Q56687351": {
+      "sv": "Valdicastello (Toscana)",
+      "en": "Valdicastello (Tuscany)"
+    },
+    "Q104096": {
+      "sv": "Corteno (Lombardiet)",
+      "en": "Corteno (Lombardy)"
+    },
+    "Q17785": {
+      "sv": "Castelnuovo d'Asti",
+      "en": "Castelnuovo d'Asti"
+    },
+    "Q17814": {
+      "sv": "Grazzano Monferrato",
+      "en": "Grazzano Monferrato"
+    },
+    "Q834276": {
+      "sv": "Labastide-Fortunière",
+      "en": "Labastide-Fortunière"
+    },
+    "Q693259": {
+      "sv": "Chavaniac (Auvergne)",
+      "en": "Chavaniac (Auvergne)"
+    },
+    "Q475374": {
+      "sv": "Carla-le-Comte",
+      "en": "Carla-le-Comte"
+    },
+    "Q1101832": {
+      "sv": "Le Bignon (Loiret)",
+      "en": "Le Bignon (Loiret)"
+    },
+    "Q741578": {
+      "sv": "Saint-Léger-de-Foucheret",
+      "en": "Saint-Léger-de-Foucheret"
+    },
+    "Q194434": {
+      "sv": "Pouy (Landes)",
+      "en": "Pouy (Landes)"
+    },
+    "Q3947701": {
+      "sv": "Nepantla",
+      "en": "Nepantla"
+    },
+    "Q18498195": {
+      "sv": "Isola di Carturo (Veneto)",
+      "en": "Isola di Carturo (Veneto)"
+    },
+    "Q1990216": {
+      "sv": "Ahmadabad",
+      "en": "Ahmadabad"
+    },
+    "Q19688347": {
+      "sv": "Simbirsk (Uljanovsk)",
+      "en": "Simbirsk (Ulyanovsk)"
+    },
+    "Q730806": {
+      "sv": "Franceville (Haut-Ogooué)",
+      "en": "Franceville (Haut-Ogooué)"
+    },
+    "Q12073283": {
+      "sv": "New Haven, Connecticut",
+      "en": "New Haven, Connecticut"
+    },
+    "Q100276507": {
+      "sv": "Scranton, Pennsylvania",
+      "en": "Scranton, Pennsylvania"
+    },
+    "Q1734280": {
+      "sv": "Solna (Stockholm)",
+      "en": "Solna (Stockholm)"
+    },
+    "Q1439312": {
+      "sv": "Danderyd (Stockholm)",
+      "en": "Danderyd (Stockholm)"
+    },
+    "Q10727466": {
+      "sv": "Örebro",
+      "en": "Örebro"
+    },
+    "Q10612973": {
+      "sv": "Stockholm",
+      "en": "Stockholm"
+    },
+    "Q212937": {
+      "sv": "Stockholm",
+      "en": "Stockholm"
+    },
+    "Q11453310": {
+      "sv": "Tokyo",
+      "en": "Tokyo"
+    },
+    "Q43079570": {
+      "sv": "Nashville, Tennessee",
+      "en": "Nashville, Tennessee"
+    },
+    "Q13814628": {
+      "sv": "Suzhou (Gusu)",
+      "en": "Suzhou (Gusu)"
+    },
+    "Q65415418": {
+      "sv": "Padua (Patavium)",
+      "en": "Padua (Patavium)"
+    },
+    "Q50711037": {
+      "sv": "Como (Novum Comum)",
+      "en": "Como (Novum Comum)"
+    },
+    "Q27088966": {
+      "sv": "Amasya (Amasia)",
+      "en": "Amasya (Amasia)"
+    },
+    "Q21711493": {
+      "sv": "Oslo (Christiania)",
+      "en": "Oslo (Christiania)"
+    },
+    "Q31897851": {
+      "sv": "Stockholm",
+      "en": "Stockholm"
+    },
+    "Q31899080": {
+      "sv": "Stockholm",
+      "en": "Stockholm"
+    }
+  },
+  "coords": {
+    "Q6843510": [
+      34.6811,
+      135.5003
+    ],
+    "Q11453310": [
+      35.6875,
+      139.7564
+    ],
+    "Q21711493": [
+      59.9139,
+      10.7522
+    ],
+    "Q15278": [
+      22.3369,
+      114.1761
+    ],
+    "Q13814628": [
+      31.3041,
+      120.5954
+    ],
+    "Q54295687": [
+      22.5525,
+      75.7564
+    ],
+    "Q2277": [
+      41.8931,
+      12.4828
+    ],
+    "Q65415418": [
+      45.4064,
+      11.8768
+    ],
+    "Q50711037": [
+      45.8081,
+      9.0852
+    ],
+    "Q106259102": [
+      53.5511,
+      9.9937
+    ],
+    "Q43079570": [
+      36.1408,
+      -86.8019
+    ],
+    "Q668": [
+      28.6139,
+      77.209
+    ],
+    "Q27088966": [
+      40.6539,
+      35.8331
+    ],
+    "Q4334071": [
+      48.0444,
+      30.85
+    ],
+    "Q227007": [
+      35.3986,
+      117.1336
+    ],
+    "Q137795320": [
+      43.1744,
+      -2.2808
+    ],
+    "Q23670612": [
+      36.8528,
+      10.3233
+    ],
+    "Q3008765": [
+      39.4167,
+      22.5667
+    ],
+    "Q12974700": [
+      9.2881,
+      79.3129
+    ],
+    "Q510990": [
+      43.2994,
+      13.4533
+    ],
+    "Q68706518": [
+      22.5455,
+      88.3526
+    ],
+    "Q122791820": [
+      35.0253,
+      135.7636
+    ],
+    "Q11240365": [
+      35.6852,
+      139.7528
+    ],
+    "Q1048669": [
+      41.8931,
+      12.4828
+    ],
+    "Q139428256": [
+      55.7558,
+      37.6173
+    ],
+    "Q43114927": [
+      42.8805,
+      -8.5457
+    ],
+    "Q555994": [
+      38.08,
+      46.2919
+    ],
+    "Q1054923": [
+      22.3193,
+      114.1694
+    ],
+    "Q116214691": [
+      37.3891,
+      -5.9845
+    ],
+    "Q41": [
+      37.9838,
+      23.7275
+    ],
+    "Q184536": [
+      12.6392,
+      -8.0029
+    ],
+    "Q120227728": [
+      40.5892,
+      -4.1478
+    ],
+    "Q11266977": [
+      39.665,
+      20.8537
+    ],
+    "Q15782399": [
+      37.0179,
+      -7.9308
+    ],
+    "Q3134997": [
+      -2.5,
+      28.8667
+    ],
+    "Q3875016": [
+      47.9212,
+      106.9186
+    ],
+    "Q477152": [
+      47.1683,
+      47.4025
+    ],
+    "Q164092": [
+      51.8667,
+      12.65
+    ],
+    "Q96246887": [
+      24.7136,
+      46.6753
+    ],
+    "Q97205845": [
+      37.5758,
+      126.9831
+    ],
+    "Q1747689": [
+      41.8931,
+      12.4828
+    ],
+    "Q10646925": [
+      40.8233,
+      14.1222
+    ],
+    "Q6645669": [
+      47.2307,
+      16.6218
+    ],
+    "Q113490577": [
+      33.9,
+      114.5167
+    ],
+    "Q16110680": [
+      33.4251,
+      -91.1612
+    ],
+    "Q136690357": [
+      38.9167,
+      41.15
+    ],
+    "Q10909621": [
+      38.8672,
+      106.5269
+    ],
+    "Q736936": [
+      35.5967,
+      116.9911
+    ],
+    "Q11958507": [
+      52.8153,
+      0.5142
+    ],
+    "Q116507919": [
+      40.9833,
+      29.0333
+    ],
+    "Q3775884": [
+      52.8667,
+      -8.2
+    ],
+    "Q68682": [
+      39.7747,
+      64.4286
+    ],
+    "Q11768": [
+      30.0444,
+      31.2357
+    ],
+    "Q1122052": [
+      47,
+      35
+    ],
+    "Q119561775": [
+      42.9964,
+      21.9461
+    ],
+    "Q235": [
+      43.7384,
+      7.4246
+    ],
+    "Q40": [
+      48.2082,
+      16.3738
+    ],
+    "Q766": [
+      17.9712,
+      -76.7936
+    ],
+    "Q9352080": [
+      52.6606,
+      19.0672
+    ],
+    "Q33242202": [
+      54.1931,
+      32.1642
+    ],
+    "Q2014166": [
+      34.7717,
+      72.36
+    ],
+    "Q1016": [
+      32.8872,
+      13.1913
+    ],
+    "Q38": [
+      41.9028,
+      12.4964
+    ],
+    "Q4307705": [
+      34.2658,
+      108.9541
+    ],
+    "Q399": [
+      40.1792,
+      44.4991
+    ],
+    "Q1702716": [
+      53.8425,
+      14.615
+    ],
+    "Q43": [
+      39.9334,
+      32.8597
+    ],
+    "Q12544": [
+      41.0082,
+      28.9784
+    ],
+    "Q22": [
+      55.9533,
+      -3.1883
+    ],
+    "Q2866053": [
+      45.7772,
+      3.087
+    ],
+    "Q40169": [
+      36.3594,
+      43.1528
+    ],
+    "Q12250518": [
+      24.4539,
+      39.5692
+    ],
+    "Q858": [
+      33.5138,
+      36.2765
+    ],
+    "Q16545261": [
+      38.6833,
+      27.55
+    ],
+    "Q660393": [
+      50.7753,
+      6.0839
+    ],
+    "Q23884786": [
+      34.5197,
+      65.255
+    ],
+    "Q3183526": [
+      33.5138,
+      36.2765
+    ],
+    "Q111143175": [
+      25.2854,
+      51.531
+    ],
+    "Q171150": [
+      47.4979,
+      19.0402
+    ],
+    "Q7313": [
+      39.9042,
+      116.4074
+    ],
+    "Q9672118": [
+      -9.25,
+      15.7
+    ],
+    "Q973988": [
+      -9.54,
+      16.34
+    ],
+    "Q2067184": [
+      43.2141,
+      27.9147
+    ],
+    "Q1143126": [
+      34.6197,
+      112.454
+    ],
+    "Q10541651": [
+      58.3833,
+      12.1667
+    ],
+    "Q20089083": [
+      37.5425,
+      -5.0819
+    ],
+    "Q17000558": [
+      36.6972,
+      45.1417
+    ],
+    "Q11138161": [
+      58.7289,
+      23.9503
+    ],
+    "Q115051735": [
+      60.5117,
+      14.2256
+    ],
+    "Q31897851": [
+      59.3293,
+      18.0686
+    ],
+    "Q31899080": [
+      59.3293,
+      18.0686
+    ],
+    "Q25522569": [
+      57.9258,
+      26.3292
+    ],
+    "Q36": [
+      52.2297,
+      21.0122
+    ],
+    "Q796": [
+      33.3152,
+      44.3661
+    ]
+  }
+}

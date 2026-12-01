@@ -64,6 +64,14 @@ button {
   transition: all 0.2s ease;
 }
 
+button, a, [role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 input, select {
   font-family: inherit;
 }
@@ -194,6 +202,11 @@ input, select {
   border-bottom: 6px solid #475569;
 }
 
+.geo-marker-death.geo-pos-below .geo-marker-tip {
+  border-top: none !important;
+  border-bottom: 8px solid #b91c1c;
+}
+
 .geo-marker-pill {
   display: inline-flex;
   align-items: center;
@@ -321,6 +334,14 @@ button, input, select {
 }
 
 @media (max-width: 768px) {
+  ::-webkit-scrollbar {
+    display: none;
+  }
+
+  * {
+    scrollbar-width: none;
+  }
+
   /* Förhindra att iOS Safari automatiskt zoomar in sidan vid fokus på sökfält/dropdowns (< 16px) */
   input, select, textarea {
     font-size: 16px !important;
@@ -333,7 +354,7 @@ button, input, select {
 
   .leaflet-bottom.leaflet-left,
   .leaflet-bottom.leaflet-right {
-    bottom: 6px !important;
+    bottom: var(--map-bottom-offset, 78px) !important;
   }
 
   .leaflet-control-attribution {
@@ -390,4 +411,14 @@ button, input, select {
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+@keyframes sheetSlideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

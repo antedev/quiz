@@ -10,8 +10,9 @@ import {
 } from '../../../shared/customQuiz.ts';
 import { parseQuizIdFromPath } from '../customQuiz.ts';
 import { QuizStore } from '../../../server/db.ts';
-import { createApiHandler } from '../../../server/index.ts';
+import { createApiHandler, loadPersonTiers } from '../../../server/index.ts';
 import http from 'node:http';
+import { join } from 'node:path';
 
 describe('randomName', () => {
   it('generates English player names like "Brave Mammoth"', () => {
@@ -304,5 +305,12 @@ describe('HTTP API handler', () => {
       await new Promise<void>((res) => server.close(() => res()));
       store.close();
     }
+  });
+
+  it('loads compact person-tiers.json for server-side validation', () => {
+    const tiers = loadPersonTiers(join(process.cwd(), 'public', 'data', 'person-tiers.json'));
+    expect(tiers).toBeDefined();
+    expect(tiers!.size).toBeGreaterThan(3500);
+    expect(tiers!.get('Q302')).toBe('standard');
   });
 });

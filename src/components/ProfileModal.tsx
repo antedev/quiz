@@ -24,6 +24,8 @@ import {
   UserCheck,
   Settings,
 } from 'lucide-react';
+import { ModalShell } from './common/ModalShell.tsx';
+import { useIsMobile } from '../hooks/useMediaQuery.ts';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -55,6 +57,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onInspectPerson,
 }) => {
   const isSv = lang === 'sv';
+  const isMobile = useIsMobile();
   const activeProfile = getActiveProfile(profileState);
 
   const [activeTab, setActiveTab] = useState<ModalTab>('overview');
@@ -174,72 +177,60 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(15, 23, 42, 0.65)',
-        backdropFilter: 'blur(4px)',
-        zIndex: 2500,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1rem',
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndex={2500}
+      isMobile={isMobile}
+      alignBottomOnMobile
+      maxWidth="760px"
+      maxHeight="90vh"
+      borderRadius="18px"
+      backdropBg="rgba(15, 23, 42, 0.65)"
+      ariaLabel={activeProfile.name}
+      contentStyle={{
+        boxShadow: '0 24px 48px rgba(0,0,0,0.28)',
+        border: '1px solid var(--border-color)',
       }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: '#fff',
-          borderRadius: '18px',
-          maxWidth: '760px',
-          width: '100%',
-          maxHeight: '90vh',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 24px 48px rgba(0,0,0,0.28)',
-          border: '1px solid var(--border-color)',
-          overflow: 'hidden',
-        }}
-      >
         {/* Topp-banner med aktiv spelare */}
         <div
           style={{
-            padding: '1.15rem 1.4rem',
+            padding: isMobile ? '0.9rem 1rem' : '1.15rem 1.4rem',
             background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
             color: '#fff',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: '1rem',
+            gap: '0.75rem',
+            flexShrink: 0,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '10px' : '14px', minWidth: 0 }}>
             <div
               style={{
-                width: '52px',
-                height: '52px',
+                width: isMobile ? '44px' : '52px',
+                height: isMobile ? '44px' : '52px',
                 borderRadius: '14px',
                 background: 'rgba(255,255,255,0.12)',
                 border: '2px solid rgba(245, 158, 11, 0.6)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '1.75rem',
+                fontSize: isMobile ? '1.45rem' : '1.75rem',
                 flexShrink: 0,
               }}
             >
               {activeProfile.avatar}
             </div>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <h2 className="serif-font" style={{ fontSize: '1.3rem', fontWeight: 900, margin: 0 }}>
+                <h2 className="serif-font" style={{ fontSize: isMobile ? '1.12rem' : '1.3rem', fontWeight: 900, margin: 0 }}>
                   {activeProfile.name}
                 </h2>
                 <span
                   style={{
-                    fontSize: '0.72rem',
+                    fontSize: '0.7rem',
                     fontWeight: 700,
                     padding: '2px 8px',
                     borderRadius: '999px',
@@ -251,22 +242,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   {getRankTitle(solvedPeople.length)}
                 </span>
               </div>
-              <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '3px' }}>
+              <div style={{ fontSize: isMobile ? '0.75rem' : '0.8rem', color: '#94a3b8', marginTop: '3px' }}>
                 {isSv
-                  ? `${solvedPeople.length} upptäckta personer · ${activeProfile.totalRoundPoints.toLocaleString()} totalpoäng`
-                  : `${solvedPeople.length} discovered figures · ${activeProfile.totalRoundPoints.toLocaleString()} total pts`}
+                  ? `${solvedPeople.length} upptäckta · ${activeProfile.totalRoundPoints.toLocaleString()} totalpoäng`
+                  : `${solvedPeople.length} discovered · ${activeProfile.totalRoundPoints.toLocaleString()} total pts`}
               </div>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label={isSv ? 'Stäng' : 'Close'}
             style={{
-              background: 'rgba(255,255,255,0.1)',
+              background: 'rgba(255,255,255,0.14)',
               border: 'none',
               color: '#fff',
-              width: '36px',
-              height: '36px',
+              width: isMobile ? '44px' : '36px',
+              height: isMobile ? '44px' : '36px',
               borderRadius: '50%',
               display: 'flex',
               alignItems: 'center',
@@ -276,73 +269,126 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             }}
             title={isSv ? 'Stäng' : 'Close'}
           >
-            <X size={18} />
+            <X size={isMobile ? 20 : 18} />
           </button>
         </div>
 
         {/* Flikar */}
         <div
-          style={{
-            display: 'flex',
-            borderBottom: '1px solid var(--border-color)',
-            background: '#f8fafc',
-            overflowX: 'auto',
-          }}
+          style={
+            isMobile
+              ? {
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  borderBottom: '1px solid var(--border-color)',
+                  background: '#f8fafc',
+                  flexShrink: 0,
+                }
+              : {
+                  display: 'flex',
+                  borderBottom: '1px solid var(--border-color)',
+                  background: '#f8fafc',
+                  overflowX: 'auto',
+                  flexShrink: 0,
+                }
+          }
         >
           {[
-            { id: 'overview' as ModalTab, icon: <Trophy size={15} />, label: isSv ? 'Statistik' : 'Statistics' },
+            {
+              id: 'overview' as ModalTab,
+              icon: <Trophy size={isMobile ? 16 : 15} />,
+              label: isSv ? 'Statistik' : 'Statistics',
+              shortLabel: isSv ? 'Statistik' : 'Stats',
+            },
             {
               id: 'collection' as ModalTab,
-              icon: <UserCheck size={15} />,
+              icon: <UserCheck size={isMobile ? 16 : 15} />,
               label: isSv ? `Samling (${solvedPeople.length})` : `Collection (${solvedPeople.length})`,
+              shortLabel: isSv ? `Samling` : `Collection`,
             },
             {
               id: 'history' as ModalTab,
-              icon: <History size={15} />,
+              icon: <History size={isMobile ? 16 : 15} />,
               label: isSv ? 'Matcher & Ronder' : 'Matches & Rounds',
+              shortLabel: isSv ? 'Historik' : 'History',
             },
-            { id: 'settings' as ModalTab, icon: <Settings size={15} />, label: isSv ? 'Profil & Backup' : 'Profile & Backup' },
+            {
+              id: 'settings' as ModalTab,
+              icon: <Settings size={isMobile ? 16 : 15} />,
+              label: isSv ? 'Profil & Backup' : 'Profile & Backup',
+              shortLabel: isSv ? 'Profil' : 'Profile',
+            },
           ].map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveTab(tab.id)}
-                style={{
-                  flex: 1,
-                  minWidth: '125px',
-                  padding: '11px 14px',
-                  border: 'none',
-                  borderBottom: active ? '3px solid var(--accent-blue)' : '3px solid transparent',
-                  background: active ? '#fff' : 'transparent',
-                  color: active ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                  fontWeight: active ? 800 : 600,
-                  fontSize: '0.84rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
+                style={
+                  isMobile
+                    ? {
+                        minHeight: '52px',
+                        padding: '6px 4px',
+                        border: 'none',
+                        borderBottom: active ? '3px solid var(--accent-blue)' : '3px solid transparent',
+                        background: active ? '#fff' : 'transparent',
+                        color: active ? 'var(--accent-blue)' : 'var(--text-secondary)',
+                        fontWeight: active ? 800 : 600,
+                        fontSize: '0.72rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '3px',
+                        cursor: 'pointer',
+                        minWidth: 0,
+                      }
+                    : {
+                        flex: 1,
+                        minWidth: '125px',
+                        padding: '11px 14px',
+                        border: 'none',
+                        borderBottom: active ? '3px solid var(--accent-blue)' : '3px solid transparent',
+                        background: active ? '#fff' : 'transparent',
+                        color: active ? 'var(--accent-blue)' : 'var(--text-secondary)',
+                        fontWeight: active ? 800 : 600,
+                        fontSize: '0.84rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }
+                }
               >
                 {tab.icon}
-                {tab.label}
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
+                  {isMobile ? tab.shortLabel : tab.label}
+                </span>
               </button>
             );
           })}
         </div>
 
         {/* Innehållsyta */}
-        <div style={{ padding: '1.25rem 1.4rem', overflowY: 'auto', flex: 1 }}>
+        <div
+          style={{
+            padding: isMobile ? '1rem 1rem calc(20px + env(safe-area-inset-bottom, 0px))' : '1.25rem 1.4rem',
+            overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            flex: 1,
+          }}
+        >
           {activeTab === 'overview' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {/* 4 Nyckelkort */}
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                  gap: '10px',
+                  gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(150px, 1fr))',
+                  gap: isMobile ? '8px' : '10px',
                 }}
               >
                 <div
@@ -431,8 +477,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   background: '#fff',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
+                  <div style={{ minWidth: 0 }}>
                     <h3 style={{ fontSize: '0.98rem', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
                       {isSv ? '📖 Historisk Uppslagsbok (Upptäckta personer)' : '📖 Historical Compendium (Discovered Figures)'}
                     </h3>
@@ -442,7 +488,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         : 'New riddles automatically prioritize people you have not solved yet.'}
                     </p>
                   </div>
-                  <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--accent-blue)' }}>
+                  <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--accent-blue)', whiteSpace: 'nowrap', flexShrink: 0 }}>
                     {solvedPeople.length} / {allPeople.length}
                   </span>
                 </div>
@@ -469,7 +515,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </div>
 
                 {/* Breakdown by tier */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px' }}>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(140px, 1fr))',
+                    gap: '8px',
+                  }}
+                >
                   {[
                     {
                       label: isSv ? '⭐ Standard' : '⭐ Standard',
@@ -643,8 +695,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                               {pName}
                             </div>
                             <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
-                              {by < 0 ? `${Math.abs(by)} f.Kr.` : by}–
-                              {dy ? (dy < 0 ? `${Math.abs(dy)} f.Kr.` : dy) : isSv ? 'nu' : 'now'}
+                              {by < 0 ? `${Math.abs(by)} ${isSv ? 'f.Kr.' : 'BC'}` : by}–
+                              {dy ? (dy < 0 ? `${Math.abs(dy)} ${isSv ? 'f.Kr.' : 'BC'}` : dy) : isSv ? 'nu' : 'now'}
                             </div>
                           </div>
                         </button>
@@ -814,10 +866,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   {AVATAR_OPTIONS.map((av) => (
                     <button
                       key={av}
+                      type="button"
                       onClick={() => onUpdateProfile({ avatar: av })}
                       style={{
-                        width: '38px',
-                        height: '38px',
+                        width: isMobile ? '44px' : '38px',
+                        height: isMobile ? '44px' : '38px',
                         borderRadius: '10px',
                         border: activeProfile.avatar === av ? '2px solid var(--accent-blue)' : '1px solid #cbd5e1',
                         background: activeProfile.avatar === av ? '#eff6ff' : '#fff',
@@ -830,14 +883,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   ))}
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <input
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder={isSv ? 'Spelarnamn...' : 'Player name...'}
                     style={{
-                      flex: 1,
+                      flex: '1 1 160px',
+                      minWidth: 0,
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px 12px',
                       borderRadius: '8px',
                       border: '1px solid var(--border-color)',
@@ -845,8 +900,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     }}
                   />
                   <button
+                    type="button"
                     onClick={() => onUpdateProfile({ name: editName })}
                     style={{
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px 14px',
                       borderRadius: '8px',
                       border: 'none',
@@ -856,8 +913,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       fontSize: '0.84rem',
                       display: 'flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: '5px',
                       cursor: 'pointer',
+                      flexShrink: 0,
                     }}
                   >
                     <Check size={15} />
@@ -889,6 +948,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
+                          minHeight: isMobile ? '48px' : undefined,
                           padding: '8px 12px',
                           borderRadius: '8px',
                           border: isCurrent ? '2px solid var(--accent-blue)' : '1px solid #e2e8f0',
@@ -897,10 +957,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       >
                         <div
                           onClick={() => onSwitchProfile(p.id)}
-                          style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', flex: 1 }}
+                          style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', flex: 1, minWidth: 0 }}
                         >
-                          <span style={{ fontSize: '1.25rem' }}>{p.avatar}</span>
-                          <div>
+                          <span style={{ fontSize: '1.25rem', flexShrink: 0 }}>{p.avatar}</span>
+                          <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 800, fontSize: '0.86rem' }}>
                               {p.name}{' '}
                               {isCurrent && (
@@ -916,17 +976,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         </div>
                         {profileState.profiles.length > 1 && (
                           <button
+                            type="button"
                             onClick={() => onDeleteProfile(p.id)}
+                            aria-label={isSv ? 'Ta bort profil' : 'Delete profile'}
                             style={{
                               background: 'none',
                               border: 'none',
                               color: '#ef4444',
                               cursor: 'pointer',
+                              width: isMobile ? '40px' : undefined,
+                              height: isMobile ? '40px' : undefined,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
                               padding: '4px',
                             }}
                             title={isSv ? 'Ta bort profil' : 'Delete profile'}
                           >
-                            <Trash2 size={15} />
+                            <Trash2 size={16} />
                           </button>
                         )}
                       </div>
@@ -940,6 +1007,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     value={newProfileAvatar}
                     onChange={(e) => setNewProfileAvatar(e.target.value)}
                     style={{
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px',
                       borderRadius: '8px',
                       border: '1px solid var(--border-color)',
@@ -956,10 +1024,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     type="text"
                     value={newProfileName}
                     onChange={(e) => setNewProfileName(e.target.value)}
-                    placeholder={isSv ? 'Nytt profilnamn (t.ex. familjemedlem)...' : 'New profile name...'}
+                    placeholder={isSv ? 'Nytt profilnamn...' : 'New profile name...'}
                     style={{
-                      flex: 1,
-                      minWidth: '160px',
+                      flex: '1 1 140px',
+                      minWidth: 0,
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px 12px',
                       borderRadius: '8px',
                       border: '1px solid var(--border-color)',
@@ -967,12 +1036,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     }}
                   />
                   <button
+                    type="button"
                     onClick={() => {
                       if (!newProfileName.trim()) return;
                       onCreateProfile(newProfileName.trim(), newProfileAvatar);
                       setNewProfileName('');
                     }}
                     style={{
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px 14px',
                       borderRadius: '8px',
                       border: '1px solid var(--border-color)',
@@ -982,8 +1053,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       fontSize: '0.82rem',
                       display: 'flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: '5px',
                       cursor: 'pointer',
+                      flexShrink: 0,
                     }}
                   >
                     <Plus size={15} />
@@ -1012,8 +1085,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                   <button
+                    type="button"
                     onClick={handleExport}
                     style={{
+                      flex: isMobile ? '1 1 140px' : undefined,
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px 14px',
                       borderRadius: '8px',
                       border: '1px solid var(--border-color)',
@@ -1022,6 +1098,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       fontSize: '0.82rem',
                       display: 'flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: '6px',
                       cursor: 'pointer',
                     }}
@@ -1038,8 +1115,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     style={{ display: 'none' }}
                   />
                   <button
+                    type="button"
                     onClick={() => fileInputRef.current?.click()}
                     style={{
+                      flex: isMobile ? '1 1 140px' : undefined,
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px 14px',
                       borderRadius: '8px',
                       border: '1px solid var(--border-color)',
@@ -1048,6 +1128,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       fontSize: '0.82rem',
                       display: 'flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: '6px',
                       cursor: 'pointer',
                     }}
@@ -1076,7 +1157,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };

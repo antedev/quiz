@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Historiskt Wikidata-quiz: 'Vem är personen?' och 'Tidskedjan'",
+  "description": "Historiskt Wikidata-quiz: Livslinjen GeoGuesser, Tidslinje & Uppslagsverk",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

@@ -19,6 +19,7 @@ export interface RawPerson {
   labels: Texts;
   descriptions: Texts;
   wiki: Texts;
+  sitelinksCount?: number;
   dates: { P569: RawDate[]; P570: RawDate[] };
   claims: Record<string, RawClaim[]>;
 }
@@ -43,14 +44,14 @@ function parseRank(rankStr: string): Rank | null {
   return null; // deprecated
 }
 
-async function fetchEntitiesBatch(ids: string[]): Promise<Record<string, any>> {
+async function fetchEntitiesBatch(ids: string[], includeAllSitelinks = false): Promise<Record<string, any>> {
   const params = new URLSearchParams({
     action: 'wbgetentities',
     format: 'json',
     ids: ids.join('|'),
     props: 'labels|descriptions|claims|sitelinks',
     languages: 'sv|en',
-    sitefilter: 'svwiki|enwiki',
+    ...(includeAllSitelinks ? {} : { sitefilter: 'svwiki|enwiki' }),
   });
 
   const res = await httpFetch(`${WIKIDATA_API}?${params.toString()}`, {}, 5, 2000);
@@ -82,7 +83,7 @@ async function main() {
     for (let i = 0; i < batches.length; i++) {
       const batch = batches[i]!;
       const t = Date.now();
-      const entities = await fetchEntitiesBatch(batch);
+      const entities = await fetchEntitiesBatch(batch, true);
 
       for (const id of batch) {
         const e = entities[id];
@@ -99,6 +100,7 @@ async function main() {
         const wiki: Texts = {};
         if (e.sitelinks?.svwiki?.title) wiki.sv = e.sitelinks.svwiki.title;
         if (e.sitelinks?.enwiki?.title) wiki.en = e.sitelinks.enwiki.title;
+        const sitelinksCount = Object.keys(e.sitelinks ?? {}).length;
 
         const dates = { P569: [] as RawDate[], P570: [] as RawDate[] };
         for (const prop of ['P569', 'P570'] as const) {
@@ -142,7 +144,7 @@ async function main() {
           }
         }
 
-        cached.people[id] = { labels, descriptions, wiki, dates, claims };
+        cached.people[id] = { labels, descriptions, wiki, sitelinksCount, dates, claims };
       }
 
       const elapsed = ((Date.now() - t) / 1000).toFixed(1);

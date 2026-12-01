@@ -23,10 +23,19 @@ import type { RawEntities } from './02-entities.ts';
 export type PageviewsCache = Record<string, Record<string, number>>;
 
 const WIKI_LANGS = ['sv', 'en'] as const;
-const START_MONTH = '2023100100'; // 3 år tillbaka (Okt 2023)
-const END_MONTH = '2026090100';   // September 2026 (36 avslutade månader)
 const CONCURRENCY = 6;
 const WORKER_DELAY_MS = 70;
+
+/** Beräknar rullande N hela avslutade kalendermånader (t.ex. 36 månader bakåt från föregående månad). */
+export function getRollingPageviewWindow(months = 36, now = new Date()): { startMonth: string; endMonth: string } {
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - (months - 1), 1));
+  const fmt = (d: Date) =>
+    `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}0100`;
+  return { startMonth: fmt(start), endMonth: fmt(end) };
+}
+
+const { startMonth: START_MONTH, endMonth: END_MONTH } = getRollingPageviewWindow(36);
 
 export function computeMedianMonthlyViews(viewsList: number[]): number {
   if (!viewsList.length) return 0;

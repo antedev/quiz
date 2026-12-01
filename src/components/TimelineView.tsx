@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { loc, type Person } from '../types/person.ts';
 import { Play, Pause, ChevronLeft, ChevronRight, ArrowDownCircle } from 'lucide-react';
+import { useIsMobile } from '../hooks/useMediaQuery.ts';
+import { MobileTimelineView } from './MobileTimelineView.tsx';
 
 interface TimelineViewProps {
   people: Person[];
@@ -9,22 +11,22 @@ interface TimelineViewProps {
 }
 
 const HISTORIC_PRESETS = [
-  { year: -44, label: '-44 (Julius Caesar)' },
-  { year: 330, label: '330 (Konstantinopel)' },
-  { year: 800, label: '800 (Karl den store)' },
-  { year: 1066, label: '1066 (Slaget vid Hastings)' },
-  { year: 1350, label: '1350 (Digerdöden)' },
-  { year: 1453, label: '1453 (Konstantinopel faller)' },
-  { year: 1492, label: '1492 (Columbus)' },
-  { year: 1523, label: '1523 (Gustav Vasa)' },
-  { year: 1632, label: '1632 (Lützen)' },
-  { year: 1700, label: '1700 (Upplysningen)' },
-  { year: 1789, label: '1789 (Franska rev.)' },
-  { year: 1848, label: '1848 (Folkens vår)' },
-  { year: 1914, label: '1914 (Första vk)' },
-  { year: 1945, label: '1945 (Andra vk)' },
-  { year: 1969, label: '1969 (Månen)' },
-  { year: 2000, label: '2000 (Millennium)' },
+  { year: -44, label: '-44 (Julius Caesar)', labelEn: '-44 (Julius Caesar)' },
+  { year: 330, label: '330 (Konstantinopel)', labelEn: '330 (Constantinople)' },
+  { year: 800, label: '800 (Karl den store)', labelEn: '800 (Charlemagne)' },
+  { year: 1066, label: '1066 (Slaget vid Hastings)', labelEn: '1066 (Battle of Hastings)' },
+  { year: 1350, label: '1350 (Digerdöden)', labelEn: '1350 (Black Death)' },
+  { year: 1453, label: '1453 (Konstantinopel faller)', labelEn: '1453 (Fall of Constantinople)' },
+  { year: 1492, label: '1492 (Columbus)', labelEn: '1492 (Columbus)' },
+  { year: 1523, label: '1523 (Gustav Vasa)', labelEn: '1523 (Gustav Vasa)' },
+  { year: 1632, label: '1632 (Lützen)', labelEn: '1632 (Battle of Lützen)' },
+  { year: 1700, label: '1700 (Upplysningen)', labelEn: '1700 (Enlightenment)' },
+  { year: 1789, label: '1789 (Franska rev.)', labelEn: '1789 (French Rev.)' },
+  { year: 1848, label: '1848 (Folkens vår)', labelEn: '1848 (Revolutions)' },
+  { year: 1914, label: '1914 (Första vk)', labelEn: '1914 (WWI)' },
+  { year: 1945, label: '1945 (Andra vk)', labelEn: '1945 (WWII)' },
+  { year: 1969, label: '1969 (Månen)', labelEn: '1969 (Moon landing)' },
+  { year: 2000, label: '2000 (Millennium)', labelEn: '2000 (Millennium)' },
 ];
 
 const MIN_YEAR = -800;
@@ -36,12 +38,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
   const isSv = lang === 'sv';
   const currentYear = new Date().getFullYear();
 
-  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
-  useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 768);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+  const isMobile = useIsMobile();
   const SIDEBAR_WIDTH = isMobile ? 140 : 240;
 
   const [selectedYear, setSelectedYear] = useState<number>(1700);
@@ -217,6 +214,35 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
 
   const selectedX = yearToPx(selectedYear);
 
+  if (isMobile) {
+    return (
+      <MobileTimelineView
+        lang={lang}
+        selectedYear={selectedYear}
+        minYear={MIN_YEAR}
+        maxYear={MAX_YEAR}
+        currentYear={currentYear}
+        aliveCount={aliveCount}
+        isPlaying={isPlaying}
+        onlySwedish={onlySwedish}
+        onlyGuessTier={onlyGuessTier}
+        filterMode={filterMode}
+        search={search}
+        filteredPeople={filteredPeople}
+        firstLivingIndex={firstLivingIndex}
+        presets={HISTORIC_PRESETS}
+        onSelectYear={handleSelectYear}
+        onSetYearDirect={(y) => setSelectedYear(y)}
+        onTogglePlay={() => setIsPlaying((p) => !p)}
+        onSetOnlySwedish={setOnlySwedish}
+        onSetOnlyGuessTier={setOnlyGuessTier}
+        onSetFilterMode={setFilterMode}
+        onSetSearch={setSearch}
+        onInspect={onInspect}
+      />
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
       {/* Kontrollpanel */}
@@ -249,7 +275,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
                 justifyContent: 'center',
                 boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
               }}
-              title={isPlaying ? 'Pausa' : 'Spela framåt'}
+              title={isPlaying ? (isSv ? 'Pausa' : 'Pause') : isSv ? 'Spela framåt' : 'Play forward'}
             >
               {isPlaying ? <Pause size={16} /> : <Play size={16} style={{ marginLeft: '2px' }} />}
             </button>
@@ -258,7 +284,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
               onClick={() => handleSelectYear(Math.max(MIN_YEAR, selectedYear - 10))}
               style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-color)', background: '#fff', fontSize: '0.82rem', fontWeight: 600 }}
             >
-              -10 år
+              {isSv ? '-10 år' : '-10 yrs'}
             </button>
             <button
               onClick={() => handleSelectYear(Math.max(MIN_YEAR, selectedYear - 1))}
@@ -298,7 +324,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
               onClick={() => handleSelectYear(Math.min(MAX_YEAR, selectedYear + 10))}
               style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-color)', background: '#fff', fontSize: '0.82rem', fontWeight: 600 }}
             >
-              +10 år
+              {isSv ? '+10 år' : '+10 yrs'}
             </button>
 
             {/* Knapp: Scrolla till första levande */}
@@ -317,7 +343,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
                 fontWeight: 700,
                 marginLeft: '6px',
               }}
-              title="Scrolla vyn så att den första personen som faktiskt levde detta år hamnar överst"
+              title={
+                isSv
+                  ? 'Scrolla vyn så att den första personen som faktiskt levde detta år hamnar överst'
+                  : 'Scroll to put the first person alive in this year at the top'
+              }
             >
               <ArrowDownCircle size={15} />
               {isSv ? 'Gå till första levande' : 'Jump to first alive'}
@@ -332,9 +362,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
                 Zoom:
               </span>
               {[
-                { px: 8, label: 'Kompakt' },
+                { px: 8, label: isSv ? 'Kompakt' : 'Compact' },
                 { px: 16, label: 'Normal' },
-                { px: 26, label: 'Detaljerad' },
+                { px: 26, label: isSv ? 'Detaljerad' : 'Detailed' },
               ].map((z) => (
                 <button
                   key={z.px}
@@ -419,14 +449,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
                 whiteSpace: 'nowrap',
               }}
             >
-              {p.label}
+              {isSv ? p.label : p.labelEn}
             </button>
           ))}
         </div>
 
         {/* Färg-förklaring (Eleganta historiska nyanser) & Snabbfilter */}
         <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'center', fontSize: '0.78rem', flexWrap: 'wrap', paddingTop: '4px', borderTop: '1px dashed var(--border-color)' }}>
-          <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>Färgkoder:</span>
+          <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>{isSv ? 'Färgkoder:' : 'Color key:'}</span>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
             <div style={{ width: '14px', height: '10px', background: '#1E3A5F', borderRadius: '3px', border: '1px solid #4A90E2' }} />
@@ -453,7 +483,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
               🎯 {isSv ? 'Endast kända (Nivå 1)' : 'Only famous'}
             </label>
             <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-              ({filteredPeople.length} personer på tidslinjen)
+              ({filteredPeople.length} {isSv ? 'personer på tidslinjen' : 'people on timeline'})
             </span>
           </div>
         </div>
@@ -491,7 +521,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
               cursor: 'crosshair',
               display: 'flex',
             }}
-            title="Klicka var som helst på tidsaxeln för att flytta tidslinjen dit"
+            title={isSv ? 'Klicka var som helst på tidsaxeln för att flytta tidslinjen dit' : 'Click anywhere on the time axis to jump to that year'}
           >
             {/* Vänsterhörn för personkolumnen (Sticky) */}
             <div
@@ -671,7 +701,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
                   }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = '#fef9ec')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = isAliveAtSelected ? '#f0f7ff' : '#fff')}
-                  title={`Klicka för att inspektera ${name}`}
+                  title={isSv ? `Klicka för att inspektera ${name}` : `Click to inspect ${name}`}
                 >
                   {/* Status-dot */}
                   <div
@@ -734,10 +764,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
                       {p.swedish && <span style={{ fontSize: '0.7rem' }}>🇸🇪</span>}
                     </div>
                     <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                      {birth}–{p.deathDate ? death : 'nu'}
+                      {birth}–{p.deathDate ? death : isSv ? 'nu' : 'now'}
                       {isAliveAtSelected && (
                         <strong style={{ color: '#b45309', marginLeft: '4px' }}>
-                          ({ageAtSelected} år då)
+                          ({ageAtSelected} {isSv ? 'år då' : 'yrs old'})
                         </strong>
                       )}
                     </span>
@@ -807,12 +837,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ people, lang, onInsp
                           flexShrink: 0,
                         }}
                       >
-                        {ageAtSelected} år
+                        {ageAtSelected} {isSv ? 'år' : 'yrs'}
                       </span>
                     )}
 
                     <span style={{ fontSize: '0.68rem', opacity: 0.8, flexShrink: 0 }}>
-                      ({birth}–{p.deathDate ? death : 'nu'})
+                      ({birth}–{p.deathDate ? death : isSv ? 'nu' : 'now'})
                     </span>
                   </div>
                 </div>

@@ -41,24 +41,35 @@ The application has three main modes accessible from the top navigation bar:
 ```text
 ├── public/
 │   └── data/
-│       ├── people.json            # Compiled dataset of 7,829 people (Wikidata CC0)
-│       └── wiki_summaries.json    # Pre-fetched & name-redacted Wikipedia intros (sv & en)
+│       ├── people.json            # Compact v2 dataset of 7,829 people (Wikidata CC0)
+│       ├── person-tiers.json      # Lightweight ID->tier map for the API server
+│       └── wiki/                  # 64 sharded Wikipedia intros (sv & en), loaded on demand
 ├── pipeline/                      # Offline data pipeline (Node/tsx scripts)
 │   ├── config.ts                  # Pool sizes, century quotas, QLever/Wikidata endpoints
 │   ├── 01-candidates.ts           # Fetches top global & Swedish candidates via SPARQL
 │   ├── 02-entities.ts             # Enriches birth/death dates, coordinates, occupations, works
 │   ├── 03-media.ts                # Resolves Wikimedia Commons thumbnails & licenses
+│   ├── 03b-pageviews.ts           # Fetches 36-month median Wikipedia pageviews
 │   ├── 04-build.ts                # Applies overrides, categorizes, assigns tiers -> people.json
-│   └── 05-wikipedia.ts            # Fetches & redacts sv/en Wikipedia summaries -> wiki_summaries.json
+│   └── 05-wikipedia.ts            # Fetches & shards sv/en Wikipedia summaries -> public/data/wiki/
 ├── data/
 │   ├── overrides.json             # Manual curation overrides for specific Wikidata Q-IDs
+│   ├── place-overrides.json       # Curated place labels & coordinate fallbacks
 │   ├── selection.json             # Candidate selection output from step 01
 │   └── report.json                # Pipeline build statistics
+├── shared/                        # Zero-dependency domain rules shared by client & API server
+│   ├── scoring.ts                 # Clue costs, tier base points, round score calculation
+│   ├── customQuiz.ts              # Custom quiz validation & leaderboard contracts
+│   └── randomName.ts              # Random Kahoot-style quiz & player names
+├── server/                        # Lightweight Node 22 + node:sqlite API for custom quizzes
 ├── src/
-│   ├── App.tsx                    # Top-level view router, encyclopedia grid & profile integration
+│   ├── App.tsx                    # Top-level view router, lazy views & encyclopedia grid
+│   ├── hooks/                     # useGameSession reducer hook & useIsMobile
 │   ├── components/
-│   │   ├── GeoGuesserView.tsx     # Main map game, HUD, filters, clue ladder & 5-round match mode
-│   │   ├── geoguesser/ClueCard.tsx# Collapsible clue card component with hint & free badges
+│   │   ├── GeoGuesserView.tsx     # Map game layout coordinator
+│   │   ├── geoguesser/            # JourneyMap, JourneyHud, ClueLadder, ClueCard, GuessPanel, ResultCard, GameSetupModal, MatchSummaryModal
+│   │   ├── customQuiz/            # CustomQuizBuilder, QuizLeaderboard, SubmitScorePanel
+│   │   ├── common/ModalShell.tsx  # Accessible modal backdrop & Escape handling
 │   │   ├── TimelineView.tsx       # Interactive year-scrubber timeline view
 │   │   ├── PersonCard.tsx         # Card item in encyclopedia view
 │   │   ├── PersonModal.tsx        # Detailed person modal with Wikipedia link & contemporaries
@@ -66,13 +77,19 @@ The application has three main modes accessible from the top navigation bar:
 │   ├── engine/
 │   │   ├── classification.ts      # Maps occupations to 11 quiz categories & calculates tiers
 │   │   ├── clues.ts               # Toponymic place-name masking (getSafePlaceName) & contemporaries
-│   │   ├── fuzzySearch.ts         # Forgiving diacritic/typo-tolerant autocomplete search
+│   │   ├── countries.ts           # Canonical historical-to-modern country mapping & flags
+│   │   ├── dataset.ts             # Compact v2 dataset encoder & client hydrator
+│   │   ├── filters.ts             # Multi-select filters & playable-pool predicate
+│   │   ├── fuzzySearch.ts         # Precomputed PersonSearchIndex + forgiving autocomplete search
+│   │   ├── gameSessionReducer.ts  # Pure GeoGuesser round/match/custom-quiz state machine
 │   │   ├── guessFeedback.ts       # Haversine distance & attribute comparison on wrong guesses
 │   │   ├── profileStore.ts        # LocalStorage player profiles, solved IDs & match records
-│   │   ├── sessionPersistence.ts  # Saves active round & match state across tab reloads
-│   │   └── wikipedia.ts           # Loads local wiki_summaries.json with live REST API fallback + redaction
+│   │   ├── safeStorage.ts         # Single-probe localStorage wrapper with in-memory fallback
+│   │   ├── sessionPersistence.ts  # v2 session persistence with v1 migration
+│   │   └── wikipedia.ts           # On-demand 64-shard loader + live REST API fallback + redaction
 │   └── types/
 │       └── person.ts              # Shared TypeScript interfaces for Person, Place, HistDate, etc.
+├── BACKLOG.md                     # Future concepts (Tidskedjan & regional difficulty presets)
 ├── Dockerfile                     # Multi-stage Node 22 build -> Nginx Alpine static server
 ├── docker-compose.yml             # Container definition for RPi5 / production hosting
 ├── nginx.conf                     # Gzip compression & cache headers for static JSON & assets

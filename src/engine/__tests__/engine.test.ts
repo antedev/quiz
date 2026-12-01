@@ -3,13 +3,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { toHistDate, bestDate } from '../../../pipeline/lib/dates.ts';
 import { loc, type PeopleDataset, type Person } from '../../types/person.ts';
-import { evaluateTransition, draftCards, pickStartPerson } from '../chain.ts';
 import { classifyCategories, computeKandisScore, determineTier, LOCALE_PRESETS } from '../classification.ts';
 import { computeMedianMonthlyViews } from '../../../pipeline/03b-pageviews.ts';
 import { findContemporaries, formatDate, getSafePlaceName } from '../clues.ts';
-import { levenshtein, normalizePhonetic, searchPeopleForgiving } from '../fuzzySearch.ts';
+import { createPersonSearchIndex, levenshtein, normalizePhonetic, searchPeopleForgiving } from '../fuzzySearch.ts';
 import { compareGuess } from '../guessFeedback.ts';
-import { extractPersonMaskNames, sanitizeWikipediaClue } from '../wikipedia.ts';
+import { extractPersonMaskNames, getWikiShardKey, sanitizeWikipediaClue, WIKI_SHARD_COUNT, type CompactWikiEntry } from '../wikipedia.ts';
+import { encodeCompactDataset, hydratePeopleDataset, type CompactPeopleDataset } from '../dataset.ts';
 
 function makeMockPerson(overrides: Partial<Person> & { id: string }): Person {
   return {
@@ -108,6 +108,15 @@ describe('fuzzySearch (US-04)', () => {
   it('computes Levenshtein distance accurately', () => {
     expect(levenshtein('katt', 'hatt')).toBe(1);
     expect(levenshtein('linne', 'linne')).toBe(0);
+  });
+
+  it('produces identical results when searching a precomputed PersonSearchIndex', () => {
+    const index = createPersonSearchIndex(samplePool);
+    for (const q of ['Carl Linne', 'Tchaikovsky', 'Soren Kierkegaard', 'Gustav Adolf', 'Rontgen']) {
+      expect(searchPeopleForgiving(q, index).map((p) => p.id)).toEqual(
+        searchPeopleForgiving(q, samplePool).map((p) => p.id)
+      );
+    }
   });
 });
 
@@ -281,10 +290,33 @@ describe('classification (US-03)', () => {
     expect(computeKandisScore(britishHistorical, LOCALE_PRESETS.GB)).toBeGreaterThan(
       computeKandisScore(britishHistorical, LOCALE_PRESETS.US)
     );
+
+    // 5. Domestic Swedish icon with few foreign Wikipedia sitelinks (e.g. comedian/singer) still reaches standard via sv readership
+    const swedishDomesticIcon = {
+      sitelinks: 14,
+      swedish: true,
+      citizenship: [{ id: 'Q34', name: { sv: 'Sverige' } }],
+      birthDate: { year: 1964 },
+      deathDate: null,
+      pageviews: { sv: 3800, en: 200 },
+    };
+    expect(determineTier(swedishDomesticIcon, LOCALE_PRESETS.SE)).toBe('standard');
+    expect(determineTier(swedishDomesticIcon, LOCALE_PRESETS.US)).toBe('very_hard');
+
+    // 6. Swedish person with NO sv.wikipedia article must not be artificially boosted into standard via en.wikipedia fallback
+    const swedishNoSvWiki = {
+      sitelinks: 29,
+      swedish: true,
+      citizenship: [{ id: 'Q34', name: { sv: 'Sverige' } }],
+      birthDate: { year: 2002 },
+      deathDate: null,
+      pageviews: { en: 25000 },
+    };
+    expect(determineTier(swedishNoSvWiki, LOCALE_PRESETS.SE)).toBe('very_hard');
   });
 });
 
-describe('clues & chain engines', () => {
+describe('clues & date parsing', () => {
   const pA = makeMockPerson({
     id: 'QA',
     name: { sv: 'Gustav Vasa', en: 'Gustav Vasa' },
@@ -317,18 +349,6 @@ describe('clues & chain engines', () => {
     expect(matchesEn[0]?.relationship).toContain('Eric XIV');
   });
 
-  it('evaluates chain transitions for overlaps and gaps accurately', () => {
-    const overlapRes = evaluateTransition(pA, pB);
-    expect(overlapRes.isGap).toBe(false);
-    expect(overlapRes.overlapYears).toBe(27);
-    expect(overlapRes.penaltyPoints).toBe(27);
-
-    const gapRes = evaluateTransition(pB, pC);
-    expect(gapRes.isGap).toBe(true);
-    expect(gapRes.overlapYears).toBe(-17);
-    expect(gapRes.penaltyPoints).toBe(17 * 3 + 25);
-  });
-
   it('parses Wikidata raw dates via toHistDate & bestDate', () => {
     const hd = toHistDate({ time: '+1707-05-23T00:00:00Z', precision: 11, calendar: 'Q1985727', rank: 'preferred' });
     expect(hd).toEqual({ iso: '1707-05-23', year: 1707, precision: 'day', calendar: 'gregorian' });
@@ -340,20 +360,15 @@ describe('clues & chain engines', () => {
 
     expect(formatDate(bce, 'sv')).toBeTruthy();
   });
-
-  it('drafts cards and picks start person without throwing', () => {
-    const starter = pickStartPerson([pA, pB, pC]);
-    expect(starter).toBeDefined();
-    const drafted = draftCards(pA, [pA, pB, pC], new Set(['QA']));
-    expect(drafted.length).toBeGreaterThan(0);
-  });
 });
 
-describe('Dataset integrity (public/data/people.json & wiki_summaries.json)', () => {
+describe('Dataset integrity (public/data/people.json & public/data/wiki/*)', () => {
   const datasetPath = join(process.cwd(), 'public', 'data', 'people.json');
-  const dataset = JSON.parse(readFileSync(datasetPath, 'utf8')) as PeopleDataset;
+  const rawDataset = JSON.parse(readFileSync(datasetPath, 'utf8')) as PeopleDataset | CompactPeopleDataset;
+  const dataset = hydratePeopleDataset(rawDataset);
 
   it('contains valid standard, hard, and very_hard tiers and non-empty categories', () => {
+    expect(rawDataset.version).toBe(2);
     expect(dataset.people.length).toBeGreaterThan(3500);
     const tiers = new Set(dataset.people.map((p) => p.tier));
     expect(tiers.has('standard')).toBe(true);
@@ -364,6 +379,38 @@ describe('Dataset integrity (public/data/people.json & wiki_summaries.json)', ()
       expect((p.categories ?? []).length).toBeGreaterThan(0);
       expect(typeof p.birthDate.year).toBe('number');
     }
+  });
+
+  it('round-trips compact dataset encoding and hydration without losing fields or thumb URLs', () => {
+    const sample = dataset.people.slice(0, 25);
+    const mini: PeopleDataset = { ...dataset, version: 1, people: sample };
+    const encoded = encodeCompactDataset(mini);
+    const rehydrated = hydratePeopleDataset(encoded);
+    expect(rehydrated.people).toHaveLength(sample.length);
+    for (let i = 0; i < sample.length; i++) {
+      expect(rehydrated.people[i]!.id).toBe(sample[i]!.id);
+      expect(rehydrated.people[i]!.name).toEqual(sample[i]!.name);
+      expect(rehydrated.people[i]!.birthPlace).toEqual(sample[i]!.birthPlace);
+      expect(rehydrated.people[i]!.deathPlace).toEqual(sample[i]!.deathPlace);
+      expect(rehydrated.people[i]!.occupations).toEqual(sample[i]!.occupations);
+      expect(rehydrated.people[i]!.image?.thumb).toBe(sample[i]!.image?.thumb);
+    }
+  });
+
+  it('has deterministic Wikipedia shard keys and valid sharded files on disk', () => {
+    const shardKey = getWikiShardKey('Q302');
+    expect(shardKey).toMatch(/^[0-9a-f]{2}$/);
+    expect(parseInt(shardKey, 16)).toBeLessThan(WIKI_SHARD_COUNT);
+    expect(getWikiShardKey('Q302')).toBe(shardKey);
+
+    const shardPath = join(process.cwd(), 'public', 'data', 'wiki', `${shardKey}.json`);
+    const shard = JSON.parse(readFileSync(shardPath, 'utf8')) as Record<string, CompactWikiEntry>;
+    const entry = shard['Q302'];
+    expect(entry).toBeDefined();
+    expect(entry?.raw.length).toBeGreaterThan(20);
+    const jesus = dataset.people.find((p) => p.id === 'Q302')!;
+    const sanitized = sanitizeWikipediaClue(entry!.raw, extractPersonMaskNames(jesus), entry!.lang);
+    expect(sanitized.length).toBeGreaterThan(20);
   });
 
   it('has clean city birthplaces for Richard Nixon and Matsuo Basho without their names in the label', () => {
@@ -451,22 +498,39 @@ describe('compareGuess (Spårjakten wrong-guess feedback)', () => {
 });
 
 import {
+  SESSION_KEY,
   saveGeoSession,
   loadGeoSession,
   clearGeoSession,
   saveAppState,
   loadAppState,
 } from '../sessionPersistence.ts';
+import { getSafeStorage } from '../safeStorage.ts';
+import { computeRoundScore, getBasePoints, getFreeClues } from '../../../shared/scoring.ts';
+
+describe('shared scoring rules', () => {
+  it('computes base points, free clues, and clamped round scores accurately', () => {
+    expect(getBasePoints('standard')).toBe(1000);
+    expect(getBasePoints('hard')).toBe(1200);
+    expect(getBasePoints('very_hard')).toBe(1500);
+    expect(getFreeClues({ deathDate: { year: 1900 } })).toEqual([]);
+    expect(getFreeClues({ deathDate: null })).toEqual(['profile']);
+    expect(computeRoundScore('hard', ['profile', 'occupation'], 2)).toBe(1200 - 75 - 150 - 200);
+    expect(computeRoundScore('standard', ['profile', 'occupation', 'works', 'wikiSummary', 'portrait'], 5)).toBe(100);
+  });
+});
 
 describe('sessionPersistence', () => {
-  it('saves and restores GeoGuesser session state accurately', () => {
+  it('saves and restores GeoGuesser v2 session state accurately', () => {
     clearGeoSession();
     expect(loadGeoSession()).toBeNull();
 
     saveGeoSession({
-      selectedTier: 'hard',
-      selectedCentury: '1800',
-      onlySwedish: true,
+      selectedTiers: ['hard'],
+      selectedCenturies: ['1800'],
+      lifeStatuses: ['historical'],
+      selectedCountries: ['Q34'],
+      countryMatchMode: 'any',
       requireBothCoords: false,
       showGhostPins: true,
       currentPersonId: 'Q1043',
@@ -490,17 +554,15 @@ describe('sessionPersistence', () => {
         },
       ],
       isMatchSummaryOpen: false,
-      matchCentury: 'all',
-      matchTier: 'standard',
-      matchOnlySwedish: false,
     });
 
     const restored = loadGeoSession();
     expect(restored).not.toBeNull();
+    expect(restored?.version).toBe(2);
     expect(restored?.currentPersonId).toBe('Q1043');
-    expect(restored?.selectedTier).toBe('hard');
-    expect(restored?.selectedCentury).toBe('1800');
-    expect(restored?.onlySwedish).toBe(true);
+    expect(restored?.selectedTiers).toEqual(['hard']);
+    expect(restored?.selectedCenturies).toEqual(['1800']);
+    expect(restored?.selectedCountries).toEqual(['Q34']);
     expect(restored?.purchasedClues).toEqual(['occupation', 'wikiSummary']);
     expect(restored?.wrongGuessIds).toEqual(['Q52938']);
     expect(restored?.isMatchActive).toBe(true);
@@ -510,6 +572,29 @@ describe('sessionPersistence', () => {
 
     clearGeoSession();
     expect(loadGeoSession()).toBeNull();
+  });
+
+  it('migrates legacy v1 session payloads cleanly into v2 array format', () => {
+    clearGeoSession();
+    getSafeStorage().setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        version: 1,
+        savedAt: Date.now(),
+        selectedTier: 'medium',
+        selectedCentury: '1800',
+        lifeStatus: 'living',
+        onlySwedish: true,
+        currentPersonId: 'Q1043',
+      })
+    );
+    const migrated = loadGeoSession();
+    expect(migrated?.version).toBe(2);
+    expect(migrated?.selectedTiers).toEqual(['hard']);
+    expect(migrated?.selectedCenturies).toEqual(['1800']);
+    expect(migrated?.lifeStatuses).toEqual(['living']);
+    expect(migrated?.selectedCountries).toEqual(['Q34']);
+    clearGeoSession();
   });
 
   it('persists and restores app state (viewMode and lang)', () => {

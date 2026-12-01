@@ -2,6 +2,7 @@
   [string]$Message = '',
   [string]$HostName = 'ubersreik',
   [string]$RemotePath = '/home/ante/projects/quiz',
+  [switch]$AutoCommit,
   [switch]$SkipChecks,
   [switch]$SkipPush
 )
@@ -28,6 +29,11 @@ if (-not $SkipChecks) {
 if (-not $SkipPush) {
   $dirty = git status --porcelain
   if ($dirty) {
+    if (-not $AutoCommit -and -not $Message.Trim()) {
+      Write-Host "`nArbetskatalogen har ocommitade ändringar:" -ForegroundColor Yellow
+      git status -s
+      throw 'Stoppar för att undvika oavsiktlig git add -A. Commita manuellt eller kör med -Message "..." eller -AutoCommit.'
+    }
     $commitMsg = if ($Message.Trim()) { $Message.Trim() } else { "deploy: $(Get-Date -Format 'yyyy-MM-dd HH:mm')" }
     Invoke-Step "Commitar ändringar ($commitMsg)" {
       git add -A

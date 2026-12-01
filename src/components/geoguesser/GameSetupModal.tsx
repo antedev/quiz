@@ -13,25 +13,17 @@ import {
   CENTURY_OPTIONS,
   QUICK_COUNTRY_IDS,
   extractAvailableCountries,
-  matchesCenturies,
-  matchesCountries,
-  matchesLifeStatuses,
-  matchesTiers,
+  filterPlayablePeople,
   toggleCentury,
   toggleCountry,
   toggleTier,
   type CountryMatchMode,
+  type GameFilters,
   type LifeStatusOption,
 } from '../../engine/filters.ts';
+import { ModalShell } from '../common/ModalShell.tsx';
 
-export interface GameFilters {
-  tiers: Tier[];
-  centuries: string[];
-  lifeStatuses: LifeStatusOption[];
-  countries: string[];
-  countryMatchMode: CountryMatchMode;
-  requireBothCoords: boolean;
-}
+export type { GameFilters };
 
 export type SetupModalMode = 'freeplay' | 'match';
 
@@ -99,32 +91,15 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
     setShowAdvanced(preset === 'custom' || !filters.requireBothCoords);
   }, [isOpen, initialMode, filters]);
 
-  // Stäng med Escape
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
-
   const availableCountries = useMemo(
     () => extractAvailableCountries(allPeople, lang, draft.countryMatchMode),
     [allPeople, lang, draft.countryMatchMode]
   );
 
-  const candidateCount = useMemo(() => {
-    return allPeople.filter((p) => {
-      if (!matchesTiers(p, draft.tiers)) return false;
-      if (!matchesCenturies(p, draft.centuries)) return false;
-      if (!matchesLifeStatuses(p, draft.lifeStatuses)) return false;
-      if (!matchesCountries(p, draft.countries, draft.countryMatchMode)) return false;
-      if (!p.birthPlace?.coord && !p.deathPlace?.coord) return false;
-      if (draft.requireBothCoords && (!p.birthPlace?.coord || (!p.deathPlace?.coord && p.deathDate))) return false;
-      return true;
-    }).length;
-  }, [allPeople, draft]);
+  const candidateCount = useMemo(
+    () => filterPlayablePeople(allPeople, draft).length,
+    [allPeople, draft]
+  );
 
   if (!isOpen) return null;
 
@@ -204,36 +179,18 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
       : presetMeta.find((p) => p.id === activePreset)?.sub ?? '';
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 3000,
-        background: 'rgba(15, 23, 42, 0.58)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: isMobile ? 'flex-end' : 'center',
-        justifyContent: 'center',
-        padding: isMobile ? 0 : '16px',
-      }}
-      onClick={onClose}
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndex={3000}
+      isMobile={isMobile}
+      alignBottomOnMobile
+      maxWidth="500px"
+      maxHeight="92vh"
+      borderRadius="20px"
+      backdropBg="rgba(15, 23, 42, 0.58)"
+      ariaLabel={isSv ? 'Spela Livslinjen' : 'Play Livslinjen'}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: '#fff',
-          borderRadius: isMobile ? '20px 20px 0 0' : '20px',
-          width: '100%',
-          maxWidth: '500px',
-          maxHeight: isMobile ? '90dvh' : '92vh',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.3)',
-          overflow: 'hidden',
-        }}
-      >
         {/* Header */}
         <div
           style={{
@@ -255,13 +212,17 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
             onClick={onClose}
             aria-label={isSv ? 'Stäng' : 'Close'}
             style={{
-              background: 'none',
+              background: isMobile ? '#f1f5f9' : 'none',
               border: 'none',
               color: 'var(--text-muted)',
-              padding: '4px',
+              width: isMobile ? '44px' : undefined,
+              height: isMobile ? '44px' : undefined,
+              padding: isMobile ? 0 : '4px',
               borderRadius: '50%',
               cursor: 'pointer',
               display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
             <X size={20} />
@@ -297,6 +258,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
+                minHeight: isMobile ? '44px' : undefined,
                 padding: '8px 10px',
                 borderRadius: '8px',
                 border: 'none',
@@ -320,6 +282,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
+                minHeight: isMobile ? '44px' : undefined,
                 padding: '8px 10px',
                 borderRadius: '8px',
                 border: 'none',
@@ -346,6 +309,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '5px',
+                minHeight: isMobile ? '44px' : undefined,
                 padding: '8px 11px',
                 borderRadius: '8px',
                 border: 'none',
@@ -393,6 +357,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                     type="button"
                     onClick={() => handlePresetClick(p.id)}
                     style={{
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px 8px',
                       borderRadius: '10px',
                       border: active ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
@@ -447,6 +412,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                     type="button"
                     onClick={() => handleLifeModeClick(opt.id)}
                     style={{
+                      minHeight: isMobile ? '44px' : undefined,
                       padding: '8px 6px',
                       border: 'none',
                       borderLeft: idx > 0 ? '1px solid var(--border-color)' : 'none',
@@ -488,13 +454,14 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                 </button>
               )}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: isMobile ? '7px' : '5px' }}>
               <button
                 type="button"
                 onClick={() => setDraft((prev) => ({ ...prev, centuries: [] }))}
                 style={{
-                  padding: '5px 10px',
-                  borderRadius: '7px',
+                  minHeight: isMobile ? '38px' : undefined,
+                  padding: isMobile ? '7px 11px' : '5px 10px',
+                  borderRadius: '8px',
                   border: draft.centuries.length === 0 ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
                   background: draft.centuries.length === 0 ? '#eff6ff' : '#fff',
                   color: draft.centuries.length === 0 ? 'var(--accent-blue)' : 'var(--text-secondary)',
@@ -515,8 +482,9 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                       setDraft((prev) => ({ ...prev, centuries: toggleCentury(prev.centuries, c.value) }))
                     }
                     style={{
-                      padding: '5px 9px',
-                      borderRadius: '7px',
+                      minHeight: isMobile ? '38px' : undefined,
+                      padding: isMobile ? '7px 11px' : '5px 9px',
+                      borderRadius: '8px',
                       border: active ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
                       background: active ? '#eff6ff' : '#fff',
                       color: active ? 'var(--accent-blue)' : 'var(--text-secondary)',
@@ -558,13 +526,14 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
               )}
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: isMobile ? '7px' : '5px' }}>
               <button
                 type="button"
                 onClick={() => setDraft((prev) => ({ ...prev, countries: [] }))}
                 style={{
-                  padding: '5px 10px',
-                  borderRadius: '7px',
+                  minHeight: isMobile ? '38px' : undefined,
+                  padding: isMobile ? '7px 11px' : '5px 10px',
+                  borderRadius: '8px',
                   border: draft.countries.length === 0 ? '1.5px solid var(--accent-blue)' : '1px solid var(--border-color)',
                   background: draft.countries.length === 0 ? '#eff6ff' : '#fff',
                   color: draft.countries.length === 0 ? 'var(--accent-blue)' : 'var(--text-secondary)',
@@ -591,8 +560,9 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                         setDraft((prev) => ({ ...prev, countries: toggleCountry(prev.countries, c.id) }))
                       }
                       style={{
-                        padding: '5px 9px',
-                        borderRadius: '7px',
+                        minHeight: isMobile ? '38px' : undefined,
+                        padding: isMobile ? '7px 11px' : '5px 9px',
+                        borderRadius: '8px',
                         border: active ? '1.5px solid #137333' : '1px solid var(--border-color)',
                         background: active ? '#e6f4ea' : '#fff',
                         color: active ? '#137333' : 'var(--text-secondary)',
@@ -615,8 +585,9 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                 type="button"
                 onClick={() => setShowMoreCountries((v) => !v)}
                 style={{
-                  padding: '5px 9px',
-                  borderRadius: '7px',
+                  minHeight: isMobile ? '38px' : undefined,
+                  padding: isMobile ? '7px 11px' : '5px 9px',
+                  borderRadius: '8px',
                   border: '1px dashed var(--accent-blue)',
                   background: showMoreCountries ? '#eff6ff' : '#fff',
                   color: 'var(--accent-blue)',
@@ -749,11 +720,13 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
               style={{
                 background: 'none',
                 border: 'none',
-                padding: '2px 0',
+                width: '100%',
+                minHeight: isMobile ? '44px' : undefined,
+                padding: isMobile ? '6px 0' : '2px 0',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '5px',
-                fontSize: '0.76rem',
+                fontSize: '0.8rem',
                 fontWeight: 700,
                 color: 'var(--text-secondary)',
                 cursor: 'pointer',
@@ -873,6 +846,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
               onClick={onClose}
               style={{
                 flex: 1,
+                minHeight: isMobile ? '46px' : undefined,
                 padding: '10px',
                 borderRadius: '10px',
                 border: '1px solid var(--border-color)',
@@ -892,6 +866,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
               onClick={handleConfirm}
               style={{
                 flex: 2,
+                minHeight: isMobile ? '46px' : undefined,
                 padding: '10px 14px',
                 borderRadius: '10px',
                 border: 'none',
@@ -925,7 +900,6 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </ModalShell>
   );
 };

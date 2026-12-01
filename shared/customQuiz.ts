@@ -5,22 +5,21 @@
  * utöver andra filer i shared/.
  */
 
+import {
+  MAX_BASE_POINTS,
+  MIN_SOLVED_ROUND_SCORE,
+  SCORE_STEP,
+  TIER_BASE_POINTS,
+  getBasePoints,
+} from './scoring.ts';
+
 export const MIN_QUIZ_PERSONS = 1;
 export const MAX_QUIZ_PERSONS = 15;
 export const MAX_QUIZ_NAME_LENGTH = 60;
 export const MAX_PLAYER_NAME_LENGTH = 30;
 export const LEADERBOARD_LIMIT = 50;
 
-/** Baspoäng per svårighetsgrad – måste hållas i synk med getBasePoints() i GeoGuesserView. */
-export const TIER_BASE_POINTS: Record<string, number> = {
-  standard: 1000,
-  hard: 1200,
-  very_hard: 1500,
-};
-export const MAX_BASE_POINTS = 1500;
-export const MIN_SOLVED_ROUND_SCORE = 100;
-/** Alla ledtrådskostnader (75/150/200/300/350) och felgissningsavdraget (100) är jämnt delbara med 25. */
-export const SCORE_STEP = 25;
+export { TIER_BASE_POINTS, MAX_BASE_POINTS, MIN_SOLVED_ROUND_SCORE, SCORE_STEP };
 
 export interface CustomQuiz {
   id: string;
@@ -119,7 +118,7 @@ export function validateRoundResults(
     if (typeof r.score !== 'number' || !Number.isInteger(r.score)) return { ok: false, error: `Round ${i + 1} has an invalid score` };
 
     const tier = tierOf?.(expectedPersonId);
-    const maxScore = (tier && TIER_BASE_POINTS[tier]) || MAX_BASE_POINTS;
+    const maxScore = tier ? getBasePoints(tier) : MAX_BASE_POINTS;
     if (r.isSolved) {
       if (r.score < MIN_SOLVED_ROUND_SCORE || r.score > maxScore || r.score % SCORE_STEP !== 0) {
         return { ok: false, error: `Round ${i + 1} has an impossible score` };

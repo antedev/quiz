@@ -35,7 +35,16 @@ export const ClueCard: React.FC<ClueCardProps> = ({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-expanded={isExpanded}
       onClick={onToggle}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onToggle();
+        }
+      }}
       className={`clue-row${isExpanded ? ' is-expanded' : ''}${isUnlocked ? ' is-unlocked' : ''}`}
       style={{
         border: isExpanded ? `1.5px solid ${borderColor}` : '1px solid #e2e8f0',

@@ -105,7 +105,10 @@ function pickPool(
   for (const id of opts.forced) {
     const c = byId.get(id);
     if (c) add(c);
-    else console.warn(`  ! Tvingat ID ${id} finns inte bland kandidaterna (öka candidateLimit?)`);
+    else {
+      // Kurerade antologi-ID:n som har få sitelinks och inte nådde topp-N i SPARQL tas ändå med direkt.
+      chosen.set(id, { id, sitelinks: 0, birthYear: 1900, dead: true, swedish: false, svwiki: true });
+    }
   }
 
   for (const [cent, min] of Object.entries(opts.perCentury)) {

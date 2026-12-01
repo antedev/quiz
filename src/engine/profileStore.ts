@@ -6,6 +6,7 @@
  */
 
 import type { Tier } from '../types/person.ts';
+import { getSafeStorage, removeStorageKey } from './safeStorage.ts';
 
 export const AVATAR_OPTIONS = ['🧭', '👑', '🏛️', '⚔️', '📜', '🔭', '🎭', '🏆', '🦅', '⚓'] as const;
 
@@ -139,35 +140,6 @@ function sanitizeMatchRecord(raw: unknown): SavedMatchRecord | null {
   };
 }
 
-const memoryFallback = new Map<string, string>();
-
-function getStorage(): {
-  getItem: (k: string) => string | null;
-  setItem: (k: string, v: string) => void;
-  removeItem: (k: string) => void;
-} {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const testKey = '__profile_test__';
-      window.localStorage.setItem(testKey, testKey);
-      window.localStorage.removeItem(testKey);
-      return window.localStorage;
-    }
-    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && (globalThis as any).localStorage) {
-      return (globalThis as any).localStorage;
-    }
-  } catch {}
-  return {
-    getItem: (k: string) => memoryFallback.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      memoryFallback.set(k, v);
-    },
-    removeItem: (k: string) => {
-      memoryFallback.delete(k);
-    },
-  };
-}
-
 function generateId(prefix = 'p'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -191,7 +163,7 @@ export function createEmptyProfile(name = ' Äventyrare', avatar = '🧭'): Play
 
 export function loadProfileState(): ProfileState {
   try {
-    const raw = getStorage().getItem(PROFILE_STORAGE_KEY);
+    const raw = getSafeStorage().getItem(PROFILE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as ProfileState;
       if (parsed && parsed.version === 1 && Array.isArray(parsed.profiles) && parsed.profiles.length > 0) {
@@ -216,14 +188,12 @@ export function loadProfileState(): ProfileState {
 
 export function saveProfileState(state: ProfileState): void {
   try {
-    getStorage().setItem(PROFILE_STORAGE_KEY, JSON.stringify(state));
+    getSafeStorage().setItem(PROFILE_STORAGE_KEY, JSON.stringify(state));
   } catch {}
 }
 
 export function clearProfileStorage(): void {
-  try {
-    getStorage().removeItem(PROFILE_STORAGE_KEY);
-  } catch {}
+  removeStorageKey(PROFILE_STORAGE_KEY);
 }
 
 export function getActiveProfile(state: ProfileState): PlayerProfile {

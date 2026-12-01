@@ -21,8 +21,7 @@ services:
     environment:
       - PORT=8787
       - DB_PATH=/data/quiz.sqlite
-      - PEOPLE_JSON=/app/public/data/people.json
+      - PERSON_TIERS_JSON=/app/public/data/person-tiers.json
 
 volumes:
   quiz-data:
-
