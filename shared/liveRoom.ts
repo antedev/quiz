@@ -17,8 +17,8 @@ export const DEFAULT_LIVE_ROUNDS = 8;
 
 export const ALLOWED_ROUND_SECONDS = [60, 90, 120, 180] as const;
 export const DEFAULT_ROUND_SECONDS = 120;
-export const MIN_ROUND_SECONDS = 30;
-export const MAX_ROUND_SECONDS = 300;
+export const MIN_ROUND_SECONDS = 15;
+export const MAX_ROUND_SECONDS = 600;
 
 export const TIME_BONUS_POINTS_PER_SECOND = 2;
 export const AUTO_END_DELAY_MS = 2000;
@@ -86,11 +86,19 @@ export interface LiveHostTeamDetail extends LiveTeamRevealDetail {
 export interface LiveActivityEvent {
   id: string;
   at: number;
+  elapsedMs?: number;
   teamId: string;
   teamName: string;
   teamColor: string;
   type: 'joined' | 'clue' | 'wrong_guess' | 'solved' | 'surrendered' | 'kicked';
   detail?: string;
+}
+
+export interface LiveScreenGhost {
+  teamId: string;
+  teamName: string;
+  teamColor: string;
+  personId: string;
 }
 
 export interface LiveSelfRoundHistoryEntry {
@@ -149,6 +157,8 @@ export interface LiveRoomSnapshot {
   currentPersonIsLiving: boolean;
   teams: LiveTeamPublic[];
   revealDetails?: LiveTeamRevealDetail[];
+  screenLiveGhosts?: LiveScreenGhost[];
+  screenActivityFeed?: LiveActivityEvent[];
   hostTeams?: LiveHostTeamDetail[];
   activityFeed?: LiveActivityEvent[];
   selfTeam?: LiveSelfTeamState;

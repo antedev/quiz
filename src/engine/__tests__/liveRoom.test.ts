@@ -224,6 +224,29 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       const { code, hostToken } = createRes.body;
       expect(isValidRoomCode(code)).toBe(true);
 
+      // 1b. Custom round duration validation (15..600s allowed)
+      const customDurOk = await makeRequest(server, 'POST', '/api/live/rooms', {
+        name: 'Quick Blitz',
+        personIds: ['Q762'],
+        roundDurationSeconds: 45,
+      });
+      expect(customDurOk.status).toBe(201);
+      expect(customDurOk.body.roundDurationSeconds).toBe(45);
+
+      const customDurTooShort = await makeRequest(server, 'POST', '/api/live/rooms', {
+        name: 'Too Short',
+        personIds: ['Q762'],
+        roundDurationSeconds: 10,
+      });
+      expect(customDurTooShort.status).toBe(400);
+
+      const customDurTooLong = await makeRequest(server, 'POST', '/api/live/rooms', {
+        name: 'Too Long',
+        personIds: ['Q762'],
+        roundDurationSeconds: 700,
+      });
+      expect(customDurTooLong.status).toBe(400);
+
       // 2. Public room info
       const infoRes = await makeRequest(server, 'GET', `/api/live/rooms/${code}`);
       expect(infoRes.status).toBe(200);
@@ -288,6 +311,15 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       // Host stream sees live wrong guess & activity feed
       const hostMid = await hostStream.waitFor((s) => (s.activityFeed?.some((e) => e.type === 'wrong_guess') ?? false));
       expect(hostMid.hostTeams?.find((t) => t.teamId === join1.body.teamId)?.wrongGuessIds).toEqual(['Q937']);
+
+      // Screen stream gets live anonymous ghost + spoiler-free activity feed (wrong_guess detail omitted, clue kept, elapsedMs present)
+      const screenMid = await screenStream.waitFor((s) => (s.screenLiveGhosts?.length ?? 0) === 1);
+      expect(screenMid.screenLiveGhosts?.[0]?.personId).toBe('Q937');
+      const screenWrongEv = screenMid.screenActivityFeed?.find((e) => e.type === 'wrong_guess');
+      expect(screenWrongEv?.detail).toBeUndefined();
+      expect(screenWrongEv?.elapsedMs).toBe(10_000);
+      const screenClueEv = screenMid.screenActivityFeed?.find((e) => e.type === 'clue');
+      expect(screenClueEv?.detail).toBe('occupation');
 
       const solve1 = await makeRequest(
         server,

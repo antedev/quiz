@@ -38,6 +38,7 @@ import {
   type LiveRoomPublicInfo,
   type LiveRoomSnapshot,
   type LiveRoundHistorySummary,
+  type LiveScreenGhost,
   type LiveSelfRoundHistoryEntry,
   type LiveTeamPublic,
   type LiveTeamRevealDetail,
@@ -368,9 +369,15 @@ export class LiveRoomManager {
     type: LiveActivityEvent['type'],
     detail?: string
   ): void {
+    const nowMs = this.now();
+    const elapsedMs =
+      room.phase === 'question' && room.roundStartedAt !== null
+        ? Math.max(0, nowMs - room.roundStartedAt - room.totalPausedMs)
+        : undefined;
     const event: LiveActivityEvent = {
       id: randomUUID(),
-      at: this.now(),
+      at: nowMs,
+      ...(elapsedMs !== undefined ? { elapsedMs } : {}),
       teamId: team.id,
       teamName: team.name,
       teamColor: team.color,
@@ -983,6 +990,35 @@ export class LiveRoomManager {
         };
       });
       snapshot.revealDetails = revealDetails;
+    }
+
+    if (role === 'screen' && (room.phase === 'question' || room.phase === 'reveal')) {
+      if (room.phase === 'question') {
+        const ghosts: LiveScreenGhost[] = [];
+        for (const team of room.teams) {
+          const rec = team.rounds[room.roundIndex];
+          if (!rec) continue;
+          for (const pid of rec.wrongGuessIds) {
+            ghosts.push({
+              teamId: team.id,
+              teamName: team.name,
+              teamColor: team.color,
+              personId: pid,
+            });
+          }
+        }
+        snapshot.screenLiveGhosts = ghosts;
+      }
+
+      snapshot.screenActivityFeed = room.activityFeed
+        .filter((ev) => ev.type !== 'joined' && ev.type !== 'kicked')
+        .slice(0, 30)
+        .map((ev) => {
+          if (ev.type === 'clue') return ev;
+          // Dölj gissad person och exakt poäng i skärmens flöde för att undvika spoilers
+          const { detail: _omitted, ...safe } = ev;
+          return safe;
+        });
     }
 
     if (role === 'host') {

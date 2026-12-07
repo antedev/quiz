@@ -26,6 +26,8 @@ interface JourneyMapProps {
   showGhostPins: boolean;
   onToggleGhostPins: () => void;
   teamGhostGuesses?: TeamGhostGuessPin[];
+  maskTeamGhostNames?: boolean;
+  fitTeamGhosts?: boolean;
   hideControls?: boolean;
 }
 
@@ -97,6 +99,8 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
       showGhostPins,
       onToggleGhostPins,
       teamGhostGuesses,
+      maskTeamGhostNames = false,
+      fitTeamGhosts = true,
       hideControls = false,
     },
     ref
@@ -392,6 +396,19 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
         if (teamBadge) {
           const safeTeam = escapeHtml(teamBadge.teamName);
           const safeColor = escapeHtml(teamBadge.teamColor);
+          if (maskTeamGhostNames) {
+            return `
+              <div class="geo-marker-container geo-marker-ghost geo-marker-pop geo-pos-below ${tierClass}">
+                <div class="geo-marker-dot" style="background:${safeColor};box-shadow:0 0 0 3px ${safeColor}44;"></div>
+                ${stemHtml}
+                <div class="geo-marker-tip" style="border-top-color:${safeColor};"></div>
+                <div class="geo-marker-pill" style="background:#0f172a;border:2px solid ${safeColor};">
+                  <span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${safeColor};flex-shrink:0;"></span>
+                  <span style="font-weight:800;color:#fff;">👻 ${safeTeam}</span>
+                </div>
+              </div>
+            `;
+          }
           return `
             <div class="geo-marker-container geo-marker-ghost geo-pos-below ${tierClass}">
               <div class="geo-marker-dot" style="background:${safeColor};box-shadow:0 0 0 3px ${safeColor}44;"></div>
@@ -505,7 +522,7 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
         }
       }
 
-      if (hasTeamGhosts && map && allCoords.length >= 2) {
+      if (hasTeamGhosts && fitTeamGhosts && map && allCoords.length >= 2) {
         const bounds = L.latLngBounds(allCoords).pad(0.35);
         map.fitBounds(bounds, {
           paddingTopLeft: [50, 90],
@@ -514,7 +531,7 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
           animate: true,
         });
       }
-    }, [wrongGuesses, showGhostPins, teamGhostGuesses, currentPerson, lang, isSv, rightPaddingPx]);
+    }, [wrongGuesses, showGhostPins, teamGhostGuesses, maskTeamGhostNames, fitTeamGhosts, currentPerson, lang, isSv, rightPaddingPx]);
 
     return (
       <div

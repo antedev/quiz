@@ -422,3 +422,50 @@ button, input, select {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+@keyframes livePopOut {
+  0% { opacity: 0; transform: translateX(18px) scale(0.84); }
+  14% { opacity: 1; transform: translateX(0) scale(1.04); }
+  22% { opacity: 1; transform: translateX(0) scale(1); }
+  85% { opacity: 1; transform: translateX(0) scale(1); }
+  100% { opacity: 0; transform: translateX(-8px) scale(0.95); }
+}
+
+@keyframes liveCardFlash {
+  0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7); }
+  40% { box-shadow: 0 0 0 6px rgba(251, 191, 36, 0.25); }
+  100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+}
+
+@keyframes liveTickerScroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+@keyframes geoMarkerPop {
+  0% { opacity: 0; transform: scale(0.65); }
+  70% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.geo-marker-pop .geo-marker-pill {
+  animation: geoMarkerPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.live-popout-badge {
+  animation: livePopOut 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.live-card-flash {
+  animation: liveCardFlash 1.2s ease-out;
+}
+
+.live-ticker-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  will-change: transform;
+  animation-name: liveTickerScroll;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}

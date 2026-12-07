@@ -12,7 +12,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { loc, QUIZ_CATEGORIES, type Lang, type Person } from '../../types/person.ts';
-import { TIME_BONUS_POINTS_PER_SECOND } from '../../../shared/liveRoom.ts';
+import { TIME_BONUS_POINTS_PER_SECOND, type LiveActivityEvent } from '../../../shared/liveRoom.ts';
 import { generateQrDataUrl, getLiveHubUrl, getLiveJoinUrl } from '../../engine/liveClient.ts';
 import { createLiveAudio } from '../../engine/liveAudio.ts';
 import { getPersonWikipediaSummary } from '../../engine/wikipedia.ts';
@@ -36,6 +36,47 @@ function formatTime(seconds: number): string {
 function formatSolveDuration(ms: number | null): string {
   if (ms === null || ms < 0) return '—';
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function formatClueLabel(clue: string | undefined, isSv: boolean): string {
+  switch (clue) {
+    case 'profile':
+      return isSv ? 'Profil' : 'Profile';
+    case 'occupation':
+      return isSv ? 'Yrke' : 'Occupation';
+    case 'works':
+      return isSv ? 'Kända verk' : 'Works';
+    case 'wikiSummary':
+      return 'Wikipedia';
+    case 'portrait':
+      return isSv ? 'Porträtt' : 'Portrait';
+    default:
+      return isSv ? 'ledtråd' : 'clue';
+  }
+}
+
+function formatElapsedTimestamp(elapsedMs: number | undefined): string {
+  if (elapsedMs === undefined || !Number.isFinite(elapsedMs)) return '0:00';
+  return formatTime(Math.floor(Math.max(0, elapsedMs) / 1000));
+}
+
+function formatPopoutText(ev: LiveActivityEvent, isSv: boolean): string {
+  if (ev.type === 'clue') return `🔍 ${formatClueLabel(ev.detail, isSv)}`;
+  if (ev.type === 'wrong_guess') return isSv ? '❌ Fel gissning!' : '❌ Wrong guess!';
+  if (ev.type === 'solved') return isSv ? '✅ Klar!' : '✅ Solved!';
+  if (ev.type === 'surrendered') return isSv ? '🏳️ Gav upp' : '🏳️ Gave up';
+  return '';
+}
+
+function formatFeedText(ev: LiveActivityEvent, isSv: boolean): string {
+  if (ev.type === 'clue') {
+    const label = formatClueLabel(ev.detail, isSv);
+    return isSv ? `öppnade ${label}` : `unlocked ${label}`;
+  }
+  if (ev.type === 'wrong_guess') return isSv ? 'gissade fel' : 'guessed wrong';
+  if (ev.type === 'solved') return isSv ? 'löste frågan!' : 'solved it!';
+  if (ev.type === 'surrendered') return isSv ? 'gav upp' : 'gave up';
+  return '';
 }
 
 export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
@@ -64,6 +105,11 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
 
   const prevSnapshotRef = useRef<typeof snapshot>(null);
   const lastTickSecRef = useRef<number | null>(null);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const popoutTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const [activePopouts, setActivePopouts] = useState<
+    Record<string, { eventId: string; text: string; type: LiveActivityEvent['type'] }>
+  >({});
 
   const joinUrl = useMemo(() => getLiveJoinUrl(code), [code]);
   const hubDisplayUrl = useMemo(() => {
@@ -153,6 +199,63 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
     };
   }, [currentPerson, snapshot?.phase, lang]);
 
+  // Rensa pop-out-timers vid unmount
+  useEffect(() => {
+    return () => {
+      for (const t of popoutTimersRef.current.values()) clearTimeout(t);
+      popoutTimersRef.current.clear();
+    };
+  }, []);
+
+  // Upptäck nya händelser i screenActivityFeed för pop-out-animation från laget
+  useEffect(() => {
+    if (!snapshot || snapshot.phase !== 'question') {
+      seenEventIdsRef.current.clear();
+      setActivePopouts({});
+      return;
+    }
+    const feed = snapshot.screenActivityFeed ?? [];
+    for (const ev of [...feed].reverse()) {
+      if (seenEventIdsRef.current.has(ev.id)) continue;
+      seenEventIdsRef.current.add(ev.id);
+      const text = formatPopoutText(ev, isSv);
+      if (!text) continue;
+      setActivePopouts((prev) => ({
+        ...prev,
+        [ev.teamId]: { eventId: ev.id, text, type: ev.type },
+      }));
+      const prevTimer = popoutTimersRef.current.get(ev.teamId);
+      if (prevTimer) clearTimeout(prevTimer);
+      const timer = setTimeout(() => {
+        setActivePopouts((prev) => {
+          if (prev[ev.teamId]?.eventId !== ev.id) return prev;
+          const next = { ...prev };
+          delete next[ev.teamId];
+          return next;
+        });
+        popoutTimersRef.current.delete(ev.teamId);
+      }, 3600);
+      popoutTimersRef.current.set(ev.teamId, timer);
+    }
+  }, [snapshot?.phase, snapshot?.roundIndex, snapshot?.screenActivityFeed, isSv]);
+
+  // Samla anonyma live-spökgissningar under aktiv fråga
+  const liveAnonymousGhosts: TeamGhostGuessPin[] = useMemo(() => {
+    if (!snapshot || snapshot.phase !== 'question' || !snapshot.screenLiveGhosts) return [];
+    const pins: TeamGhostGuessPin[] = [];
+    for (const g of snapshot.screenLiveGhosts) {
+      const p = peopleById.get(g.personId);
+      if (p) {
+        pins.push({
+          person: p,
+          teamName: g.teamName,
+          teamColor: g.teamColor,
+        });
+      }
+    }
+    return pins;
+  }, [snapshot, peopleById]);
+
   // Samla alla lags spökgissningar för Reveal-kartan
   const teamGhostGuesses: TeamGhostGuessPin[] = useMemo(() => {
     if (!snapshot || snapshot.phase !== 'reveal' || !snapshot.revealDetails) return [];
@@ -225,6 +328,87 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
 
   const spacedCode = snapshot.code.split('').join(' ');
   const maxTimePot = snapshot.roundDurationSeconds * TIME_BONUS_POINTS_PER_SECOND;
+
+  const renderEventTicker = (events: LiveActivityEvent[] | undefined) => {
+    if (!events || events.length === 0) return null;
+    // Kronologisk ordning (äldst -> nyast) så loopen berättar omgångens historia från start
+    const chronological = [...events].reverse();
+    const durationSec = Math.max(18, chronological.length * 4.5);
+
+    const renderCycle = (cycleKey: string) => (
+      <div key={cycleKey} style={{ display: 'inline-flex', alignItems: 'center', gap: '20px', paddingRight: '28px' }}>
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            padding: '3px 10px',
+            borderRadius: '999px',
+            background: '#fbbf24',
+            color: '#0f172a',
+            fontWeight: 900,
+            fontSize: '0.72rem',
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+          }}
+        >
+          ★ START
+        </span>
+        {chronological.map((ev) => (
+          <span
+            key={`${cycleKey}-${ev.id}`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              fontSize: '0.86rem',
+              color: '#e2e8f0',
+              fontWeight: 600,
+            }}
+          >
+            <span
+              style={{
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontVariantNumeric: 'tabular-nums',
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                color: '#94a3b8',
+                padding: '1px 6px',
+                borderRadius: '5px',
+                background: 'rgba(255,255,255,0.08)',
+              }}
+            >
+              {formatElapsedTimestamp(ev.elapsedMs)}
+            </span>
+            <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: ev.teamColor, flexShrink: 0 }} />
+            <strong style={{ color: '#fff', fontWeight: 800 }}>{ev.teamName}</strong>
+            <span style={{ color: '#cbd5e1' }}>{formatFeedText(ev, isSv)}</span>
+            <span style={{ color: 'rgba(255,255,255,0.22)', marginLeft: '6px' }}>•</span>
+          </span>
+        ))}
+      </div>
+    );
+
+    return (
+      <footer
+        style={{
+          background: '#0b1220',
+          borderTop: '1px solid rgba(255,255,255,0.14)',
+          height: '40px',
+          display: 'flex',
+          alignItems: 'center',
+          overflow: 'hidden',
+          flexShrink: 0,
+          zIndex: 1000,
+        }}
+      >
+        <div className="live-ticker-track" style={{ animationDuration: `${durationSec}s` }}>
+          {renderCycle('a')}
+          {renderCycle('b')}
+        </div>
+      </footer>
+    );
+  };
 
   const utilityBar = (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', zIndex: 1100 }}>
@@ -548,106 +732,206 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
           {utilityBar}
         </header>
 
-        {/* Full-bleed karta */}
-        <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
-          <JourneyMap
-            currentPerson={currentPerson}
-            lang={lang}
-            isMobile={false}
-            rightPaddingPx={70}
-            isSolved={false}
-            isSurrendered={false}
-            wrongGuesses={[]}
-            showGhostPins={false}
-            onToggleGhostPins={() => {}}
-            hideControls={true}
-          />
+        {/* Karta + Höger live-sidebar (matchar Reveal-bredden 420px) */}
+        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 420px' }}>
+          <div style={{ position: 'relative', minHeight: 0 }}>
+            <JourneyMap
+              currentPerson={currentPerson}
+              lang={lang}
+              isMobile={false}
+              rightPaddingPx={50}
+              isSolved={false}
+              isSurrendered={false}
+              wrongGuesses={[]}
+              showGhostPins={true}
+              onToggleGhostPins={() => {}}
+              teamGhostGuesses={liveAnonymousGhosts}
+              maskTeamGhostNames={true}
+              fitTeamGhosts={false}
+              hideControls={true}
+            />
 
-          {/* Gratis profil-ledtråd för nu levande personer */}
-          {snapshot.currentPersonIsLiving && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '16px',
-                left: '16px',
-                zIndex: 900,
-                background: 'rgba(255,255,255,0.95)',
-                backdropFilter: 'blur(8px)',
-                borderRadius: '14px',
-                padding: '10px 14px',
-                border: '1.5px solid #0891b2',
-                boxShadow: '0 8px 24px rgba(0,0,0,0.16)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                flexWrap: 'wrap',
-                maxWidth: '520px',
-              }}
-            >
-              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0e7490', textTransform: 'uppercase' }}>
-                {isSv ? '🌟 Nu levande · Gratis profil:' : '🌟 Living · Free profile:'}
-              </span>
-              {freeCategories.map((cat) => {
-                const info = QUIZ_CATEGORIES[cat] || QUIZ_CATEGORIES.other;
-                return (
-                  <span key={cat} style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f172a' }}>
-                    {info.icon} {info[lang] || info.sv}
-                  </span>
-                );
-              })}
-              {freeCitizenship.length > 0 && (
-                <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155' }}>
-                  · {freeCitizenship.slice(0, 2).join(', ')}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Bottenremsa: Lagstatus utan spoilers */}
-        <footer
-          style={{
-            background: '#0f172a',
-            borderTop: '1px solid rgba(255,255,255,0.12)',
-            padding: '10px 20px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '10px',
-            justifyContent: 'center',
-            zIndex: 1000,
-          }}
-        >
-          {snapshot.teams.map((t) => {
-            const solved = t.currentStatus === 'solved';
-            const gaveUp = t.currentStatus === 'surrendered' || t.currentStatus === 'timeout';
-            return (
+            {/* Gratis profil-ledtråd för nu levande personer */}
+            {snapshot.currentPersonIsLiving && (
               <div
-                key={t.id}
                 style={{
+                  position: 'absolute',
+                  top: '16px',
+                  left: '16px',
+                  zIndex: 900,
+                  background: 'rgba(255,255,255,0.95)',
+                  backdropFilter: 'blur(8px)',
+                  borderRadius: '14px',
+                  padding: '10px 14px',
+                  border: '1.5px solid #0891b2',
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.16)',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 14px',
-                  borderRadius: '12px',
-                  background: solved ? 'rgba(22, 163, 74, 0.22)' : gaveUp ? 'rgba(100, 116, 139, 0.25)' : 'rgba(255,255,255,0.08)',
-                  border: `2px solid ${solved ? '#22c55e' : t.color}`,
-                  color: '#fff',
-                  minWidth: '170px',
+                  gap: '8px',
+                  flexWrap: 'wrap',
+                  maxWidth: '520px',
                 }}
               >
-                <span style={{ width: '11px', height: '11px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
-                <span style={{ fontWeight: 800, fontSize: '0.95rem', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {t.name}
+                <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0e7490', textTransform: 'uppercase' }}>
+                  {isSv ? '🌟 Nu levande · Gratis profil:' : '🌟 Living · Free profile:'}
                 </span>
-                <span style={{ fontSize: '0.8rem', color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  {t.currentCluesCount > 0 && <span>🔍{t.currentCluesCount}</span>}
-                  {t.currentWrongCount > 0 && <span>❌{t.currentWrongCount}</span>}
-                  <span>{solved ? '✅' : gaveUp ? '🏳️' : '🤔'}</span>
-                </span>
+                {freeCategories.map((cat) => {
+                  const info = QUIZ_CATEGORIES[cat] || QUIZ_CATEGORIES.other;
+                  return (
+                    <span key={cat} style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f172a' }}>
+                      {info.icon} {info[lang] || info.sv}
+                    </span>
+                  );
+                })}
+                {freeCitizenship.length > 0 && (
+                  <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155' }}>
+                    · {freeCitizenship.slice(0, 2).join(', ')}
+                  </span>
+                )}
               </div>
-            );
-          })}
-        </footer>
+            )}
+          </div>
+
+          {/* Höger live-sidebar: Lagstatus med pop-out + Live-flöde */}
+          <aside
+            style={{
+              background: '#111827',
+              color: '#fff',
+              borderLeft: '1px solid rgba(255,255,255,0.14)',
+              padding: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                {isSv ? `Lag (${snapshot.teams.length})` : `Teams (${snapshot.teams.length})`}
+              </span>
+              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#86efac' }}>
+                {snapshot.teams.filter((t) => t.currentStatus === 'solved').length}/{snapshot.teams.length}{' '}
+                {isSv ? 'klara' : 'solved'}
+              </span>
+            </div>
+
+            {/* Laglista med pop-out-bubbla från aktivt lag */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', flexShrink: 0, maxHeight: '58%' }}>
+              {snapshot.teams.map((t) => {
+                const solved = t.currentStatus === 'solved';
+                const gaveUp = t.currentStatus === 'surrendered' || t.currentStatus === 'timeout';
+                const popout = activePopouts[t.id];
+
+                return (
+                  <div
+                    key={popout ? `${t.id}-${popout.eventId}` : t.id}
+                    className={popout ? 'live-card-flash' : undefined}
+                    style={{
+                      position: 'relative',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      padding: '10px 12px',
+                      borderRadius: '12px',
+                      background: solved
+                        ? 'rgba(22, 163, 74, 0.22)'
+                        : gaveUp
+                        ? 'rgba(100, 116, 139, 0.24)'
+                        : 'rgba(255,255,255,0.07)',
+                      border: `1.5px solid ${solved ? '#22c55e' : popout ? '#fbbf24' : 'rgba(255,255,255,0.12)'}`,
+                      borderLeft: `5px solid ${t.color}`,
+                    }}
+                  >
+                    <span style={{ width: '10px', height: '10px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
+                    <span style={{ fontWeight: 800, fontSize: '1rem', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {t.name}
+                    </span>
+
+                    {popout ? (
+                      <span
+                        key={popout.eventId}
+                        className="live-popout-badge"
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          background:
+                            popout.type === 'solved'
+                              ? '#16a34a'
+                              : popout.type === 'wrong_guess'
+                              ? '#dc2626'
+                              : popout.type === 'clue'
+                              ? '#2563eb'
+                              : '#475569',
+                          color: '#fff',
+                          fontWeight: 900,
+                          fontSize: '0.8rem',
+                          boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {popout.text}
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                        {t.currentCluesCount > 0 && <span>🔍 {t.currentCluesCount}</span>}
+                        {t.currentWrongCount > 0 && <span>❌ {t.currentWrongCount}</span>}
+                        <span style={{ fontSize: '1rem' }}>{solved ? '✅' : gaveUp ? '🏳️' : '🤔'}</span>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Live-händelseflöde i sidofältet */}
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '12px' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '8px' }}>
+                {isSv ? 'Händer just nu' : 'Live Feed'}
+              </div>
+              {(snapshot.screenActivityFeed?.length ?? 0) === 0 ? (
+                <div style={{ fontSize: '0.86rem', color: '#64748b', fontStyle: 'italic' }}>
+                  {isSv ? 'Väntar på första ledtråden eller gissningen...' : 'Waiting for first clue or guess...'}
+                </div>
+              ) : (
+                <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {snapshot.screenActivityFeed!.slice(0, 12).map((ev) => (
+                    <div
+                      key={ev.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '6px 9px',
+                        borderRadius: '9px',
+                        background: 'rgba(255,255,255,0.05)',
+                        fontSize: '0.84rem',
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                          fontVariantNumeric: 'tabular-nums',
+                          fontSize: '0.72rem',
+                          color: '#94a3b8',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {formatElapsedTimestamp(ev.elapsedMs)}
+                      </span>
+                      <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: ev.teamColor, flexShrink: 0 }} />
+                      <span style={{ fontWeight: 800, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {ev.teamName}
+                      </span>
+                      <span style={{ color: '#cbd5e1', whiteSpace: 'nowrap' }}>{formatFeedText(ev, isSv)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+
+        {renderEventTicker(snapshot.screenActivityFeed)}
       </div>
     );
   }
@@ -805,6 +1089,8 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             </div>
           </aside>
         </div>
+
+        {renderEventTicker(snapshot.screenActivityFeed)}
       </div>
     );
   }

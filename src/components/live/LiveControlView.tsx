@@ -15,6 +15,8 @@ import {
   ALLOWED_ROUND_SECONDS,
   DEFAULT_LIVE_ROUNDS,
   DEFAULT_ROUND_SECONDS,
+  MAX_ROUND_SECONDS,
+  MIN_ROUND_SECONDS,
   TIME_BONUS_POINTS_PER_SECOND,
 } from '../../../shared/liveRoom.ts';
 import { generateRandomQuizName } from '../../../shared/randomName.ts';
@@ -353,26 +355,55 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
           </div>
 
           {/* Tid per fråga */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '5px' }}>
                 <Clock size={14} />
                 {isSv ? 'Tid per fråga & tidsbonus' : 'Time per question & time pot'}
               </label>
-              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 700 }}>
-                {TIME_BONUS_POINTS_PER_SECOND} p/s
+              <span style={{ fontSize: '0.76rem', color: 'var(--accent-blue)', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+                {Math.floor(roundSeconds / 60)}:{String(roundSeconds % 60).padStart(2, '0')} · +{roundSeconds * TIME_BONUS_POINTS_PER_SECOND} p ({TIME_BONUS_POINTS_PER_SECOND} p/s)
               </span>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
               {ALLOWED_ROUND_SECONDS.map((sec) => {
                 const active = roundSeconds === sec;
-                const pot = sec * TIME_BONUS_POINTS_PER_SECOND;
                 return (
                   <button key={sec} type="button" onClick={() => setRoundSeconds(sec)} style={chipStyle(active)}>
-                    {sec}s ({pot}p)
+                    {sec}s
                   </button>
                 );
               })}
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '4px' }}>
+                <input
+                  type="number"
+                  min={MIN_ROUND_SECONDS}
+                  max={MAX_ROUND_SECONDS}
+                  step={5}
+                  value={roundSeconds}
+                  onChange={(e) => {
+                    const n = parseInt(e.target.value, 10);
+                    if (Number.isFinite(n)) {
+                      setRoundSeconds(Math.min(MAX_ROUND_SECONDS, Math.max(MIN_ROUND_SECONDS, n)));
+                    }
+                  }}
+                  aria-label={isSv ? 'Egen tid i sekunder' : 'Custom time in seconds'}
+                  style={{
+                    width: '78px',
+                    padding: '6px 8px',
+                    borderRadius: '9px',
+                    border: '1.5px solid var(--border-color)',
+                    fontSize: '0.86rem',
+                    fontWeight: 800,
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                    textAlign: 'center',
+                    outline: 'none',
+                  }}
+                />
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                  {isSv ? `sek (${MIN_ROUND_SECONDS}–${MAX_ROUND_SECONDS})` : `sec (${MIN_ROUND_SECONDS}–${MAX_ROUND_SECONDS})`}
+                </span>
+              </div>
             </div>
           </div>
 
