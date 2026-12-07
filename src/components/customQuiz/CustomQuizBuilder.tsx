@@ -15,6 +15,7 @@ import {
   ListChecks,
   ChevronDown,
   ChevronUp,
+  Users,
 } from 'lucide-react';
 import { loc, type Person, type Tier } from '../../types/person.ts';
 import { createPersonSearchIndex, searchPeopleForgiving } from '../../engine/fuzzySearch.ts';
@@ -41,6 +42,8 @@ interface CustomQuizBuilderProps {
   lang: 'sv' | 'en';
   /** Starta ett quiz direkt (ID). */
   onPlayQuiz: (quizId: string) => void;
+  /** Starta ett live-lagspel från detta quiz. */
+  onHostLiveQuiz?: (quizId: string) => void;
 }
 
 type Tab = 'create' | 'mine';
@@ -70,7 +73,7 @@ function useCopy(): [string | null, (key: string, text: string) => void] {
   return [copied, copy];
 }
 
-export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, onClose, allPeople, lang, onPlayQuiz }) => {
+export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, onClose, allPeople, lang, onPlayQuiz, onHostLiveQuiz }) => {
   const isSv = lang === 'sv';
   const isMobile = useIsMobile();
   const [tab, setTab] = useState<Tab>('create');
@@ -238,6 +241,19 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
             <Play size={15} />
             {isSv ? 'Spela nu' : 'Play now'}
           </button>
+          {onHostLiveQuiz && (
+            <button
+              type="button"
+              onClick={() => {
+                onHostLiveQuiz(quiz.id);
+                onClose();
+              }}
+              style={{ ...btn('secondary'), flex: 1, borderColor: '#1e3a8a', color: '#1e3a8a' }}
+            >
+              <Users size={15} />
+              {isSv ? 'Spela live i lag' : 'Host Live Game'}
+            </button>
+          )}
         </div>
       </div>
     );

@@ -1,0 +1,415 @@
+import { describe, expect, it } from 'vitest';
+import http from 'node:http';
+import {
+  computeLiveRoundScore,
+  computeTimeBonus,
+  isValidRoomCode,
+  normalizeRoomCode,
+  sortLiveStandings,
+  type LiveRoomSnapshot,
+} from '../../../shared/liveRoom.ts';
+import { parseLiveRoute } from '../liveClient.ts';
+import { QuizStore } from '../../../server/db.ts';
+import { createApiHandler } from '../../../server/index.ts';
+import { LiveRoomManager } from '../../../server/liveRooms.ts';
+
+function makeRequest(
+  server: http.Server,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers?: Record<string, string>
+): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const addr = server.address() as { port: number };
+    const payload = body !== undefined ? JSON.stringify(body) : undefined;
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: addr.port,
+        method,
+        path,
+        headers: {
+          ...(payload
+            ? {
+                'Content-Type': 'application/json',
+                'Content-Length': String(Buffer.byteLength(payload)),
+              }
+            : {}),
+          ...(headers ?? {}),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          try {
+            resolve({ status: res.statusCode ?? 500, body: JSON.parse(raw) });
+          } catch {
+            resolve({ status: res.statusCode ?? 500, body: raw });
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function openSseReader(
+  server: http.Server,
+  path: string
+): {
+  events: LiveRoomSnapshot[];
+  waitFor: (pred: (s: LiveRoomSnapshot) => boolean, timeoutMs?: number) => Promise<LiveRoomSnapshot>;
+  close: () => void;
+} {
+  const addr = server.address() as { port: number };
+  const events: LiveRoomSnapshot[] = [];
+  const waiters: Array<{ pred: (s: LiveRoomSnapshot) => boolean; resolve: (s: LiveRoomSnapshot) => void }> = [];
+  let buffer = '';
+
+  const req = http.request(
+    {
+      host: '127.0.0.1',
+      port: addr.port,
+      method: 'GET',
+      path,
+    },
+    (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => {
+        buffer += chunk;
+        let idx: number;
+        while ((idx = buffer.indexOf('\n\n')) !== -1) {
+          const frame = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          for (const line of frame.split('\n')) {
+            if (line.startsWith('data: ')) {
+              const snap = JSON.parse(line.slice(6)) as LiveRoomSnapshot;
+              events.push(snap);
+              for (let i = waiters.length - 1; i >= 0; i--) {
+                const w = waiters[i]!;
+                if (w.pred(snap)) {
+                  waiters.splice(i, 1);
+                  w.resolve(snap);
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+  );
+  req.on('error', () => {});
+  req.end();
+
+  return {
+    events,
+    waitFor: (pred, timeoutMs = 2000) => {
+      const existing = events.find(pred);
+      if (existing) return Promise.resolve(existing);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timed out waiting for SSE event')), timeoutMs);
+        waiters.push({
+          pred,
+          resolve: (s) => {
+            clearTimeout(timer);
+            resolve(s);
+          },
+        });
+      });
+    },
+    close: () => {
+      try {
+        req.destroy();
+      } catch {}
+    },
+  };
+}
+
+describe('shared liveRoom helpers', () => {
+  it('normalizes and validates room codes', () => {
+    expect(normalizeRoomCode(' k7-m4 ')).toBe('K7M4');
+    expect(isValidRoomCode('K7M4')).toBe(true);
+    expect(isValidRoomCode('K7M4AB')).toBe(true);
+    expect(isValidRoomCode('O1IL')).toBe(false); // ambiguous chars O, 1, I, L excluded
+    expect(isValidRoomCode('AB')).toBe(false);
+  });
+
+  it('computes 2 pts/sec time bonus and combined round score', () => {
+    expect(computeTimeBonus(120_000)).toBe(240);
+    expect(computeTimeBonus(45_200)).toBe(90);
+    expect(computeTimeBonus(0)).toBe(0);
+    expect(computeTimeBonus(-500)).toBe(0);
+
+    // Standard (1000) - profile (75) - 1 wrong (100) = 825 base + 200 time = 1025
+    expect(computeLiveRoundScore('standard', ['profile'], 1, 100_000)).toEqual({
+      baseScore: 825,
+      timeBonus: 200,
+      totalScore: 1025,
+    });
+
+    // Base score floors at 100, time bonus adds on top
+    expect(computeLiveRoundScore('standard', ['profile', 'occupation', 'works', 'wikiSummary', 'portrait'], 5, 10_000)).toEqual({
+      baseScore: 100,
+      timeBonus: 20,
+      totalScore: 120,
+    });
+  });
+
+  it('sorts standings by totalScore DESC, solvedCount DESC, totalSolveMs ASC, joinedAt ASC', () => {
+    const sorted = sortLiveStandings([
+      { id: 'slow', totalScore: 1000, solvedCount: 1, totalSolveMs: 12000, joinedAt: 100 },
+      { id: 'fast', totalScore: 1000, solvedCount: 1, totalSolveMs: 5000, joinedAt: 200 },
+      { id: 'top', totalScore: 1500, solvedCount: 2, totalSolveMs: 25000, joinedAt: 300 },
+    ]);
+    expect(sorted.map((t) => t.id)).toEqual(['top', 'fast', 'slow']);
+  });
+});
+
+describe('liveClient route parsing', () => {
+  it('parses /live routes and leaves non-live paths null', () => {
+    expect(parseLiveRoute('/live')).toEqual({ view: 'hub', presetQuizId: null });
+    expect(parseLiveRoute('/live/', '?quiz=abc12345')).toEqual({ view: 'hub', presetQuizId: 'abc12345' });
+    expect(parseLiveRoute('/live/k7m4')).toEqual({ view: 'team', code: 'K7M4' });
+    expect(parseLiveRoute('/live/K7M4/screen')).toEqual({ view: 'screen', code: 'K7M4' });
+    expect(parseLiveRoute('/live/k7m4/host', '?token=tok123')).toEqual({
+      view: 'host',
+      code: 'K7M4',
+      tokenFromUrl: 'tok123',
+    });
+    expect(parseLiveRoute('/')).toBeNull();
+    expect(parseLiveRoute('/q/abc12345')).toBeNull();
+  });
+});
+
+describe('LiveRoomManager + HTTP/SSE API integration', () => {
+  it('runs full multiplayer lifecycle with role-scoped SSE, living free clue, auto-end, pause/resume, claim, and persistence', async () => {
+    let fakeNow = 1_000_000;
+    const store = new QuizStore(':memory:');
+    const personTiers = new Map([
+      ['Q762', 'standard'], // deceased
+      ['Q22686', 'hard'], // living
+      ['Q937', 'standard'], // guess distractor
+    ]);
+
+    const handler = createApiHandler(store, {
+      personTiers,
+      writesPerHour: 0,
+      now: () => fakeNow,
+      autoEndDelayMs: 40,
+    });
+    const server = http.createServer(handler);
+    await new Promise<void>((res) => server.listen(0, res));
+
+    const readers: Array<{ close: () => void }> = [];
+
+    try {
+      // 1. Create live room with 2 questions (second is living)
+      const createRes = await makeRequest(server, 'POST', '/api/live/rooms', {
+        name: 'Friday Quiz Night',
+        personIds: ['Q762', 'Q22686'],
+        livingPersonIds: ['Q22686'],
+        roundDurationSeconds: 120,
+      });
+      expect(createRes.status).toBe(201);
+      const { code, hostToken } = createRes.body;
+      expect(isValidRoomCode(code)).toBe(true);
+
+      // 2. Public room info
+      const infoRes = await makeRequest(server, 'GET', `/api/live/rooms/${code}`);
+      expect(infoRes.status).toBe(200);
+      expect(infoRes.body.name).toBe('Friday Quiz Night');
+
+      // 3. Join two teams
+      const join1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Team Alpha' });
+      const join2 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Team Beta' });
+      expect(join1.status).toBe(201);
+      expect(join2.status).toBe(201);
+      expect(join1.body.pin).toMatch(/^\d{4}$/);
+      expect(join1.body.snapshot.selfTeam.color).not.toBe(join2.body.snapshot.selfTeam.color);
+
+      // 4. Open SSE streams for screen, host, and team1
+      const screenStream = openSseReader(server, `/api/live/rooms/${code}/stream?role=screen`);
+      const hostStream = openSseReader(server, `/api/live/rooms/${code}/stream?role=host&token=${hostToken}`);
+      const team1Stream = openSseReader(server, `/api/live/rooms/${code}/stream?role=team&token=${join1.body.teamToken}`);
+      readers.push(screenStream, hostStream, team1Stream);
+
+      const initialScreen = await screenStream.waitFor((s) => s.phase === 'lobby');
+      expect(initialScreen.currentPersonId).toBeNull();
+      expect(initialScreen.teams.length).toBe(2);
+
+      // 5. Start game
+      const startRes = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'start' },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(startRes.status).toBe(200);
+
+      const qScreen = await screenStream.waitFor((s) => s.phase === 'question' && s.roundIndex === 0);
+      expect(qScreen.currentPersonId).toBe('Q762');
+      expect(qScreen.revealDetails).toBeUndefined(); // Screen must NOT see wrongGuessIds/details mid-question
+
+      // 6. Team 1 buys occupation (-150), guesses wrong twice (duplicate Q937 ignored), then solves after 10s
+      fakeNow += 10_000;
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/clue`,
+        { clue: 'occupation' },
+        { 'X-Live-Token': join1.body.teamToken }
+      );
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/guess`,
+        { personId: 'Q937' },
+        { 'X-Live-Token': join1.body.teamToken }
+      );
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/guess`,
+        { personId: 'Q937' }, // duplicate wrong guess -> no extra penalty
+        { 'X-Live-Token': join1.body.teamToken }
+      );
+
+      // Host stream sees live wrong guess & activity feed
+      const hostMid = await hostStream.waitFor((s) => (s.activityFeed?.some((e) => e.type === 'wrong_guess') ?? false));
+      expect(hostMid.hostTeams?.find((t) => t.teamId === join1.body.teamId)?.wrongGuessIds).toEqual(['Q937']);
+
+      const solve1 = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/guess`,
+        { personId: 'Q762' },
+        { 'X-Live-Token': join1.body.teamToken }
+      );
+      expect(solve1.status).toBe(200);
+      // 1000 - 150 (occupation) - 100 (1 wrong) = 750 base + 110s * 2 (220) = 970
+      expect(solve1.body.selfTeam.currentRound.baseScore).toBe(750);
+      expect(solve1.body.selfTeam.currentRound.timeBonus).toBe(220);
+      expect(solve1.body.selfTeam.currentRound.roundScore).toBe(970);
+
+      // 7. Team 2 surrenders -> auto-end triggers transition to reveal!
+      const surr2 = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/surrender`,
+        {},
+        { 'X-Live-Token': join2.body.teamToken }
+      );
+      expect(surr2.status).toBe(200);
+
+      const revealScreen = await screenStream.waitFor((s) => s.phase === 'reveal' && s.roundIndex === 0);
+      expect(revealScreen.revealDetails?.find((d) => d.teamId === join1.body.teamId)?.wrongGuessIds).toEqual(['Q937']);
+
+      // 8. Host advances reveal -> leaderboard -> next_round (living person Q22686)
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'show_leaderboard' },
+        { 'X-Live-Token': hostToken }
+      );
+      await screenStream.waitFor((s) => s.phase === 'leaderboard');
+
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'next_round' },
+        { 'X-Live-Token': hostToken }
+      );
+      const q2Screen = await screenStream.waitFor((s) => s.phase === 'question' && s.roundIndex === 1);
+      expect(q2Screen.currentPersonId).toBe('Q22686');
+      expect(q2Screen.currentPersonIsLiving).toBe(true);
+
+      // 9. Claim Team 1 with wrong PIN -> 403, valid PIN -> 200 & new token
+      const badClaim = await makeRequest(server, 'POST', `/api/live/rooms/${code}/claim`, {
+        teamId: join1.body.teamId,
+        pin: '9999',
+      });
+      if (join1.body.pin !== '9999') expect(badClaim.status).toBe(403);
+
+      const goodClaim = await makeRequest(server, 'POST', `/api/live/rooms/${code}/claim`, {
+        teamId: join1.body.teamId,
+        pin: join1.body.pin,
+      });
+      expect(goodClaim.status).toBe(200);
+      const newTeam1Token = goodClaim.body.teamToken;
+
+      // 10. Living person free 'profile' clue costs 0 pts, pause/resume +30s works, then solve
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/clue`,
+        { clue: 'profile' },
+        { 'X-Live-Token': newTeam1Token }
+      );
+
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'pause' },
+        { 'X-Live-Token': hostToken }
+      );
+      fakeNow += 5_000;
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'resume' },
+        { 'X-Live-Token': hostToken }
+      );
+
+      const solve2 = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/guess`,
+        { personId: 'Q22686' },
+        { 'X-Live-Token': newTeam1Token }
+      );
+      expect(solve2.status).toBe(200);
+      // Q22686 is 'hard' (1200 base), profile was free -> 1200 base + 240 time = 1440
+      expect(solve2.body.selfTeam.currentRound.baseScore).toBe(1200);
+      expect(solve2.body.selfTeam.currentRound.roundScore).toBe(1440);
+
+      // 11. End round early & show final podium
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'end_round' },
+        { 'X-Live-Token': hostToken }
+      );
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'show_leaderboard' },
+        { 'X-Live-Token': hostToken }
+      );
+      const finishedScreen = await screenStream.waitFor((s) => s.phase === 'finished');
+      expect(finishedScreen.roundHistory?.length).toBe(2);
+
+      // 12. SQLite persistence check: fresh LiveRoomManager restores the room
+      const restored = new LiveRoomManager(store, { personTiers, now: () => fakeNow });
+      expect(restored.getPublicInfo(code)?.name).toBe('Friday Quiz Night');
+      expect(restored.getSnapshot(code, 'screen').phase).toBe('finished');
+      restored.dispose();
+    } finally {
+      for (const r of readers) r.close();
+      handler.dispose();
+      await new Promise<void>((res) => server.close(() => res()));
+      store.close();
+    }
+  });
+});

@@ -58,6 +58,12 @@ export class QuizStore {
         created_at    TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_scores_quiz_rank ON scores (quiz_id, total_score DESC, created_at ASC);
+      CREATE TABLE IF NOT EXISTS live_rooms (
+        code        TEXT PRIMARY KEY,
+        state_json  TEXT NOT NULL,
+        updated_at  INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_live_rooms_updated ON live_rooms (updated_at);
     `);
   }
 
@@ -133,6 +139,34 @@ export class QuizStore {
       solvedCount: Number(r.solved_count),
       createdAt: r.created_at,
     }));
+  }
+
+  saveLiveRoom(code: string, stateJson: string, updatedAt: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO live_rooms (code, state_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(code) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`
+      )
+      .run(code, stateJson, updatedAt);
+  }
+
+  loadActiveLiveRooms(minUpdatedAt: number): Array<{ code: string; stateJson: string; updatedAt: number }> {
+    const rows = this.db
+      .prepare('SELECT code, state_json, updated_at FROM live_rooms WHERE updated_at >= ? ORDER BY updated_at DESC')
+      .all(minUpdatedAt) as Array<{ code: string; state_json: string; updated_at: number }>;
+    return rows.map((r) => ({
+      code: r.code,
+      stateJson: r.state_json,
+      updatedAt: Number(r.updated_at),
+    }));
+  }
+
+  pruneExpiredLiveRooms(minUpdatedAt: number): void {
+    this.db.prepare('DELETE FROM live_rooms WHERE updated_at < ?').run(minUpdatedAt);
+  }
+
+  deleteLiveRoom(code: string): void {
+    this.db.prepare('DELETE FROM live_rooms WHERE code = ?').run(code);
   }
 
   close(): void {

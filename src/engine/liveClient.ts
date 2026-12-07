@@ -1,0 +1,268 @@
+/**
+ * Klientbibliotek för Live Team Mode (/live): routing, REST-anrop, QR-kod och localStorage-sessioner.
+ */
+
+import QRCode from 'qrcode';
+import type { ClueType } from '../../shared/scoring.ts';
+import {
+  isValidRoomCode,
+  normalizeRoomCode,
+  type CreateLiveRoomRequest,
+  type CreateLiveRoomResponse,
+  type HostActionRequest,
+  type JoinLiveTeamResponse,
+  type LiveRoomPublicInfo,
+  type LiveRoomSnapshot,
+} from '../../shared/liveRoom.ts';
+import { isValidQuizId } from '../../shared/customQuiz.ts';
+import { readStorageJson, writeStorageJson } from './safeStorage.ts';
+
+export type LiveRoute =
+  | { view: 'hub'; presetQuizId: string | null }
+  | { view: 'team'; code: string }
+  | { view: 'screen'; code: string }
+  | { view: 'host'; code: string; tokenFromUrl: string | null };
+
+const API_BASE = '/api/live/rooms';
+const HOST_SESSIONS_KEY = 'livslinjen_live_hosts_v1';
+const TEAM_SESSIONS_KEY = 'livslinjen_live_teams_v1';
+const RECENT_ROOMS_KEY = 'livslinjen_live_recent_v1';
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function parseLiveRoute(pathname: string, search = ''): LiveRoute | null {
+  const cleanPath = pathname.replace(/\/+$/, '') || '/';
+  if (cleanPath === '/live') {
+    const params = new URLSearchParams(search);
+    const q = params.get('quiz');
+    return { view: 'hub', presetQuizId: q && isValidQuizId(q) ? q : null };
+  }
+
+  const m = /^\/live\/([^/?#]+)(?:\/(screen|host))?$/i.exec(cleanPath);
+  if (!m) return null;
+
+  const code = normalizeRoomCode(decodeURIComponent(m[1]!));
+  if (!isValidRoomCode(code)) return null;
+
+  const sub = m[2]?.toLowerCase();
+  if (sub === 'screen') {
+    return { view: 'screen', code };
+  }
+  if (sub === 'host') {
+    const params = new URLSearchParams(search);
+    const token = params.get('token');
+    return { view: 'host', code, tokenFromUrl: token && token.trim() ? token.trim() : null };
+  }
+  return { view: 'team', code };
+}
+
+export function getLiveHubUrl(): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}/live`;
+}
+
+export function getLiveJoinUrl(code: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}/live/${encodeURIComponent(normalizeRoomCode(code))}`;
+}
+
+export function getLiveScreenUrl(code: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}/live/${encodeURIComponent(normalizeRoomCode(code))}/screen`;
+}
+
+export function getLiveHostUrl(code: string, hostToken?: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const base = `${origin}/live/${encodeURIComponent(normalizeRoomCode(code))}/host`;
+  return hostToken ? `${base}?token=${encodeURIComponent(hostToken)}` : base;
+}
+
+export async function generateQrDataUrl(text: string): Promise<string> {
+  return QRCode.toDataURL(text, {
+    margin: 2,
+    width: 320,
+    color: {
+      dark: '#1e293b',
+      light: '#ffffff',
+    },
+  });
+}
+
+async function liveRequest<T>(path: string, init?: RequestInit, token?: string): Promise<T> {
+  let res: Response;
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(init?.headers as Record<string, string> | undefined),
+    };
+    if (token) headers['X-Live-Token'] = token;
+    res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch {
+    throw new Error('network');
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {}
+  if (!res.ok) {
+    const msg =
+      body && typeof body === 'object' && 'error' in body
+        ? String((body as { error: unknown }).error)
+        : `HTTP ${res.status}`;
+    const err = new Error(msg) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return body as T;
+}
+
+export function createLiveRoom(req: CreateLiveRoomRequest): Promise<CreateLiveRoomResponse> {
+  return liveRequest<CreateLiveRoomResponse>('', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+}
+
+export function fetchLiveRoomInfo(code: string): Promise<LiveRoomPublicInfo> {
+  return liveRequest<LiveRoomPublicInfo>(`/${encodeURIComponent(normalizeRoomCode(code))}`);
+}
+
+export function joinLiveRoom(code: string, name: string, color?: string): Promise<JoinLiveTeamResponse> {
+  return liveRequest<JoinLiveTeamResponse>(`/${encodeURIComponent(normalizeRoomCode(code))}/join`, {
+    method: 'POST',
+    body: JSON.stringify({ name, color }),
+  });
+}
+
+export function claimLiveTeam(code: string, teamId: string, pin: string): Promise<JoinLiveTeamResponse> {
+  return liveRequest<JoinLiveTeamResponse>(`/${encodeURIComponent(normalizeRoomCode(code))}/claim`, {
+    method: 'POST',
+    body: JSON.stringify({ teamId, pin }),
+  });
+}
+
+export function sendTeamClue(code: string, teamToken: string, clue: ClueType): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/team/clue`,
+    { method: 'POST', body: JSON.stringify({ clue }) },
+    teamToken
+  );
+}
+
+export function sendTeamGuess(code: string, teamToken: string, personId: string): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/team/guess`,
+    { method: 'POST', body: JSON.stringify({ personId }) },
+    teamToken
+  );
+}
+
+export function sendTeamSurrender(code: string, teamToken: string): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/team/surrender`,
+    { method: 'POST', body: JSON.stringify({}) },
+    teamToken
+  );
+}
+
+export function sendHostAction(
+  code: string,
+  hostToken: string,
+  action: HostActionRequest
+): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/host/action`,
+    { method: 'POST', body: JSON.stringify(action) },
+    hostToken
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sessionshantering i localStorage
+// ---------------------------------------------------------------------------
+
+interface StoredHostEntry {
+  hostToken: string;
+  name: string;
+  savedAt: number;
+}
+
+export interface StoredTeamSession {
+  teamId: string;
+  teamToken: string;
+  pin: string;
+  teamName: string;
+  savedAt: number;
+}
+
+export interface RecentLiveRoom {
+  code: string;
+  name: string;
+  role: 'host' | 'team';
+  savedAt: number;
+}
+
+function pruneExpiredMap<T extends { savedAt: number }>(map: Record<string, T>): Record<string, T> {
+  const cutoff = Date.now() - SESSION_TTL_MS;
+  const next: Record<string, T> = {};
+  for (const [k, v] of Object.entries(map)) {
+    if (v && typeof v.savedAt === 'number' && v.savedAt >= cutoff) {
+      next[k] = v;
+    }
+  }
+  return next;
+}
+
+export function saveHostSession(code: string, hostToken: string, name: string): void {
+  const norm = normalizeRoomCode(code);
+  const current = pruneExpiredMap(readStorageJson<Record<string, StoredHostEntry>>(HOST_SESSIONS_KEY, {}));
+  current[norm] = { hostToken, name, savedAt: Date.now() };
+  writeStorageJson(HOST_SESSIONS_KEY, current);
+  rememberRecentLiveRoom({ code: norm, name, role: 'host' });
+}
+
+export function loadHostToken(code: string): string | null {
+  const norm = normalizeRoomCode(code);
+  const current = pruneExpiredMap(readStorageJson<Record<string, StoredHostEntry>>(HOST_SESSIONS_KEY, {}));
+  return current[norm]?.hostToken ?? null;
+}
+
+export function saveTeamSession(
+  code: string,
+  session: Omit<StoredTeamSession, 'savedAt'>,
+  roomName?: string
+): void {
+  const norm = normalizeRoomCode(code);
+  const current = pruneExpiredMap(readStorageJson<Record<string, StoredTeamSession>>(TEAM_SESSIONS_KEY, {}));
+  current[norm] = { ...session, savedAt: Date.now() };
+  writeStorageJson(TEAM_SESSIONS_KEY, current);
+  rememberRecentLiveRoom({ code: norm, name: roomName ?? norm, role: 'team' });
+}
+
+export function loadTeamSession(code: string): StoredTeamSession | null {
+  const norm = normalizeRoomCode(code);
+  const current = pruneExpiredMap(readStorageJson<Record<string, StoredTeamSession>>(TEAM_SESSIONS_KEY, {}));
+  return current[norm] ?? null;
+}
+
+export function clearTeamSession(code: string): void {
+  const norm = normalizeRoomCode(code);
+  const current = readStorageJson<Record<string, StoredTeamSession>>(TEAM_SESSIONS_KEY, {});
+  delete current[norm];
+  writeStorageJson(TEAM_SESSIONS_KEY, current);
+}
+
+export function rememberRecentLiveRoom(entry: Omit<RecentLiveRoom, 'savedAt'>): void {
+  const cutoff = Date.now() - SESSION_TTL_MS;
+  const list = readStorageJson<RecentLiveRoom[]>(RECENT_ROOMS_KEY, []).filter(
+    (r) => r && r.savedAt >= cutoff && !(r.code === entry.code && r.role === entry.role)
+  );
+  const next: RecentLiveRoom[] = [{ ...entry, savedAt: Date.now() }, ...list].slice(0, 10);
+  writeStorageJson(RECENT_ROOMS_KEY, next);
+}
+
+export function loadRecentLiveRooms(): RecentLiveRoom[] {
+  const cutoff = Date.now() - SESSION_TTL_MS;
+  return readStorageJson<RecentLiveRoom[]>(RECENT_ROOMS_KEY, []).filter(
+    (r) => r && typeof r.savedAt === 'number' && r.savedAt >= cutoff && isValidRoomCode(r.code)
+  );
+}

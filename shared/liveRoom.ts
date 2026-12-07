@@ -1,0 +1,245 @@
+/**
+ * Delade typer, konstanter och poängregler för Live Team Mode (/live).
+ *
+ * Delas mellan klienten (src/) och API-servern (server/), så filen får inte ha några
+ * beroenden utanför shared/ och måste vara kompatibel med Node 22 --experimental-strip-types.
+ */
+
+import { computeRoundScore, type ClueType } from './scoring.ts';
+
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_LENGTH = 4;
+export const ROOM_CODE_RE = /^[A-HJ-NP-Z2-9]{4,6}$/;
+
+export const MIN_LIVE_ROUNDS = 1;
+export const MAX_LIVE_ROUNDS = 20;
+export const DEFAULT_LIVE_ROUNDS = 8;
+
+export const ALLOWED_ROUND_SECONDS = [60, 90, 120, 180] as const;
+export const DEFAULT_ROUND_SECONDS = 120;
+export const MIN_ROUND_SECONDS = 30;
+export const MAX_ROUND_SECONDS = 300;
+
+export const TIME_BONUS_POINTS_PER_SECOND = 2;
+export const AUTO_END_DELAY_MS = 2000;
+
+export const MAX_TEAMS_PER_ROOM = 30;
+export const MAX_TEAM_NAME_LENGTH = 28;
+
+export const TEAM_COLORS: readonly string[] = [
+  '#2563eb',
+  '#dc2626',
+  '#16a34a',
+  '#d97706',
+  '#9333ea',
+  '#0891b2',
+  '#db2777',
+  '#4f46e5',
+  '#ea580c',
+  '#0d9488',
+  '#65a30d',
+  '#be123c',
+];
+
+export type LivePhase = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'finished';
+export type TeamRoundStatus = 'thinking' | 'solved' | 'surrendered' | 'timeout';
+export type LiveRole = 'screen' | 'host' | 'team';
+
+export interface LiveTeamPublic {
+  id: string;
+  name: string;
+  color: string;
+  totalScore: number;
+  solvedCount: number;
+  totalSolveMs: number;
+  rank: number;
+  prevRank: number | null;
+  currentStatus: TeamRoundStatus;
+  currentCluesCount: number;
+  currentWrongCount: number;
+  lastRoundScore?: number;
+  lastRoundBaseScore?: number;
+  lastRoundTimeBonus?: number;
+  lastRoundSolved?: boolean;
+}
+
+export interface LiveTeamRevealDetail {
+  teamId: string;
+  teamName: string;
+  teamColor: string;
+  status: TeamRoundStatus;
+  cluesUsed: ClueType[];
+  wrongGuessIds: string[];
+  baseScore: number;
+  timeBonus: number;
+  roundScore: number;
+  solveMs: number | null;
+}
+
+export interface LiveHostTeamDetail extends LiveTeamRevealDetail {
+  pin: string;
+  totalScore: number;
+  solvedCount: number;
+  rank: number;
+}
+
+export interface LiveActivityEvent {
+  id: string;
+  at: number;
+  teamId: string;
+  teamName: string;
+  teamColor: string;
+  type: 'joined' | 'clue' | 'wrong_guess' | 'solved' | 'surrendered' | 'kicked';
+  detail?: string;
+}
+
+export interface LiveSelfRoundHistoryEntry {
+  roundIndex: number;
+  personId: string;
+  status: TeamRoundStatus;
+  baseScore: number;
+  timeBonus: number;
+  roundScore: number;
+  solveMs: number | null;
+}
+
+export interface LiveSelfTeamState {
+  id: string;
+  name: string;
+  color: string;
+  pin: string;
+  totalScore: number;
+  solvedCount: number;
+  rank: number;
+  prevRank: number | null;
+  currentRound: {
+    status: TeamRoundStatus;
+    purchasedClues: ClueType[];
+    wrongGuessIds: string[];
+    baseScore: number;
+    timeBonus: number;
+    roundScore: number;
+    solveMs: number | null;
+  };
+  history: LiveSelfRoundHistoryEntry[];
+}
+
+export interface LiveRoundHistorySummary {
+  roundIndex: number;
+  personId: string;
+  solvedCount: number;
+  totalTeams: number;
+}
+
+export interface LiveRoomSnapshot {
+  code: string;
+  name: string;
+  phase: LivePhase;
+  role: LiveRole;
+  serverNow: number;
+  roundIndex: number;
+  totalRounds: number;
+  roundDurationSeconds: number;
+  roundStartedAt: number | null;
+  roundEndsAt: number | null;
+  pausedAt: number | null;
+  remainingMs: number;
+  autoEndAt: number | null;
+  currentPersonId: string | null;
+  currentPersonIsLiving: boolean;
+  teams: LiveTeamPublic[];
+  revealDetails?: LiveTeamRevealDetail[];
+  hostTeams?: LiveHostTeamDetail[];
+  activityFeed?: LiveActivityEvent[];
+  selfTeam?: LiveSelfTeamState;
+  roundHistory?: LiveRoundHistorySummary[];
+}
+
+export interface LiveRoomPublicInfo {
+  code: string;
+  name: string;
+  phase: LivePhase;
+  totalRounds: number;
+  roundDurationSeconds: number;
+  teams: Array<{ id: string; name: string; color: string }>;
+}
+
+export interface CreateLiveRoomRequest {
+  name?: string;
+  personIds: string[];
+  livingPersonIds?: string[];
+  roundDurationSeconds?: number;
+}
+
+export interface CreateLiveRoomResponse {
+  code: string;
+  hostToken: string;
+  name: string;
+  totalRounds: number;
+  roundDurationSeconds: number;
+}
+
+export interface JoinLiveTeamResponse {
+  teamId: string;
+  teamToken: string;
+  pin: string;
+  snapshot: LiveRoomSnapshot;
+}
+
+export interface HostActionRequest {
+  action:
+    | 'start'
+    | 'pause'
+    | 'resume'
+    | 'add_time'
+    | 'end_round'
+    | 'show_leaderboard'
+    | 'next_round'
+    | 'kick_team';
+  teamId?: string;
+  seconds?: number;
+}
+
+export function normalizeRoomCode(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\s-]+/g, '').trim().toUpperCase();
+}
+
+export function isValidRoomCode(raw: unknown): raw is string {
+  return typeof raw === 'string' && ROOM_CODE_RE.test(raw);
+}
+
+export function isValidTeamPin(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^\d{4}$/.test(raw);
+}
+
+export function computeTimeBonus(remainingMs: number): number {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return 0;
+  return Math.max(0, Math.round((remainingMs / 1000) * TIME_BONUS_POINTS_PER_SECOND));
+}
+
+export function computeLiveRoundScore(
+  tier: string,
+  purchasedClues: Iterable<ClueType>,
+  wrongGuessesCount: number,
+  remainingMs: number
+): { baseScore: number; timeBonus: number; totalScore: number } {
+  const baseScore = computeRoundScore(tier, purchasedClues, wrongGuessesCount);
+  const timeBonus = computeTimeBonus(remainingMs);
+  return {
+    baseScore,
+    timeBonus,
+    totalScore: baseScore + timeBonus,
+  };
+}
+
+export function sortLiveStandings<
+  T extends { totalScore: number; solvedCount: number; totalSolveMs: number; joinedAt: number }
+>(teams: T[]): T[] {
+  return [...teams].sort((a, b) => {
+    if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+    if (b.solvedCount !== a.solvedCount) return b.solvedCount - a.solvedCount;
+    if (a.totalSolveMs !== b.totalSolveMs) return a.totalSolveMs - b.totalSolveMs;
+    return a.joinedAt - b.joinedAt;
+  });
+}

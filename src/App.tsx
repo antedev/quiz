@@ -4,6 +4,7 @@ import { PersonCard } from './components/PersonCard.tsx';
 import { GeoGuesserView } from './components/GeoGuesserView.tsx';
 import { Search, Shuffle, Users, ChevronDown, LayoutGrid, Clock, Compass, Pencil, SlidersHorizontal, Globe, X } from 'lucide-react';
 import { fetchCustomQuiz, parseQuizIdFromPath, type CustomQuiz } from './engine/customQuiz.ts';
+import { parseLiveRoute, type LiveRoute } from './engine/liveClient.ts';
 import { CENTURY_OPTIONS, yearInCentury } from './engine/filters.ts';
 import { hydratePeopleDataset, type CompactPeopleDataset } from './engine/dataset.ts';
 import { useIsMobile } from './hooks/useMediaQuery.ts';
@@ -21,6 +22,9 @@ const TimelineView = lazy(() =>
 );
 const CustomQuizBuilder = lazy(() =>
   import('./components/customQuiz/CustomQuizBuilder.tsx').then((m) => ({ default: m.CustomQuizBuilder }))
+);
+const LiveApp = lazy(() =>
+  import('./components/live/LiveApp.tsx').then((m) => ({ default: m.LiveApp }))
 );
 
 import { loadAppState, saveAppState } from './engine/sessionPersistence.ts';
@@ -61,10 +65,33 @@ export const App: React.FC = () => {
   const [customQuizToPlay, setCustomQuizToPlay] = useState<{ quiz: CustomQuiz; startNonce: number } | null>(null);
   const [customQuizError, setCustomQuizError] = useState<string | null>(null);
 
-  // Känner av /q/<id> vid start och historiknavigering
+  // Live Team Mode (/live, /live/<CODE>, /live/<CODE>/screen, /live/<CODE>/host)
+  const [liveRoute, setLiveRoute] = useState<LiveRoute | null>(() =>
+    typeof window !== 'undefined' ? parseLiveRoute(window.location.pathname, window.location.search) : null
+  );
+
+  const navigateToLive = (path: string) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', path);
+      setLiveRoute(parseLiveRoute(window.location.pathname, window.location.search));
+    }
+  };
+
+  const handleExitLive = () => {
+    setLiveRoute(null);
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/live')) {
+      window.history.pushState(null, '', '/');
+    }
+  };
+
+  // Känner av /q/<id> och /live* vid start och historiknavigering
   useEffect(() => {
     const handleUrl = () => {
       if (typeof window === 'undefined') return;
+      const live = parseLiveRoute(window.location.pathname, window.location.search);
+      setLiveRoute(live);
+      if (live) return;
+
       const qId = parseQuizIdFromPath(window.location.pathname);
       if (qId) {
         fetchCustomQuiz(qId)
@@ -240,6 +267,21 @@ export const App: React.FC = () => {
         <h2>{isSv ? 'Ett fel uppstod vid inläsning' : 'An error occurred while loading'}</h2>
         <p>{error}</p>
       </div>
+    );
+  }
+
+  if (liveRoute) {
+    return (
+      <Suspense fallback={null}>
+        <LiveApp
+          route={liveRoute}
+          allPeople={people}
+          lang={lang}
+          onToggleLang={() => setLang((prev) => (prev === 'sv' ? 'en' : 'sv'))}
+          onNavigate={navigateToLive}
+          onExitLive={handleExitLive}
+        />
+      </Suspense>
     );
   }
 
@@ -1465,6 +1507,10 @@ export const App: React.FC = () => {
             allPeople={people}
             lang={lang}
             onPlayQuiz={(quizId) => handlePlayCustomQuiz(quizId)}
+            onHostLiveQuiz={(quizId) => {
+              setIsQuizBuilderOpen(false);
+              navigateToLive(`/live?quiz=${encodeURIComponent(quizId)}`);
+            }}
           />
         </Suspense>
       )}

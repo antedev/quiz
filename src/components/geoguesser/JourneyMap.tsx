@@ -8,16 +8,25 @@ export interface JourneyMapHandle {
   focusPerson: (person: Person) => void;
 }
 
+export interface TeamGhostGuessPin {
+  person: Person;
+  teamName: string;
+  teamColor: string;
+}
+
 interface JourneyMapProps {
   currentPerson: Person;
   lang: Lang;
   isMobile: boolean;
   bottomOffsetPx?: number;
+  rightPaddingPx?: number;
   isSolved: boolean;
   isSurrendered: boolean;
   wrongGuesses: Person[];
   showGhostPins: boolean;
   onToggleGhostPins: () => void;
+  teamGhostGuesses?: TeamGhostGuessPin[];
+  hideControls?: boolean;
 }
 
 function getGeodesicPath(p1: [number, number], p2: [number, number], numPoints = 30): [number, number][] {
@@ -81,11 +90,14 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
       lang,
       isMobile,
       bottomOffsetPx = 78,
+      rightPaddingPx = 390,
       isSolved,
       isSurrendered,
       wrongGuesses,
       showGhostPins,
       onToggleGhostPins,
+      teamGhostGuesses,
+      hideControls = false,
     },
     ref
   ) => {
@@ -108,7 +120,7 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
             const bounds = L.latLngBounds([b, d]).pad(isMobile ? 0.65 : 0.8);
             map.fitBounds(bounds, {
               paddingTopLeft: isMobile ? [24, 84] : [70, 70],
-              paddingBottomRight: isMobile ? [24, bottomOffsetPx + 24] : [390, 70],
+              paddingBottomRight: isMobile ? [24, bottomOffsetPx + 24] : [rightPaddingPx, 70],
               maxZoom: 5.2,
               animate: true,
             });
@@ -119,7 +131,7 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
           }
         },
       }),
-      [isMobile, bottomOffsetPx]
+      [isMobile, bottomOffsetPx, rightPaddingPx]
     );
 
     // Initiera Leaflet-kartan
@@ -137,7 +149,9 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
         wheelPxPerZoomLevel: 180,
       });
 
-      L.control.zoom({ position: 'bottomleft' }).addTo(map);
+      if (!hideControls) {
+        L.control.zoom({ position: 'bottomleft' }).addTo(map);
+      }
 
       const topoLayer = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
@@ -154,16 +168,18 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
 
       topoLayer.addTo(map);
 
-      L.control
-        .layers(
-          {
-            '🗺️ Atlas (Esri)': topoLayer,
-            '🌐 Standard (OSM)': osmLayer,
-          },
-          undefined,
-          { position: 'bottomright' }
-        )
-        .addTo(map);
+      if (!hideControls) {
+        L.control
+          .layers(
+            {
+              '🗺️ Atlas (Esri)': topoLayer,
+              '🌐 Standard (OSM)': osmLayer,
+            },
+            undefined,
+            { position: 'bottomright' }
+          )
+          .addTo(map);
+      }
 
       const ghostLayerGroup = L.layerGroup().addTo(map);
       const layerGroup = L.layerGroup().addTo(map);
@@ -300,7 +316,7 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
             const bounds = L.latLngBounds([birthCoord, deathCoord]).pad(isMobile ? 0.65 : 0.8);
             map.fitBounds(bounds, {
               paddingTopLeft: isMobile ? [24, 84] : [70, 70],
-              paddingBottomRight: isMobile ? [24, bottomOffsetPx + 24] : [390, 70],
+              paddingBottomRight: isMobile ? [24, bottomOffsetPx + 24] : [rightPaddingPx, 70],
               maxZoom: isMobile ? 4.8 : 5.2,
               animate: true,
             });
@@ -343,13 +359,15 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
       }
     }, [currentPerson, lang, isSv, isMobile, isSolved, isSurrendered]);
 
-    // Rita spökmarkörer (Ghost Pins)
+    // Rita spökmarkörer (Ghost Pins) – både lagets egna och flerlags-gissningar på storskärmen
     useEffect(() => {
       const ghostLayers = ghostLayerGroupRef.current;
+      const map = mapRef.current;
       if (!ghostLayers) return;
 
       ghostLayers.clearLayers();
-      if (!showGhostPins || wrongGuesses.length === 0) return;
+      const hasTeamGhosts = Boolean(teamGhostGuesses && teamGhostGuesses.length > 0);
+      if (!hasTeamGhosts && (!showGhostPins || wrongGuesses.length === 0)) return;
 
       const placedGhostCoords: [number, number][] = [];
 
@@ -363,12 +381,31 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
         name: string,
         placeStr: string,
         yearStr: string,
-        slot: number
+        slot: number,
+        teamBadge?: { teamName: string; teamColor: string }
       ): string => {
         const isTier2 = slot === 1;
         const isTier3 = slot >= 2;
         const tierClass = isTier3 ? 'geo-pos-tier3' : isTier2 ? 'geo-pos-tier2' : '';
         const stemHtml = isTier2 || isTier3 ? '<div class="geo-marker-stem"></div>' : '';
+
+        if (teamBadge) {
+          const safeTeam = escapeHtml(teamBadge.teamName);
+          const safeColor = escapeHtml(teamBadge.teamColor);
+          return `
+            <div class="geo-marker-container geo-marker-ghost geo-pos-below ${tierClass}">
+              <div class="geo-marker-dot" style="background:${safeColor};box-shadow:0 0 0 3px ${safeColor}44;"></div>
+              ${stemHtml}
+              <div class="geo-marker-tip" style="border-top-color:${safeColor};"></div>
+              <div class="geo-marker-pill" style="background:#0f172a;border:2px solid ${safeColor};">
+                <span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${safeColor};flex-shrink:0;"></span>
+                <span style="font-weight:800;color:#fff;">${safeTeam}:</span>
+                <span class="pin-place">${name}${placeStr ? ` ${placeStr}` : ''}</span>
+                <span class="pin-year">${yearStr}</span>
+              </div>
+            </div>
+          `;
+        }
 
         return `
           <div class="geo-marker-container geo-marker-ghost geo-pos-below ${tierClass}">
@@ -384,7 +421,18 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
         `;
       };
 
-      for (const gp of wrongGuesses) {
+      const items: Array<{ person: Person; teamBadge?: { teamName: string; teamColor: string } }> = hasTeamGhosts
+        ? teamGhostGuesses!.map((g) => ({
+            person: g.person,
+            teamBadge: { teamName: g.teamName, teamColor: g.teamColor },
+          }))
+        : wrongGuesses.map((person) => ({ person }));
+
+      const allCoords: [number, number][] = [];
+      if (currentPerson.birthPlace?.coord) allCoords.push(currentPerson.birthPlace.coord);
+      if (currentPerson.deathPlace?.coord) allCoords.push(currentPerson.deathPlace.coord);
+
+      for (const { person: gp, teamBadge } of items) {
         const gName = escapeHtml(loc(gp.name, lang, isSv ? 'Gissning' : 'Guess'));
         const gBirthCoord = gp.birthPlace?.coord;
         const gDeathCoord = gp.deathPlace?.coord;
@@ -392,6 +440,10 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
         const gDeathPlace = escapeHtml(loc(gp.deathPlace?.name, lang, ''));
         const gBirthYear = gp.birthDate.year;
         const gDeathYear = gp.deathDate?.year;
+        const lineColor = teamBadge?.teamColor ?? '#64748b';
+
+        if (gBirthCoord) allCoords.push(gBirthCoord);
+        if (gDeathCoord) allCoords.push(gDeathCoord);
 
         if (gBirthCoord && gDeathCoord) {
           const dist = haversineKm(gBirthCoord, gDeathCoord);
@@ -400,7 +452,7 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
             const placeStr = gBirthPlace ? `· ${gBirthPlace}` : '';
             const yearStr = `${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}`;
             L.marker(gBirthCoord, {
-              icon: createPinIcon(buildGhostMarkerHtml(gName, placeStr, yearStr, slot)),
+              icon: createPinIcon(buildGhostMarkerHtml(gName, placeStr, yearStr, slot, teamBadge)),
             }).addTo(ghostLayers);
           } else {
             const birthSlot = getGhostSlot(gBirthCoord);
@@ -408,7 +460,8 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
               gName,
               gBirthPlace ? `(${gBirthPlace})` : '',
               `🐣 ${gBirthYear}`,
-              birthSlot
+              birthSlot,
+              teamBadge
             );
             L.marker(gBirthCoord, { icon: createPinIcon(birthHtml) }).addTo(ghostLayers);
 
@@ -417,15 +470,16 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
               gName,
               gDeathPlace ? `(${gDeathPlace})` : '',
               `🪦 ${gDeathYear ?? (isSv ? 'nu' : 'now')}`,
-              deathSlot
+              deathSlot,
+              teamBadge
             );
             L.marker(gDeathCoord, { icon: createPinIcon(deathHtml) }).addTo(ghostLayers);
 
             L.polyline(getGeodesicPath(gBirthCoord, gDeathCoord), {
-              color: '#64748b',
-              weight: 2,
+              color: lineColor,
+              weight: teamBadge ? 2.5 : 2,
               dashArray: '4, 6',
-              opacity: 0.65,
+              opacity: teamBadge ? 0.72 : 0.65,
             }).addTo(ghostLayers);
           }
         } else if (gBirthCoord) {
@@ -434,7 +488,8 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
             gName,
             gBirthPlace ? `· ${gBirthPlace}` : '',
             `${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}`,
-            slot
+            slot,
+            teamBadge
           );
           L.marker(gBirthCoord, { icon: createPinIcon(html) }).addTo(ghostLayers);
         } else if (gDeathCoord) {
@@ -443,12 +498,23 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
             gName,
             gDeathPlace ? `· ${gDeathPlace}` : '',
             `${gBirthYear}–${gDeathYear ?? (isSv ? 'nu' : 'now')}`,
-            slot
+            slot,
+            teamBadge
           );
           L.marker(gDeathCoord, { icon: createPinIcon(html) }).addTo(ghostLayers);
         }
       }
-    }, [wrongGuesses, showGhostPins, lang, isSv]);
+
+      if (hasTeamGhosts && map && allCoords.length >= 2) {
+        const bounds = L.latLngBounds(allCoords).pad(0.35);
+        map.fitBounds(bounds, {
+          paddingTopLeft: [50, 90],
+          paddingBottomRight: [rightPaddingPx, 60],
+          maxZoom: 5.2,
+          animate: true,
+        });
+      }
+    }, [wrongGuesses, showGhostPins, teamGhostGuesses, currentPerson, lang, isSv, rightPaddingPx]);
 
     return (
       <div
@@ -477,7 +543,7 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
           }}
         />
 
-        {wrongGuesses.length > 0 && !isSolved && !isSurrendered && (
+        {!hideControls && wrongGuesses.length > 0 && !isSolved && !isSurrendered && (
           <button
             type="button"
             onClick={onToggleGhostPins}

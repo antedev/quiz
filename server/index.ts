@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { QuizStore } from './db.ts';
+import { LiveHttpError, LiveRoomManager } from './liveRooms.ts';
 import {
   LEADERBOARD_LIMIT,
   MAX_PLAYER_NAME_LENGTH,
@@ -25,6 +26,7 @@ import {
   validatePersonIds,
   validateRoundResults,
 } from '../shared/customQuiz.ts';
+import type { CreateLiveRoomRequest, HostActionRequest, LiveRole } from '../shared/liveRoom.ts';
 import { generateRandomPlayerName, generateRandomQuizName } from '../shared/randomName.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -32,9 +34,18 @@ const MAX_BODY_BYTES = 16 * 1024;
 export interface ApiOptions {
   /** Person-ID -> svårighetsgrad. Om satt valideras att personerna finns och att poängen är rimliga. */
   personTiers?: Map<string, string>;
-  /** Max antal skrivningar (skapa quiz + skicka resultat) per IP och timme. 0 = obegränsat. */
+  /** Max antal skrivningar (skapa quiz/rum + skicka resultat) per IP och timme. 0 = obegränsat. */
   writesPerHour?: number;
+  /** Test-hook för deterministisk tid i LiveRoomManager. */
+  now?: () => number;
+  /** Test-hook för snabbare auto-avslut i LiveRoomManager. */
+  autoEndDelayMs?: number;
 }
+
+export type ApiHandler = ((req: IncomingMessage, res: ServerResponse) => void) & {
+  dispose: () => void;
+  liveManager: LiveRoomManager;
+};
 
 class HttpError extends Error {
   status: number;
@@ -103,20 +114,112 @@ function createRateLimiter(limitPerHour: number, maxEntries = 10_000) {
   };
 }
 
-export function createApiHandler(store: QuizStore, options: ApiOptions = {}) {
+function extractLiveToken(req: IncomingMessage, url: URL): string | undefined {
+  const headerToken = req.headers['x-live-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) return headerToken.trim();
+  const auth = req.headers['authorization'];
+  if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
+    return auth.slice(7).trim();
+  }
+  const queryToken = url.searchParams.get('token');
+  return queryToken && queryToken.trim() ? queryToken.trim() : undefined;
+}
+
+export function createApiHandler(store: QuizStore, options: ApiOptions = {}): ApiHandler {
   const { personTiers } = options;
   const knownIds = personTiers ? new Set(personTiers.keys()) : undefined;
   const allowWrite = createRateLimiter(options.writesPerHour ?? 60);
+  const liveManager = new LiveRoomManager(store, {
+    personTiers,
+    now: options.now,
+    autoEndDelayMs: options.autoEndDelayMs,
+  });
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const parts = url.pathname.replace(/\/+$/, '').split('/').filter(Boolean); // ['api', 'quizzes', id, 'scores']
+    const parts = url.pathname.replace(/\/+$/, '').split('/').filter(Boolean); // ['api', ...]
     const method = req.method ?? 'GET';
 
     if (parts[0] !== 'api') throw new HttpError(404, 'Not found');
 
     if (parts[1] === 'health' && parts.length === 2) {
       return sendJson(res, 200, { ok: true });
+    }
+
+    // Live Team Mode endpoints: /api/live/rooms...
+    if (parts[1] === 'live' && parts[2] === 'rooms') {
+      // POST /api/live/rooms
+      if (parts.length === 3) {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        if (!allowWrite(clientIp(req))) throw new HttpError(429, 'Too many requests, try again later');
+        const body = (await readJsonBody(req)) as CreateLiveRoomRequest;
+        return sendJson(res, 201, liveManager.createRoom(body));
+      }
+
+      const code = parts[3]!;
+      // GET /api/live/rooms/:code
+      if (parts.length === 4) {
+        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        const info = liveManager.getPublicInfo(code);
+        if (!info) throw new HttpError(404, 'Room not found');
+        return sendJson(res, 200, info);
+      }
+
+      const sub = parts[4];
+      // POST /api/live/rooms/:code/join
+      if (parts.length === 5 && sub === 'join') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const body = (await readJsonBody(req)) as { name?: unknown; color?: unknown };
+        return sendJson(res, 201, liveManager.joinTeam(code, body.name, body.color));
+      }
+
+      // POST /api/live/rooms/:code/claim
+      if (parts.length === 5 && sub === 'claim') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const body = (await readJsonBody(req)) as { teamId?: unknown; pin?: unknown };
+        return sendJson(res, 200, liveManager.claimTeam(code, body.teamId, body.pin));
+      }
+
+      // GET /api/live/rooms/:code/stream?role=screen|host|team&token=...
+      if (parts.length === 5 && sub === 'stream') {
+        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        const rawRole = url.searchParams.get('role') ?? 'screen';
+        if (rawRole !== 'screen' && rawRole !== 'host' && rawRole !== 'team') {
+          throw new HttpError(400, 'Invalid role');
+        }
+        const token = extractLiveToken(req, url);
+        liveManager.subscribe(code, rawRole as LiveRole, token, req, res);
+        return;
+      }
+
+      // POST /api/live/rooms/:code/team/(clue|guess|surrender)
+      if (parts.length === 6 && sub === 'team') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const token = extractLiveToken(req, url);
+        const action = parts[5];
+        if (action === 'clue') {
+          const body = (await readJsonBody(req)) as { clue?: unknown };
+          return sendJson(res, 200, liveManager.buyClue(code, token, body.clue));
+        }
+        if (action === 'guess') {
+          const body = (await readJsonBody(req)) as { personId?: unknown };
+          return sendJson(res, 200, liveManager.submitGuess(code, token, body.personId));
+        }
+        if (action === 'surrender') {
+          return sendJson(res, 200, liveManager.surrender(code, token));
+        }
+        throw new HttpError(404, 'Not found');
+      }
+
+      // POST /api/live/rooms/:code/host/action
+      if (parts.length === 6 && sub === 'host' && parts[5] === 'action') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const token = extractLiveToken(req, url);
+        const body = (await readJsonBody(req)) as HostActionRequest;
+        return sendJson(res, 200, liveManager.hostAction(code, token, body));
+      }
+
+      throw new HttpError(404, 'Not found');
     }
 
     if (parts[1] !== 'quizzes') throw new HttpError(404, 'Not found');
@@ -166,16 +269,20 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}) {
     throw new HttpError(404, 'Not found');
   };
 
-  return (req: IncomingMessage, res: ServerResponse): void => {
+  const handler = ((req: IncomingMessage, res: ServerResponse): void => {
     handle(req, res).catch((err: unknown) => {
-      if (err instanceof HttpError) {
-        sendJson(res, err.status, { error: err.message });
+      if (err instanceof HttpError || err instanceof LiveHttpError) {
+        if (!res.headersSent) sendJson(res, err.status, { error: err.message });
       } else {
         console.error('[api] Unexpected error:', err);
         if (!res.headersSent) sendJson(res, 500, { error: 'Internal server error' });
       }
     });
-  };
+  }) as ApiHandler;
+
+  handler.dispose = () => liveManager.dispose();
+  handler.liveManager = liveManager;
+  return handler;
 }
 
 /** Läser in person-ID -> svårighetsgrad från person-tiers.json eller people.json (för validering). */
@@ -217,12 +324,15 @@ if (isMain) {
   }
 
   const store = new QuizStore(dbPath);
-  const server = createServer(
-    createApiHandler(store, { personTiers, writesPerHour: Number(process.env.WRITES_PER_HOUR ?? 60) })
-  );
+  const apiHandler = createApiHandler(store, {
+    personTiers,
+    writesPerHour: Number(process.env.WRITES_PER_HOUR ?? 60),
+  });
+  const server = createServer(apiHandler);
   server.listen(port, () => console.log(`[api] Listening on :${port} (db: ${dbPath})`));
 
   const shutdown = () => {
+    apiHandler.dispose();
     server.close(() => {
       store.close();
       process.exit(0);
