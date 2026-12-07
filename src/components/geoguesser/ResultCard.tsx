@@ -8,6 +8,8 @@ interface ResultCardProps {
   isSolved: boolean;
   score: number;
   basePoints: number;
+  timeBonus?: number;
+  unsolvedReason?: 'surrendered' | 'timeout';
   deductionsAtEnd: { cluesCost: number; wrongCost: number } | null;
   wikiSummary: string | null;
   wikiLoading: boolean;
@@ -15,10 +17,12 @@ interface ResultCardProps {
   isMatchActive: boolean;
   currentRoundIndex: number;
   matchLength: number;
+  hideActions?: boolean;
+  statusBanner?: React.ReactNode;
   onInspectPerson?: (person: Person) => void;
-  onNextFreePlay: () => void;
-  onNextMatchRound: () => void;
-  onOpenMatchSummary: () => void;
+  onNextFreePlay?: () => void;
+  onNextMatchRound?: () => void;
+  onOpenMatchSummary?: () => void;
 }
 
 /**
@@ -31,6 +35,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   isSolved,
   score,
   basePoints,
+  timeBonus = 0,
+  unsolvedReason = 'surrendered',
   deductionsAtEnd,
   wikiSummary,
   wikiLoading,
@@ -38,6 +44,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   isMatchActive,
   currentRoundIndex,
   matchLength,
+  hideActions = false,
+  statusBanner,
   onInspectPerson,
   onNextFreePlay,
   onNextMatchRound,
@@ -57,14 +65,18 @@ export const ResultCard: React.FC<ResultCardProps> = ({
 
   const breakdownText = (() => {
     if (!isSolved) {
+      if (unsolvedReason === 'timeout') {
+        return isSv ? 'Tiden tog slut (0 poäng).' : 'Time ran out (0 points).';
+      }
       return isSv ? 'Du visade svaret (0 poäng).' : 'Answer revealed (0 points).';
     }
-    if (cCost === 0 && wCost === 0) {
+    if (cCost === 0 && wCost === 0 && timeBonus <= 0) {
       return isSv ? `Full pott · ${basePoints} p` : `Full score · ${basePoints} p`;
     }
     const parts = [isSv ? `Bas ${basePoints}` : `Base ${basePoints}`];
     if (cCost > 0) parts.push(isSv ? `Ledtrådar -${cCost}` : `Clues -${cCost}`);
     if (wCost > 0) parts.push(isSv ? `Fel -${wCost}` : `Wrong -${wCost}`);
+    if (timeBonus > 0) parts.push(isSv ? `Tid +${timeBonus}` : `Time +${timeBonus}`);
     return parts.join(' · ');
   })();
 
@@ -138,8 +150,11 @@ export const ResultCard: React.FC<ResultCardProps> = ({
           </div>
         </div>
 
+        {statusBanner}
+
         {/* Primärknappar */}
-        <div style={{ display: 'flex', gap: '8px' }}>
+        {!hideActions && (
+          <div style={{ display: 'flex', gap: '8px' }}>
           {onInspectPerson && (
             <button
               type="button"
@@ -245,7 +260,8 @@ export const ResultCard: React.FC<ResultCardProps> = ({
               <ArrowRight size={16} />
             </button>
           )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Kort beskrivning + Wikipedia-sammanfattning */}

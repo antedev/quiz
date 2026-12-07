@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import type { Lang, Person } from '../../types/person.ts';
 import type { LiveRoute } from '../../engine/liveClient.ts';
-import { LiveHubView } from './LiveHubView.tsx';
+import { LiveJoinLandingView } from './LiveJoinLandingView.tsx';
+import { LiveControlView } from './LiveControlView.tsx';
 import { LiveBigScreenView } from './LiveBigScreenView.tsx';
 import { LiveHostView } from './LiveHostView.tsx';
 import { LiveTeamView } from './LiveTeamView.tsx';
@@ -25,9 +26,19 @@ export const LiveApp: React.FC<LiveAppProps> = ({
 }) => {
   const peopleById = useMemo(() => new Map(allPeople.map((p) => [p.id, p])), [allPeople]);
 
-  if (route.view === 'hub') {
+  if (route.view === 'join') {
     return (
-      <LiveHubView
+      <LiveJoinLandingView
+        lang={lang}
+        onToggleLang={onToggleLang}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
+  if (route.view === 'control') {
+    return (
+      <LiveControlView
         allPeople={allPeople}
         lang={lang}
         presetQuizId={route.presetQuizId}

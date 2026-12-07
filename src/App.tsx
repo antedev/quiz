@@ -1509,7 +1509,7 @@ export const App: React.FC = () => {
             onPlayQuiz={(quizId) => handlePlayCustomQuiz(quizId)}
             onHostLiveQuiz={(quizId) => {
               setIsQuizBuilderOpen(false);
-              navigateToLive(`/live?quiz=${encodeURIComponent(quizId)}`);
+              navigateToLive(`/live/control?quiz=${encodeURIComponent(quizId)}`);
             }}
           />
         </Suspense>

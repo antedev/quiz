@@ -18,7 +18,8 @@ import { isValidQuizId } from '../../shared/customQuiz.ts';
 import { readStorageJson, writeStorageJson } from './safeStorage.ts';
 
 export type LiveRoute =
-  | { view: 'hub'; presetQuizId: string | null }
+  | { view: 'join' }
+  | { view: 'control'; presetQuizId: string | null }
   | { view: 'team'; code: string }
   | { view: 'screen'; code: string }
   | { view: 'host'; code: string; tokenFromUrl: string | null };
@@ -32,9 +33,12 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export function parseLiveRoute(pathname: string, search = ''): LiveRoute | null {
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
   if (cleanPath === '/live') {
+    return { view: 'join' };
+  }
+  if (cleanPath === '/live/control') {
     const params = new URLSearchParams(search);
     const q = params.get('quiz');
-    return { view: 'hub', presetQuizId: q && isValidQuizId(q) ? q : null };
+    return { view: 'control', presetQuizId: q && isValidQuizId(q) ? q : null };
   }
 
   const m = /^\/live\/([^/?#]+)(?:\/(screen|host))?$/i.exec(cleanPath);
@@ -58,6 +62,11 @@ export function parseLiveRoute(pathname: string, search = ''): LiveRoute | null 
 export function getLiveHubUrl(): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return `${origin}/live`;
+}
+
+export function getLiveControlUrl(): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}/live/control`;
 }
 
 export function getLiveJoinUrl(code: string): string {

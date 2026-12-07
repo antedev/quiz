@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Dices,
   Globe,
@@ -9,11 +10,12 @@ import {
   Search,
   Trophy,
   Users,
-  XCircle,
 } from 'lucide-react';
 import { loc, type Lang, type Person } from '../../types/person.ts';
 import {
+  computeRoundDeductions,
   computeRoundScore,
+  getBasePoints,
   getFreeClues,
   type ClueType,
 } from '../../../shared/scoring.ts';
@@ -48,6 +50,7 @@ import {
   LatestGuessChip,
   MobileGuessOverlay,
 } from '../geoguesser/GuessPanel.tsx';
+import { ResultCard } from '../geoguesser/ResultCard.tsx';
 
 interface LiveTeamViewProps {
   code: string;
@@ -144,6 +147,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
   const [wikiData, setWikiData] = useState<WikiSummaryData | null>(null);
   const [wikiLoading, setWikiLoading] = useState(false);
   const [showPin, setShowPin] = useState(false);
+  const [isResultSheetExpanded, setIsResultSheetExpanded] = useState(true);
 
   const searchIndex = useMemo(() => createPersonSearchIndex(allPeople), [allPeople]);
 
@@ -159,6 +163,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     setConfirmingSurrender(false);
     setWikiData(null);
     setWikiLoading(false);
+    setIsResultSheetExpanded(true);
   }, [snapshot?.roundIndex, currentPerson?.id]);
 
   // Ladda Wikipedia-sammanfattning vid behov
@@ -176,8 +181,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     currentPerson &&
       (purchasedCluesSet.has('wikiSummary') ||
         snapshot?.phase === 'reveal' ||
-        selfTeam?.currentRound.status === 'solved' ||
-        selfTeam?.currentRound.status === 'surrendered')
+        (selfTeam && selfTeam.currentRound.status !== 'thinking'))
   );
 
   useEffect(() => {
@@ -614,27 +618,53 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
         </button>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
         {snapshot.phase === 'question' && (
-          <span
-            style={{
-              fontFamily: 'ui-monospace, monospace',
-              fontWeight: 900,
-              fontSize: '0.9rem',
-              padding: '3px 8px',
-              borderRadius: '8px',
-              background: isPaused ? '#f59e0b' : remainingSeconds <= 15 ? '#dc2626' : 'rgba(255,255,255,0.12)',
-              color: isPaused ? '#0f172a' : '#fff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-            }}
-          >
-            <Clock size={13} />
-            {isPaused ? (isSv ? 'PAUS' : 'PAUSE') : formatTime(remainingSeconds)}
-          </span>
+          <>
+            <span
+              style={{
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontVariantNumeric: 'tabular-nums',
+                minWidth: '72px',
+                justifyContent: 'center',
+                fontWeight: 900,
+                fontSize: '0.88rem',
+                padding: '3px 8px',
+                borderRadius: '8px',
+                background: isPaused ? '#f59e0b' : remainingSeconds <= 15 ? '#dc2626' : 'rgba(255,255,255,0.12)',
+                color: isPaused ? '#0f172a' : '#fff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <Clock size={13} />
+              {isPaused ? (isSv ? 'PAUS' : 'PAUSE') : formatTime(remainingSeconds)}
+            </span>
+            <span
+              style={{
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontVariantNumeric: 'tabular-nums',
+                minWidth: '64px',
+                justifyContent: 'center',
+                textAlign: 'center',
+                fontWeight: 900,
+                fontSize: '0.82rem',
+                padding: '3px 7px',
+                borderRadius: '8px',
+                background: 'rgba(251, 191, 36, 0.18)',
+                border: '1px solid rgba(251, 191, 36, 0.45)',
+                color: '#fde68a',
+                display: 'inline-flex',
+                alignItems: 'center',
+              }}
+              title={isSv ? 'Tidsbonus' : 'Time bonus'}
+            >
+              +{liveTimeBonus}p
+            </span>
+          </>
         )}
-        <span style={{ fontWeight: 900, fontSize: '0.86rem', color: '#fbbf24' }}>
+        <span style={{ fontWeight: 900, fontSize: '0.86rem', color: '#fbbf24', fontVariantNumeric: 'tabular-nums' }}>
           #{selfTeam.rank} · {selfTeam.totalScore}p
         </span>
         <button
@@ -705,7 +735,6 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
       purchasedCluesSet,
       wrongGuesses.length
     );
-    const totalPotential = basePotential + liveTimeBonus;
     const availableClues: ClueType[] = currentPerson.image?.thumb
       ? ['profile', 'occupation', 'works', 'wikiSummary', 'portrait']
       : ['profile', 'occupation', 'works', 'wikiSummary'];
@@ -772,7 +801,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
                 boxShadow: 'var(--shadow-sm)',
               }}
             >
-              {isSv ? `Fråga ${snapshot.roundIndex + 1}/${snapshot.totalRounds}` : `Round ${snapshot.roundIndex + 1}/${snapshot.totalRounds}`} · {totalPotential}p ({basePotential}+{liveTimeBonus})
+              {isSv ? `Fråga ${snapshot.roundIndex + 1}/${snapshot.totalRounds}` : `Round ${snapshot.roundIndex + 1}/${snapshot.totalRounds}`} · {basePotential} p
             </div>
 
             {/* Bottenkort på mobil */}
@@ -853,7 +882,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
           <MobileGuessOverlay
             isOpen={isGuessOverlayOpen}
             lang={lang}
-            currentPotentialScore={totalPotential}
+            currentPotentialScore={basePotential}
             searchQuery={searchQuery}
             suggestions={suggestions}
             wrongGuesses={wrongGuesses}
@@ -893,7 +922,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 800 }}>
                 <span>{isSv ? `Fråga ${snapshot.roundIndex + 1}/${snapshot.totalRounds}` : `Round ${snapshot.roundIndex + 1}/${snapshot.totalRounds}`}</span>
                 <span style={{ color: '#166534' }}>
-                  {totalPotential} p ({basePotential} + ⏱️{liveTimeBonus})
+                  {basePotential} p
                 </span>
               </div>
 
@@ -946,69 +975,177 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
   }
 
   // ---------------------------------------------------------------------------
-  // LOCKED IN (SOLVED / SURRENDERED DURING ACTIVE QUESTION) OR REVEAL
+  // LOCKED IN (SOLVED / SURRENDERED / TIMEOUT) OR REVEAL — SOLO-STYLE MAP + RESULTCARD
   // ---------------------------------------------------------------------------
   if ((snapshot.phase === 'question' || snapshot.phase === 'reveal') && currentPerson) {
     const rec = selfTeam.currentRound;
     const solved = rec.status === 'solved';
     const remainingThinking = snapshot.teams.filter((t) => t.currentStatus === 'thinking').length;
+    const basePoints = getBasePoints(currentPerson.tier);
+    const deductionsAtEnd = computeRoundDeductions(purchasedCluesSet, wrongGuesses.length);
+    const wikiTitle = wikiData?.title || currentPerson.wiki[lang] || currentPerson.wiki.sv || currentPerson.wiki.en;
+    const wikiDomain = wikiData?.lang || (currentPerson.wiki[lang] ? lang : currentPerson.wiki.sv ? 'sv' : 'en');
+    const wikiUrl = wikiTitle
+      ? `https://${wikiDomain}.wikipedia.org/wiki/${encodeURIComponent(wikiTitle)}`
+      : undefined;
+
+    const statusBanner = (
+      <div
+        style={{
+          padding: '8px 10px',
+          borderRadius: '10px',
+          background: 'rgba(255, 255, 255, 0.78)',
+          border: '1px solid rgba(15, 23, 42, 0.08)',
+          fontSize: '0.8rem',
+          fontWeight: 700,
+          color: 'var(--text-secondary)',
+          textAlign: 'center',
+        }}
+      >
+        {snapshot.phase === 'question'
+          ? remainingThinking > 0
+            ? isSv
+              ? `${remainingThinking} lag tänker fortfarande... Titta på storskärmen!`
+              : `${remainingThinking} team(s) still thinking... Watch the big screen!`
+            : isSv
+            ? 'Alla klara! Visar facit på storskärmen...'
+            : 'All done! Revealing on big screen...'
+          : isSv
+          ? 'Titta på storskärmen för allas spökgissningar!'
+          : 'Check the big screen for all team guesses!'}
+      </div>
+    );
+
+    const resultCardNode = (
+      <ResultCard
+        person={currentPerson}
+        lang={lang}
+        isSolved={solved}
+        score={rec.roundScore}
+        basePoints={basePoints}
+        timeBonus={rec.timeBonus}
+        unsolvedReason={rec.status === 'timeout' ? 'timeout' : 'surrendered'}
+        deductionsAtEnd={deductionsAtEnd}
+        wikiSummary={wikiData?.raw ?? null}
+        wikiLoading={wikiLoading}
+        wikiUrl={wikiUrl}
+        isMatchActive={false}
+        currentRoundIndex={snapshot.roundIndex}
+        matchLength={snapshot.totalRounds}
+        hideActions={true}
+        statusBanner={statusBanner}
+      />
+    );
+
+    if (isMobile) {
+      return (
+        <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
+          {teamHeader}
+          <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
+            <JourneyMap
+              ref={mapHandleRef}
+              currentPerson={currentPerson}
+              lang={lang}
+              isMobile={true}
+              bottomOffsetPx={isResultSheetExpanded ? 240 : 64}
+              isSolved={solved}
+              isSurrendered={!solved}
+              wrongGuesses={wrongGuesses}
+              showGhostPins={showGhostPins}
+              onToggleGhostPins={() => setShowGhostPins((v) => !v)}
+            />
+
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                maxHeight: isResultSheetExpanded ? '72dvh' : '54px',
+                background: 'var(--bg-primary)',
+                borderTopLeftRadius: '18px',
+                borderTopRightRadius: '18px',
+                borderTop: '1px solid var(--border-color)',
+                boxShadow: '0 -6px 24px rgba(0,0,0,0.16)',
+                zIndex: 950,
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                transition: 'max-height 0.2s ease',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setIsResultSheetExpanded((v) => !v)}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  background: '#fff',
+                  border: 'none',
+                  borderBottom: isResultSheetExpanded ? '1px solid var(--border-color)' : 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontWeight: 800,
+                  fontSize: '0.88rem',
+                  color: 'var(--text-primary)',
+                  flexShrink: 0,
+                }}
+              >
+                <span>
+                  {solved ? `✅ ${loc(currentPerson.name, lang)} (+${rec.roundScore} p)` : loc(currentPerson.name, lang)}
+                </span>
+                {isResultSheetExpanded ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+              </button>
+
+              {isResultSheetExpanded && (
+                <div style={{ overflowY: 'auto', padding: '12px 12px 18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {resultCardNode}
+                  {guessFeedbacks.length > 0 && (
+                    <GuessHistory
+                      guessFeedbacks={guessFeedbacks}
+                      lang={lang}
+                      onFocusPerson={(p) => mapHandleRef.current?.focusPerson(p)}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
 
     return (
-      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
+      <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {teamHeader}
-        <main style={{ flex: 1, padding: '20px 16px', maxWidth: '540px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div
-            style={{
-              background: solved ? '#f0fdf4' : '#fef2f2',
-              border: `1.5px solid ${solved ? '#86efac' : '#fecaca'}`,
-              borderRadius: '18px',
-              padding: '20px',
-              textAlign: 'center',
-              boxShadow: 'var(--shadow-md)',
-            }}
-          >
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '1.1rem', fontWeight: 900, color: solved ? '#166534' : '#991b1b', marginBottom: '10px' }}>
-              {solved ? <CheckCircle2 size={22} /> : <XCircle size={22} />}
-              <span>
-                {solved
-                  ? isSv ? 'Rätt svar!' : 'Correct!'
-                  : rec.status === 'surrendered'
-                  ? isSv ? 'Ni gav upp' : 'Gave up'
-                  : isSv ? 'Tiden tog slut' : 'Time up'}
-              </span>
-            </div>
-
-            {solved && (
-              <div style={{ fontSize: '2.2rem', fontWeight: 900, color: '#15803d', lineHeight: 1.1 }}>
-                +{rec.roundScore} p
-              </div>
-            )}
-            {solved && (
-              <div style={{ fontSize: '0.84rem', fontWeight: 700, color: '#166534', marginTop: '4px' }}>
-                {isSv ? `Bas ${rec.baseScore} p + Tidsbonus ${rec.timeBonus} p` : `Base ${rec.baseScore} p + Time ${rec.timeBonus} p`}
-              </div>
-            )}
-
-            <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
-              <div className="serif-font" style={{ fontSize: '1.25rem', fontWeight: 900 }}>
-                {loc(currentPerson.name, lang)}
-              </div>
-              <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                {currentPerson.birthDate.year} – {currentPerson.deathDate?.year ?? (isSv ? 'nu levande' : 'living')}
-              </div>
-            </div>
+        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 390px' }}>
+          <div style={{ position: 'relative', minHeight: 0 }}>
+            <JourneyMap
+              ref={mapHandleRef}
+              currentPerson={currentPerson}
+              lang={lang}
+              isMobile={false}
+              rightPaddingPx={40}
+              isSolved={solved}
+              isSurrendered={!solved}
+              wrongGuesses={wrongGuesses}
+              showGhostPins={showGhostPins}
+              onToggleGhostPins={() => setShowGhostPins((v) => !v)}
+            />
           </div>
 
-          <div style={{ background: '#fff', border: '1px solid var(--border-color)', borderRadius: '14px', padding: '14px', textAlign: 'center', fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-            {snapshot.phase === 'question'
-              ? isSv
-                ? `${remainingThinking} lag tänker fortfarande... Titta på storskärmen!`
-                : `${remainingThinking} team(s) still thinking... Watch the big screen!`
-              : isSv
-              ? 'Titta på storskärmen för allas spökgissningar och vänta på nästa fråga!'
-              : 'Check the big screen for all team guesses!'}
-          </div>
-        </main>
+          <aside style={{ background: 'var(--bg-primary)', borderLeft: '1px solid var(--border-color)', overflowY: 'auto', padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {resultCardNode}
+            {guessFeedbacks.length > 0 && (
+              <GuessHistory
+                guessFeedbacks={guessFeedbacks}
+                lang={lang}
+                onFocusPerson={(p) => mapHandleRef.current?.focusPerson(p)}
+              />
+            )}
+          </aside>
+        </div>
       </div>
     );
   }

@@ -501,12 +501,15 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: '10px',
                   padding: '6px 20px',
+                  minWidth: '156px',
                   borderRadius: '14px',
                   background: isUrgent ? '#dc2626' : 'rgba(255,255,255,0.1)',
                   border: `2px solid ${isUrgent ? '#fca5a5' : 'rgba(255,255,255,0.18)'}`,
-                  fontFamily: 'ui-monospace, monospace',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                  fontVariantNumeric: 'tabular-nums',
                   fontSize: '2.1rem',
                   fontWeight: 900,
                   lineHeight: 1,
@@ -520,10 +523,14 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             <div
               style={{
                 padding: '7px 16px',
+                minWidth: '124px',
+                textAlign: 'center',
                 borderRadius: '12px',
                 background: 'rgba(251, 191, 36, 0.16)',
                 border: '1px solid rgba(251, 191, 36, 0.45)',
                 color: '#fde68a',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontVariantNumeric: 'tabular-nums',
                 fontWeight: 800,
                 fontSize: '1.05rem',
               }}

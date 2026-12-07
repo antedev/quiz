@@ -3,14 +3,12 @@ import {
   ArrowLeft,
   Clock,
   Dices,
+  ExternalLink,
   Globe,
-  Hash,
   ListChecks,
-  Play,
   SlidersHorizontal,
   Sparkles,
   Tv,
-  Users,
 } from 'lucide-react';
 import type { Lang, Person, Tier } from '../../types/person.ts';
 import {
@@ -18,8 +16,6 @@ import {
   DEFAULT_LIVE_ROUNDS,
   DEFAULT_ROUND_SECONDS,
   TIME_BONUS_POINTS_PER_SECOND,
-  isValidRoomCode,
-  normalizeRoomCode,
 } from '../../../shared/liveRoom.ts';
 import { generateRandomQuizName } from '../../../shared/randomName.ts';
 import {
@@ -40,14 +36,14 @@ import {
 } from '../../engine/customQuiz.ts';
 import {
   createLiveRoom,
-  fetchLiveRoomInfo,
+  getLiveScreenUrl,
   loadRecentLiveRooms,
   saveHostSession,
   type RecentLiveRoom,
 } from '../../engine/liveClient.ts';
 import { useIsMobile } from '../../hooks/useMediaQuery.ts';
 
-interface LiveHubViewProps {
+interface LiveControlViewProps {
   allPeople: Person[];
   lang: Lang;
   presetQuizId: string | null;
@@ -60,7 +56,7 @@ type QuestionSource = 'filters' | 'custom';
 
 const ROUND_COUNT_OPTIONS = [5, 8, 10, 12, 15] as const;
 
-export const LiveHubView: React.FC<LiveHubViewProps> = ({
+export const LiveControlView: React.FC<LiveControlViewProps> = ({
   allPeople,
   lang,
   presetQuizId,
@@ -71,11 +67,9 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
   const isSv = lang === 'sv';
   const isMobile = useIsMobile();
 
-  // Gå med med rumskod
-  const [joinCodeInput, setJoinCodeInput] = useState('');
-  const [joining, setJoining] = useState(false);
-  const [joinError, setJoinError] = useState<string | null>(null);
-  const [recentRooms] = useState<RecentLiveRoom[]>(() => loadRecentLiveRooms());
+  const [recentHostedRooms] = useState<RecentLiveRoom[]>(() =>
+    loadRecentLiveRooms().filter((r) => r.role === 'host')
+  );
 
   // Skapa nytt live-rum
   const [roomName, setRoomName] = useState('');
@@ -103,7 +97,6 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
   const [createError, setCreateError] = useState<string | null>(null);
 
   const peopleById = useMemo(() => new Map(allPeople.map((p) => [p.id, p])), [allPeople]);
-
   const matchingPeople = useMemo(() => filterPlayablePeople(allPeople, filters), [allPeople, filters]);
 
   const extractQuizId = (raw: string): string => {
@@ -155,25 +148,6 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
       setQuizError(isSv ? 'Kunde inte hitta quizet.' : 'Could not find that quiz.');
     } finally {
       setLoadingQuiz(false);
-    }
-  };
-
-  const handleJoinSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const norm = normalizeRoomCode(joinCodeInput);
-    if (!isValidRoomCode(norm)) {
-      setJoinError(isSv ? 'Ange en giltig 4-tecken rumskod (t.ex. K7M4).' : 'Enter a valid 4-character room code (e.g. K7M4).');
-      return;
-    }
-    setJoining(true);
-    setJoinError(null);
-    try {
-      await fetchLiveRoomInfo(norm);
-      onNavigate(`/live/${norm}`);
-    } catch {
-      setJoinError(isSv ? `Hittade inget rum med kod "${norm}".` : `No room found with code "${norm}".`);
-    } finally {
-      setJoining(false);
     }
   };
 
@@ -239,7 +213,6 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)', paddingBottom: '48px', overflowY: 'auto' }}>
-      {/* Toppmeny */}
       <header
         style={{
           background: 'rgba(255, 255, 255, 0.94)',
@@ -251,7 +224,7 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
           zIndex: 50,
         }}
       >
-        <div style={{ maxWidth: '1040px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+        <div style={{ maxWidth: '960px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button
               type="button"
@@ -285,10 +258,10 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
                   color: '#fff',
                 }}
               >
-                <Users size={16} />
+                <Tv size={16} />
               </span>
               <h1 className="serif-font" style={{ margin: 0, fontSize: isMobile ? '1rem' : '1.15rem', fontWeight: 900, color: 'var(--text-primary)' }}>
-                {isSv ? 'LIVE LAGSPEL' : 'LIVE TEAM MODE'}
+                {isSv ? 'LIVE CONTROL' : 'LIVE CONTROL'}
               </h1>
             </div>
           </div>
@@ -315,154 +288,7 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
         </div>
       </header>
 
-      <main style={{ maxWidth: '1040px', margin: '0 auto', padding: isMobile ? '16px 14px' : '28px 24px', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(300px, 0.9fr) minmax(380px, 1.3fr)', gap: '20px', alignItems: 'start' }}>
-        {/* Vänster: Gå med i rum */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <section
-            style={{
-              background: '#fff',
-              border: '1.5px solid var(--border-color)',
-              borderRadius: '18px',
-              padding: '20px',
-              boxShadow: 'var(--shadow-md)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-              <Hash size={18} style={{ color: 'var(--accent-blue)' }} />
-              <h2 className="serif-font" style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
-                {isSv ? 'Gå med i ett spel' : 'Join a Live Game'}
-              </h2>
-            </div>
-            <p style={{ margin: '0 0 14px', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-              {isSv
-                ? 'Skriv in rumskoden som visas på storskärmen (t.ex. K7M4).'
-                : 'Enter the room code shown on the big screen (e.g. K7M4).'}
-            </p>
-
-            <form onSubmit={handleJoinSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <input
-                type="text"
-                value={joinCodeInput}
-                onChange={(e) => {
-                  setJoinCodeInput(e.target.value.toUpperCase());
-                  setJoinError(null);
-                }}
-                placeholder="K7M4"
-                maxLength={8}
-                autoCapitalize="characters"
-                autoComplete="off"
-                spellCheck={false}
-                style={{
-                  width: '100%',
-                  padding: '14px 16px',
-                  borderRadius: '12px',
-                  border: '2px solid var(--border-focus)',
-                  background: '#fcfaf5',
-                  fontSize: '1.65rem',
-                  fontWeight: 900,
-                  letterSpacing: '0.28em',
-                  textAlign: 'center',
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                  color: '#0f172a',
-                  outline: 'none',
-                }}
-              />
-
-              {joinError && (
-                <div style={{ padding: '8px 12px', borderRadius: '9px', background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '0.82rem', fontWeight: 600 }}>
-                  {joinError}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={joining}
-                style={{
-                  width: '100%',
-                  minHeight: '46px',
-                  padding: '11px 16px',
-                  borderRadius: '11px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '0.96rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
-                }}
-              >
-                <Play size={16} />
-                {joining ? (isSv ? 'Letar...' : 'Checking...') : isSv ? 'Gå med i rum' : 'Join Room'}
-              </button>
-            </form>
-          </section>
-
-          {/* Senaste rum på denna enhet */}
-          {recentRooms.length > 0 && (
-            <section
-              style={{
-                background: '#fff',
-                border: '1px solid var(--border-color)',
-                borderRadius: '16px',
-                padding: '16px',
-                boxShadow: 'var(--shadow-sm)',
-              }}
-            >
-              <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '10px' }}>
-                {isSv ? 'Senaste rum på denna enhet' : 'Recent rooms on this device'}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {recentRooms.slice(0, 5).map((r) => (
-                  <button
-                    key={`${r.code}-${r.role}`}
-                    type="button"
-                    onClick={() => onNavigate(r.role === 'host' ? `/live/${r.code}/host` : `/live/${r.code}`)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                      padding: '9px 12px',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border-color)',
-                      background: '#faf6ed',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {r.name}
-                      </div>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                        {r.role === 'host' ? (isSv ? 'Quizmaster' : 'Host') : isSv ? 'Lag' : 'Team'}
-                      </div>
-                    </div>
-                    <span
-                      style={{
-                        fontFamily: 'ui-monospace, monospace',
-                        fontWeight: 900,
-                        fontSize: '0.85rem',
-                        letterSpacing: '0.12em',
-                        padding: '3px 8px',
-                        borderRadius: '7px',
-                        background: '#1e3a8a',
-                        color: '#fff',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {r.code}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
-
-        {/* Höger: Skapa nytt live-rum (Host) */}
+      <main style={{ maxWidth: '820px', margin: '0 auto', padding: isMobile ? '16px 14px' : '28px 24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <section
           style={{
             background: '#fff',
@@ -542,12 +368,7 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
                 const active = roundSeconds === sec;
                 const pot = sec * TIME_BONUS_POINTS_PER_SECOND;
                 return (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => setRoundSeconds(sec)}
-                    style={chipStyle(active)}
-                  >
+                  <button key={sec} type="button" onClick={() => setRoundSeconds(sec)} style={chipStyle(active)}>
                     {sec}s ({pot}p)
                   </button>
                 );
@@ -608,7 +429,6 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
 
           {source === 'filters' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px', borderRadius: '12px', background: '#faf6ed', border: '1px solid var(--border-color)' }}>
-              {/* Antal frågor */}
               <div>
                 <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   {isSv ? 'Antal frågor' : 'Number of rounds'}
@@ -622,7 +442,6 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
                 </div>
               </div>
 
-              {/* Historiska / Nu levande */}
               <div>
                 <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   {isSv ? 'Personer' : 'Pool'}
@@ -653,7 +472,6 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
                 </div>
               </div>
 
-              {/* Svårighetsgrad */}
               <div>
                 <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   {isSv ? 'Svårighetsgrad' : 'Difficulty'}
@@ -676,7 +494,6 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
                 </div>
               </div>
 
-              {/* Epok */}
               <div>
                 <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                   {isSv ? 'Epok (valfritt)' : 'Era (optional)'}
@@ -757,9 +574,7 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
                 </div>
               )}
 
-              {quizError && (
-                <div style={{ fontSize: '0.8rem', color: '#991b1b', fontWeight: 600 }}>{quizError}</div>
-              )}
+              {quizError && <div style={{ fontSize: '0.8rem', color: '#991b1b', fontWeight: 600 }}>{quizError}</div>}
 
               {loadedQuiz && (
                 <div style={{ padding: '8px 10px', borderRadius: '9px', background: '#f0fdf4', border: '1px solid #86efac', fontSize: '0.82rem', color: '#166534', fontWeight: 700 }}>
@@ -800,6 +615,80 @@ export const LiveHubView: React.FC<LiveHubViewProps> = ({
             {creating ? (isSv ? 'Skapar rum...' : 'Creating room...') : isSv ? 'Skapa Live-rum' : 'Create Live Room'}
           </button>
         </section>
+
+        {recentHostedRooms.length > 0 && (
+          <section
+            style={{
+              background: '#fff',
+              border: '1px solid var(--border-color)',
+              borderRadius: '16px',
+              padding: '16px',
+              boxShadow: 'var(--shadow-sm)',
+            }}
+          >
+            <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '10px' }}>
+              {isSv ? 'Dina senaste rum' : 'Your Recent Hosted Rooms'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {recentHostedRooms.slice(0, 6).map((r) => (
+                <div
+                  key={r.code}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    padding: '9px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-color)',
+                    background: '#faf6ed',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                    <span
+                      style={{
+                        fontFamily: 'ui-monospace, monospace',
+                        fontWeight: 900,
+                        fontSize: '0.85rem',
+                        letterSpacing: '0.12em',
+                        padding: '3px 8px',
+                        borderRadius: '7px',
+                        background: '#1e3a8a',
+                        color: '#fff',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {r.code}
+                    </span>
+                    <span style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {r.name}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/live/${r.code}/host`)}
+                      style={{ padding: '5px 10px', borderRadius: '8px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700, fontSize: '0.78rem' }}
+                    >
+                      {isSv ? 'Quizmaster' : 'Host'}
+                    </button>
+                    <a
+                      href={getLiveScreenUrl(r.code)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-color)', background: '#fff', color: 'var(--text-primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    >
+                      <span>{isSv ? 'Storskärm' : 'Screen'}</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     </div>
   );

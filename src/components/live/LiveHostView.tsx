@@ -142,10 +142,10 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
           </p>
           <button
             type="button"
-            onClick={() => onNavigate('/live')}
+            onClick={() => onNavigate('/live/control')}
             style={{ padding: '10px 16px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700 }}
           >
-            {isSv ? 'Till Live-hubben' : 'Back to Live Hub'}
+            {isSv ? 'Till Live Control' : 'Back to Live Control'}
           </button>
         </div>
       </div>
@@ -159,10 +159,10 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
           <h1 className="serif-font">{isSv ? 'Rummet hittades inte' : 'Room not found'}</h1>
           <button
             type="button"
-            onClick={() => onNavigate('/live')}
+            onClick={() => onNavigate('/live/control')}
             style={{ marginTop: '12px', padding: '10px 16px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 700 }}
           >
-            {isSv ? 'Till /live' : 'Go to /live'}
+            {isSv ? 'Till /live/control' : 'Go to /live/control'}
           </button>
         </div>
       </div>
@@ -331,11 +331,11 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
           {snapshot.phase === 'question' && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '1.5rem', fontWeight: 900, color: remainingSeconds <= 15 ? '#dc2626' : '#0f172a', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontVariantNumeric: 'tabular-nums', minWidth: '88px', fontSize: '1.5rem', fontWeight: 900, color: remainingSeconds <= 15 ? '#dc2626' : '#0f172a', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                   <Clock size={18} />
                   {formatTime(remainingSeconds)}
                 </span>
-                <span style={{ padding: '3px 9px', borderRadius: '999px', background: '#fef3c7', color: '#92400e', fontWeight: 800, fontSize: '0.8rem' }}>
+                <span style={{ padding: '3px 9px', minWidth: '72px', textAlign: 'center', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontVariantNumeric: 'tabular-nums', borderRadius: '999px', background: '#fef3c7', color: '#92400e', fontWeight: 800, fontSize: '0.8rem' }}>
                   +{liveTimeBonus} p
                 </span>
                 {isPaused && (
@@ -473,7 +473,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => onNavigate('/live')}
+                onClick={() => onNavigate('/live/control')}
                 style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 800 }}
               >
                 {isSv ? 'Skapa nytt spel' : 'Host New Game'}

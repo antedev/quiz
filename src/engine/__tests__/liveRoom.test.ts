@@ -172,8 +172,13 @@ describe('shared liveRoom helpers', () => {
 
 describe('liveClient route parsing', () => {
   it('parses /live routes and leaves non-live paths null', () => {
-    expect(parseLiveRoute('/live')).toEqual({ view: 'hub', presetQuizId: null });
-    expect(parseLiveRoute('/live/', '?quiz=abc12345')).toEqual({ view: 'hub', presetQuizId: 'abc12345' });
+    expect(parseLiveRoute('/live')).toEqual({ view: 'join' });
+    expect(parseLiveRoute('/live/')).toEqual({ view: 'join' });
+    expect(parseLiveRoute('/live/control')).toEqual({ view: 'control', presetQuizId: null });
+    expect(parseLiveRoute('/live/control/', '?quiz=abc12345')).toEqual({
+      view: 'control',
+      presetQuizId: 'abc12345',
+    });
     expect(parseLiveRoute('/live/k7m4')).toEqual({ view: 'team', code: 'K7M4' });
     expect(parseLiveRoute('/live/K7M4/screen')).toEqual({ view: 'screen', code: 'K7M4' });
     expect(parseLiveRoute('/live/k7m4/host', '?token=tok123')).toEqual({
