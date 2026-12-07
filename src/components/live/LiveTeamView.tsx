@@ -735,9 +735,14 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
       purchasedCluesSet,
       wrongGuesses.length
     );
-    const availableClues: ClueType[] = currentPerson.image?.thumb
-      ? ['profile', 'occupation', 'works', 'wikiSummary', 'portrait']
-      : ['profile', 'occupation', 'works', 'wikiSummary'];
+    const desc = loc(currentPerson.description, lang);
+    const occupationsCount = currentPerson.occupations.filter((o) => loc(o.name, lang)).length;
+    const worksCount = currentPerson.notableWorks.filter((w) => loc(w.name, lang)).length;
+    const availableClues: ClueType[] = ['profile'];
+    if (occupationsCount > 0 || desc) availableClues.push('occupation');
+    if (worksCount > 0) availableClues.push('works');
+    availableClues.push('wikiSummary');
+    if (currentPerson.image?.thumb) availableClues.push('portrait');
     const revealedCluesCount = availableClues.filter(
       (c) => purchasedCluesSet.has(c) || freeCluesSet.has(c)
     ).length;

@@ -469,3 +469,12 @@ button, input, select {
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
+
+@keyframes liveClockUrgent {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+  50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+}
+
+.live-clock-urgent {
+  animation: liveClockUrgent 1s ease-in-out infinite;
+}

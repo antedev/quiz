@@ -26,6 +26,9 @@ interface LiveBigScreenViewProps {
   onToggleLang: () => void;
 }
 
+const EMPTY_WRONG_GUESSES: Person[] = [];
+const NOOP = () => {};
+
 function formatTime(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const m = Math.floor(s / 60);
@@ -644,18 +647,27 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   // ACTIVE QUESTION
   // ---------------------------------------------------------------------------
   if (snapshot.phase === 'question' && currentPerson) {
-    const isUrgent = remainingSeconds <= 15 && !isPaused;
+    const isCritical = remainingSeconds <= 10 && !isPaused;
+    const isWarning = remainingSeconds <= 30 && remainingSeconds > 10 && !isPaused;
+    const timeRatio =
+      snapshot.roundDurationSeconds > 0
+        ? Math.min(1, Math.max(0, remainingSeconds / snapshot.roundDurationSeconds))
+        : 0;
+    const clockBg = isCritical ? '#dc2626' : isWarning ? '#d97706' : '#1e293b';
+    const clockBorder = isCritical ? '#fecaca' : isWarning ? '#fde68a' : '#38bdf8';
+    const barColor = isCritical ? '#ef4444' : isWarning ? '#f59e0b' : '#38bdf8';
     const freeCategories = currentPerson.categories?.length ? currentPerson.categories : (['other'] as const);
     const freeCitizenship = currentPerson.citizenship.map((c) => loc(c.name, lang)).filter(Boolean);
 
     return (
       <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#0f172a', overflow: 'hidden' }}>
-        {/* Högkontrast topp-HUD */}
+        {/* Högkontrast topp-HUD med stor, tydlig klocka */}
         <header
           style={{
+            position: 'relative',
             background: '#0f172a',
             color: '#fff',
-            padding: '12px 24px',
+            padding: '10px 24px 14px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -664,72 +676,97 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             zIndex: 1000,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <div style={{ padding: '6px 14px', borderRadius: '10px', background: 'rgba(255,255,255,0.1)', fontWeight: 800, fontSize: '1.05rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div style={{ padding: '7px 14px', borderRadius: '10px', background: 'rgba(255,255,255,0.1)', fontWeight: 800, fontSize: '1.08rem' }}>
               {isSv ? `Fråga ${snapshot.roundIndex + 1} / ${snapshot.totalRounds}` : `Round ${snapshot.roundIndex + 1} / ${snapshot.totalRounds}`}
             </div>
-            <div style={{ fontSize: '0.95rem', color: '#cbd5e1', fontWeight: 700 }}>
+            <div style={{ fontSize: '0.96rem', color: '#cbd5e1', fontWeight: 700 }}>
               {snapshot.name} · <span style={{ fontFamily: 'monospace', color: '#fbbf24' }}>{snapshot.code}</span>
             </div>
           </div>
 
-          {/* Centrerad Timer + Tidsbonus */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
+          {/* Centrerad, mycket framträdande Timer + Tidsbonus */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             {isPaused ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 18px', borderRadius: '12px', background: '#f59e0b', color: '#0f172a', fontWeight: 900, fontSize: '1.4rem' }}>
-                <Pause size={22} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 26px', borderRadius: '16px', background: '#f59e0b', color: '#0f172a', fontWeight: 900, fontSize: '2rem' }}>
+                <Pause size={28} />
                 <span>{isSv ? 'PAUSAD' : 'PAUSED'}</span>
               </div>
             ) : (
               <div
+                className={isCritical ? 'live-clock-urgent' : undefined}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '10px',
-                  padding: '6px 20px',
-                  minWidth: '156px',
-                  borderRadius: '14px',
-                  background: isUrgent ? '#dc2626' : 'rgba(255,255,255,0.1)',
-                  border: `2px solid ${isUrgent ? '#fca5a5' : 'rgba(255,255,255,0.18)'}`,
+                  gap: '12px',
+                  padding: '8px 28px',
+                  minWidth: '215px',
+                  borderRadius: '16px',
+                  background: clockBg,
+                  border: `2.5px solid ${clockBorder}`,
+                  color: '#fff',
                   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                   fontVariantNumeric: 'tabular-nums',
-                  fontSize: '2.1rem',
+                  fontSize: '3.1rem',
                   fontWeight: 900,
                   lineHeight: 1,
+                  transition: 'background-color 0.35s ease, border-color 0.35s ease',
                 }}
               >
-                <Clock size={24} />
+                <Clock size={32} />
                 <span>{formatTime(remainingSeconds)}</span>
               </div>
             )}
 
             <div
               style={{
-                padding: '7px 16px',
-                minWidth: '124px',
+                padding: '10px 18px',
+                minWidth: '140px',
                 textAlign: 'center',
-                borderRadius: '12px',
-                background: 'rgba(251, 191, 36, 0.16)',
-                border: '1px solid rgba(251, 191, 36, 0.45)',
+                borderRadius: '14px',
+                background: 'rgba(251, 191, 36, 0.18)',
+                border: '1.5px solid rgba(251, 191, 36, 0.5)',
                 color: '#fde68a',
                 fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                 fontVariantNumeric: 'tabular-nums',
-                fontWeight: 800,
-                fontSize: '1.05rem',
+                fontWeight: 900,
+                fontSize: '1.3rem',
               }}
             >
               ⏱️ +{liveTimeBonus} p
             </div>
 
             {autoEndSeconds !== null && (
-              <div style={{ padding: '6px 12px', borderRadius: '10px', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: '0.9rem' }}>
+              <div style={{ padding: '7px 14px', borderRadius: '10px', background: '#16a34a', color: '#fff', fontWeight: 800, fontSize: '0.95rem' }}>
                 {isSv ? `Alla klara! (${autoEndSeconds}s)` : `All done! (${autoEndSeconds}s)`}
               </div>
             )}
           </div>
 
           {utilityBar}
+
+          {/* Nedräkningslinje längs underkanten av topp-HUD */}
+          <div
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: '5px',
+              background: 'rgba(255,255,255,0.08)',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                height: '100%',
+                width: `${Math.round(timeRatio * 100)}%`,
+                background: barColor,
+                transition: 'width 0.25s linear, background-color 0.35s ease',
+              }}
+            />
+          </div>
         </header>
 
         {/* Karta + Höger live-sidebar (matchar Reveal-bredden 420px) */}
@@ -742,9 +779,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
               rightPaddingPx={50}
               isSolved={false}
               isSurrendered={false}
-              wrongGuesses={[]}
+              wrongGuesses={EMPTY_WRONG_GUESSES}
               showGhostPins={true}
-              onToggleGhostPins={() => {}}
+              onToggleGhostPins={NOOP}
               teamGhostGuesses={liveAnonymousGhosts}
               maskTeamGhostNames={true}
               fitTeamGhosts={false}
@@ -975,9 +1012,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
               rightPaddingPx={60}
               isSolved={true}
               isSurrendered={false}
-              wrongGuesses={[]}
+              wrongGuesses={EMPTY_WRONG_GUESSES}
               showGhostPins={true}
-              onToggleGhostPins={() => {}}
+              onToggleGhostPins={NOOP}
               teamGhostGuesses={teamGhostGuesses}
               hideControls={true}
             />

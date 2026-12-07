@@ -363,6 +363,12 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
       }
     }, [currentPerson, lang, isSv, isMobile, isSolved, isSurrendered]);
 
+    const ghostRenderKey = teamGhostGuesses && teamGhostGuesses.length > 0
+      ? `team:${maskTeamGhostNames ? 'm' : 'f'}:${fitTeamGhosts ? 'fit' : 'lock'}:${teamGhostGuesses.map((g) => `${g.teamName}:${g.teamColor}:${g.person.id}`).join('|')}`
+      : showGhostPins && wrongGuesses.length > 0
+      ? `solo:${wrongGuesses.map((p) => p.id).join('|')}`
+      : 'none';
+
     // Rita spökmarkörer (Ghost Pins) – både lagets egna och flerlags-gissningar på storskärmen
     useEffect(() => {
       const ghostLayers = ghostLayerGroupRef.current;
@@ -531,7 +537,8 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
           animate: true,
         });
       }
-    }, [wrongGuesses, showGhostPins, teamGhostGuesses, maskTeamGhostNames, fitTeamGhosts, currentPerson, lang, isSv, rightPaddingPx]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [ghostRenderKey, currentPerson.id, lang, isSv, rightPaddingPx]);
 
     return (
       <div
