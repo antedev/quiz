@@ -216,7 +216,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
           {/* 3. Kända verk (-200 p) */}
           {availableClues.includes('works') && (
             <ClueCard
-              title={isSv ? 'Kända verk' : 'Notable works'}
+              title={isSv ? 'Kända verk & bedrifter' : 'Notable works & achievements'}
               cost={CLUE_COSTS.works}
               isPurchased={purchasedClues.has('works')}
               isExpanded={expandedClues.has('works')}

@@ -335,7 +335,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
       {works.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            {isSv ? 'Kända verk' : 'Notable works'}
+            {isSv ? 'Kända verk & bedrifter' : 'Notable works & achievements'}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
             {works.map((w, i) => (

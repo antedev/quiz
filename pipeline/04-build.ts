@@ -12,6 +12,7 @@ import { bestDate } from './lib/dates.ts';
 import { CACHE_DIR, DATA_DIR, PUBLIC_DATA_DIR, readJson, readJsonIfExists, writeJson } from './lib/util.ts';
 import { pickImage } from './03-media.ts';
 import type { PageviewsCache } from './03b-pageviews.ts';
+import type { WorksEnrichedCache } from './02b-works.ts';
 import type { Overrides, Selection } from './01-candidates.ts';
 import type { RawClaim, RawEntities, Texts } from './02-entities.ts';
 import type { EntityRef, Gender, ImageInfo, LocalizedText, PeopleDataset, Person, Place, Tier } from '../src/types/person.ts';
@@ -59,6 +60,10 @@ function main() {
   const raw = readJson<RawEntities>(join(CACHE_DIR, 'entities.json'));
   const media = readJsonIfExists<Record<string, ImageInfo | null>>(join(CACHE_DIR, 'media.json'), {});
   const pageviews = readJsonIfExists<PageviewsCache>(join(CACHE_DIR, 'pageviews.json'), {});
+  const worksEnriched = readJsonIfExists<WorksEnrichedCache>(join(CACHE_DIR, 'works-enriched.json'), {
+    generatedAt: '',
+    people: {},
+  });
   const overrides = readJson<Overrides>(join(DATA_DIR, 'overrides.json'));
   const candidates = readJson<{ id: string; sitelinks: number }[]>(join(CACHE_DIR, 'candidates.json'));
   const sitelinks = new Map(candidates.map((c) => [c.id, c.sitelinks]));
@@ -181,7 +186,10 @@ function main() {
       citizenship,
       causeOfDeath: refs(r.claims.P509, 3),
       mannerOfDeath: refs(r.claims.P1196, 2),
-      notableWorks: refs(r.claims.P800, 8),
+      notableWorks: (() => {
+        const direct = refs(r.claims.P800, 6);
+        return direct.length > 0 ? direct : (worksEnriched.people[id] ?? []).slice(0, 6);
+      })(),
       image: imageFile ? (media[imageFile] ?? null) : null,
       wiki: { ...(r.wiki.sv ? { sv: r.wiki.sv } : {}), ...(r.wiki.en ? { en: r.wiki.en } : {}) },
       ...(personViews ? { pageviews: personViews } : {}),
