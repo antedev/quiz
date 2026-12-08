@@ -21,6 +21,11 @@ export interface MusicTrack {
 
 export type MusicFieldGrade = 'part1' | 'part2' | 'wrong';
 
+export interface MusicTextOverrides {
+  artist: Record<string, boolean>;
+  title: Record<string, boolean>;
+}
+
 export interface MusicTeamRoundAnswer {
   part1Artist: string;
   part1Title: string;
@@ -32,6 +37,8 @@ export interface MusicTeamRoundAnswer {
   part2TitleAt: number | null;
   artistGrade: MusicFieldGrade;
   titleGrade: MusicFieldGrade;
+  manualArtistGrade?: MusicFieldGrade;
+  manualTitleGrade?: MusicFieldGrade;
   artistSpeedBonus: number;
   titleSpeedBonus: number;
   baseScore: number;
@@ -207,39 +214,85 @@ export function fuzzyMatchMusicAnswer(
 }
 
 /**
- * Förifyller artistGrade och titleGrade baserat på Del 1- och Del 2-svaren.
- * - Om Del 2 är rätt OCH Del 1 också var rätt -> 'part1' (behåller Del 1-poäng)
- * - Om Del 2 är tomt och Del 1 var rätt -> 'part1'
- * - Om Del 2 är rätt (men Del 1 var tomt eller fel) -> 'part2'
- * - Annars -> 'wrong'
+ * Kontrollerar om en text godkänns, med hänsyn till spelledarens manuella text-overrides.
  */
-export function autoGradeMusicAnswer(track: MusicTrack, ans: MusicTeamRoundAnswer): void {
-  const p1ArtistOk = fuzzyMatchMusicAnswer(ans.part1Artist, track.artist, track.acceptedArtists);
-  const p2ArtistText = ans.part2Artist.trim();
-  const p2ArtistOk = p2ArtistText
-    ? fuzzyMatchMusicAnswer(p2ArtistText, track.artist, track.acceptedArtists)
-    : p1ArtistOk;
+export function isMusicTextApproved(
+  guess: string,
+  target: string,
+  aliases: string[] = [],
+  fieldOverrides?: Record<string, boolean>
+): boolean {
+  const norm = normalizeMusicText(guess);
+  if (!norm) return false;
+  if (fieldOverrides && Object.prototype.hasOwnProperty.call(fieldOverrides, norm)) {
+    return Boolean(fieldOverrides[norm]);
+  }
+  return fuzzyMatchMusicAnswer(guess, target, aliases);
+}
 
-  if (p1ArtistOk && p2ArtistOk) {
-    ans.artistGrade = 'part1';
-  } else if (p2ArtistText && p2ArtistOk) {
-    ans.artistGrade = 'part2';
+/**
+ * Förifyller artistGrade och titleGrade baserat på Del 1- och Del 2-svaren (och ev. text-overrides).
+ * Respekterar manuella per-lag-overrides (manualArtistGrade / manualTitleGrade).
+ */
+export function autoGradeMusicAnswer(
+  track: MusicTrack,
+  ans: MusicTeamRoundAnswer,
+  overrides?: MusicTextOverrides
+): void {
+  if (!ans.manualArtistGrade) {
+    const p1ArtistOk = isMusicTextApproved(
+      ans.part1Artist,
+      track.artist,
+      track.acceptedArtists,
+      overrides?.artist
+    );
+    const p2ArtistText = ans.part2Artist.trim();
+    const p2ArtistOk = p2ArtistText
+      ? isMusicTextApproved(
+          p2ArtistText,
+          track.artist,
+          track.acceptedArtists,
+          overrides?.artist
+        )
+      : p1ArtistOk;
+
+    if (p1ArtistOk && p2ArtistOk) {
+      ans.artistGrade = 'part1';
+    } else if (p2ArtistText && p2ArtistOk) {
+      ans.artistGrade = 'part2';
+    } else {
+      ans.artistGrade = 'wrong';
+    }
   } else {
-    ans.artistGrade = 'wrong';
+    ans.artistGrade = ans.manualArtistGrade;
   }
 
-  const p1TitleOk = fuzzyMatchMusicAnswer(ans.part1Title, track.title, track.acceptedTitles);
-  const p2TitleText = ans.part2Title.trim();
-  const p2TitleOk = p2TitleText
-    ? fuzzyMatchMusicAnswer(p2TitleText, track.title, track.acceptedTitles)
-    : p1TitleOk;
+  if (!ans.manualTitleGrade) {
+    const p1TitleOk = isMusicTextApproved(
+      ans.part1Title,
+      track.title,
+      track.acceptedTitles,
+      overrides?.title
+    );
+    const p2TitleText = ans.part2Title.trim();
+    const p2TitleOk = p2TitleText
+      ? isMusicTextApproved(
+          p2TitleText,
+          track.title,
+          track.acceptedTitles,
+          overrides?.title
+        )
+      : p1TitleOk;
 
-  if (p1TitleOk && p2TitleOk) {
-    ans.titleGrade = 'part1';
-  } else if (p2TitleText && p2TitleOk) {
-    ans.titleGrade = 'part2';
+    if (p1TitleOk && p2TitleOk) {
+      ans.titleGrade = 'part1';
+    } else if (p2TitleText && p2TitleOk) {
+      ans.titleGrade = 'part2';
+    } else {
+      ans.titleGrade = 'wrong';
+    }
   } else {
-    ans.titleGrade = 'wrong';
+    ans.titleGrade = ans.manualTitleGrade;
   }
 }
 

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
   Check,
   Lock,
@@ -27,12 +26,65 @@ interface MusicHostPanelProps {
   onAction: (action: HostActionRequest) => Promise<void>;
 }
 
-type GradingFilter = 'all' | 'review' | 'answered' | 'scored';
+type BoardViewMode = 'grouped' | 'teams';
+
+interface AnswerGroupItem {
+  norm: string;
+  displayText: string;
+  approved: boolean;
+  isFuzzy: boolean;
+  teams: Array<{ name: string; part: 'D1' | 'D2' }>;
+}
 
 function formatAudioTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
   const s = Math.floor(sec);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function buildAnswerGroups(
+  rows: MusicGradingTeamRow[],
+  field: 'artist' | 'title',
+  target: string
+): AnswerGroupItem[] {
+  const targetNorm = normalizeMusicText(target);
+  const map = new Map<string, AnswerGroupItem>();
+
+  for (const r of rows) {
+    const p1 = (field === 'artist' ? r.part1Artist : r.part1Title).trim();
+    const p2 = (field === 'artist' ? r.part2Artist : r.part2Title).trim();
+    const effective = p2 || p1;
+    if (!effective) continue;
+
+    const norm = normalizeMusicText(effective);
+    if (!norm) continue;
+
+    const grade = field === 'artist' ? r.artistGrade : r.titleGrade;
+    const isApproved = grade !== 'wrong';
+    const part: 'D1' | 'D2' = grade === 'part1' || (!p2 && Boolean(p1)) ? 'D1' : 'D2';
+
+    const existing = map.get(norm);
+    if (existing) {
+      existing.teams.push({ name: r.teamName, part });
+      if (isApproved) existing.approved = true;
+    } else {
+      map.set(norm, {
+        norm,
+        displayText: effective,
+        approved: isApproved,
+        isFuzzy: isApproved && norm !== targetNorm,
+        teams: [{ name: r.teamName, part }],
+      });
+    }
+  }
+
+  // Sortera: 1) Fel/ogodkända överst, 2) Fuzzy-matchade, 3) Exakta längst ner
+  return [...map.values()].sort((a, b) => {
+    const rank = (x: AnswerGroupItem) => (!x.approved ? 0 : x.isFuzzy ? 1 : 2);
+    const diff = rank(a) - rank(b);
+    if (diff !== 0) return diff;
+    return b.teams.length - a.teams.length;
+  });
 }
 
 export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
@@ -53,10 +105,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
   const [audioDurationSec, setAudioDurationSec] = useState(0);
   const [audioError, setAudioError] = useState<string | null>(null);
 
-  // Rättningsfilter & expanderade tomma fält
-  const [gradingFilter, setGradingFilter] = useState<GradingFilter>('all');
-  const [expandedBlanks, setExpandedBlanks] = useState<Record<string, boolean>>({});
-  const [batchBusy, setBatchBusy] = useState(false);
+  const [boardView, setBoardView] = useState<BoardViewMode>('grouped');
 
   const part1Src =
     (track?.part1File && localAudioUrls[track.part1File]) ||
@@ -65,7 +114,6 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
     (track?.part2File && localAudioUrls[track.part2File]) ||
     resolveMusicAudioUrl(track?.part2File);
 
-  // Stoppa ljudet automatiskt när vi byter låt eller lämnar spelande fas
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.pause();
@@ -75,12 +123,6 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
     setAudioCurrentSec(0);
     setAudioDurationSec(0);
     setAudioError(null);
-  }, [trackIdx, snapshot.phase]);
-
-  // Återställ rättningsfilter när vi går in i ny rättning
-  useEffect(() => {
-    setGradingFilter('all');
-    setExpandedBlanks({});
   }, [trackIdx, snapshot.phase]);
 
   const handleLocalFiles = (files: FileList | null) => {
@@ -151,7 +193,6 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
     setAudioCurrentSec(0);
   };
 
-  // 5-stegs förloppsindikator
   const steps = [
     { key: 'music_part1', label: isSv ? '1. Del 1 (Intro)' : '1. Part 1' },
     { key: 'music_part2', label: isSv ? '2. Del 2 (Refräng)' : '2. Part 2' },
@@ -161,169 +202,63 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
   ] as const;
 
   const activeStepIdx = steps.findIndex((s) => s.key === snapshot.phase);
+  const showLiveBoard =
+    snapshot.phase === 'music_part1' ||
+    snapshot.phase === 'music_part2' ||
+    snapshot.phase === 'music_grading';
 
-  // Rättningsanalys (för snabb scanning, sortering och batch-godkännande)
-  const gradingData = useMemo(() => {
+  const boardData = useMemo(() => {
     const rows = snapshot.musicGradingTeams ?? [];
-    const targetArtistNorm = normalizeMusicText(track?.artist ?? '');
-    const targetTitleNorm = normalizeMusicText(track?.title ?? '');
-
-    const duplicateArtistCounts = new Map<string, MusicGradingTeamRow[]>();
-    const duplicateTitleCounts = new Map<string, MusicGradingTeamRow[]>();
+    const artistGroups = buildAnswerGroups(rows, 'artist', track?.artist ?? '');
+    const titleGroups = buildAnswerGroups(rows, 'title', track?.title ?? '');
+    const notAnsweredTeams: string[] = [];
+    let answeredCount = 0;
+    let artistRightCount = 0;
+    let titleRightCount = 0;
 
     for (const r of rows) {
-      const aNorm = normalizeMusicText(r.part2Artist || r.part1Artist);
-      if (aNorm) {
-        const list = duplicateArtistCounts.get(aNorm) ?? [];
-        list.push(r);
-        duplicateArtistCounts.set(aNorm, list);
+      const hasA = Boolean(r.part2Artist.trim() || r.part1Artist.trim());
+      const hasT = Boolean(r.part2Title.trim() || r.part1Title.trim());
+      if (hasA || hasT) {
+        answeredCount++;
+      } else {
+        notAnsweredTeams.push(r.teamName);
       }
-      const tNorm = normalizeMusicText(r.part2Title || r.part1Title);
-      if (tNorm) {
-        const list = duplicateTitleCounts.get(tNorm) ?? [];
-        list.push(r);
-        duplicateTitleCounts.set(tNorm, list);
-      }
+      if (r.artistGrade !== 'wrong') artistRightCount++;
+      if (r.titleGrade !== 'wrong') titleRightCount++;
     }
 
-    const analyzed = rows.map((row) => {
-      const artistBlank = !row.part1Artist.trim() && !row.part2Artist.trim();
-      const titleBlank = !row.part1Title.trim() && !row.part2Title.trim();
-      const artistMatched = row.artistGrade === 'part1' ? row.part1Artist : row.part2Artist || row.part1Artist;
-      const titleMatched = row.titleGrade === 'part1' ? row.part1Title : row.part2Title || row.part1Title;
-
-      const artistWrittenWrong = !artistBlank && row.artistGrade === 'wrong';
-      const titleWrittenWrong = !titleBlank && row.titleGrade === 'wrong';
-      const artistFuzzy =
-        row.artistGrade !== 'wrong' &&
-        normalizeMusicText(artistMatched) !== targetArtistNorm;
-      const titleFuzzy =
-        row.titleGrade !== 'wrong' &&
-        normalizeMusicText(titleMatched) !== targetTitleNorm;
-
-      const needsReview = artistWrittenWrong || titleWrittenWrong || artistFuzzy || titleFuzzy;
-      const allBlank = artistBlank && titleBlank;
-      const hasScore = row.totalScore > 0;
-
-      const aNorm = normalizeMusicText(row.part2Artist || row.part1Artist);
-      const tNorm = normalizeMusicText(row.part2Title || row.part1Title);
-      const sameArtistRows = aNorm ? (duplicateArtistCounts.get(aNorm) ?? []) : [];
-      const sameTitleRows = tNorm ? (duplicateTitleCounts.get(tNorm) ?? []) : [];
-
-      return {
-        row,
-        artistBlank,
-        titleBlank,
-        artistWrittenWrong,
-        titleWrittenWrong,
-        artistFuzzy,
-        titleFuzzy,
-        needsReview,
-        allBlank,
-        hasScore,
-        sameArtistRows,
-        sameTitleRows,
-      };
-    });
-
-    // Sortera: 1) Behöver koll överst, 2) Övriga som svarat/fått poäng, 3) Helt blanka längst ner
-    const sorted = [...analyzed].sort((a, b) => {
-      const rank = (x: typeof a) => (x.needsReview ? 0 : !x.allBlank ? 1 : 2);
-      return rank(a) - rank(b);
-    });
-
-    const reviewCount = analyzed.filter((x) => x.needsReview).length;
-    const answeredCount = analyzed.filter((x) => !x.allBlank).length;
-    const scoredCount = analyzed.filter((x) => x.hasScore).length;
-    const artistRightCount = analyzed.filter((x) => x.row.artistGrade !== 'wrong').length;
-    const titleRightCount = analyzed.filter((x) => x.row.titleGrade !== 'wrong').length;
-    const writtenWrongFields = analyzed.reduce(
-      (acc, x) => acc + (x.artistWrittenWrong ? 1 : 0) + (x.titleWrittenWrong ? 1 : 0),
-      0
-    );
-
-    const filtered = sorted.filter((item) => {
-      if (gradingFilter === 'review') return item.needsReview;
-      if (gradingFilter === 'answered') return !item.allBlank;
-      if (gradingFilter === 'scored') return item.hasScore;
-      return true;
-    });
-
     return {
-      filtered,
-      totalTeams: analyzed.length,
-      reviewCount,
+      rows,
+      artistGroups,
+      titleGroups,
+      notAnsweredTeams,
       answeredCount,
-      scoredCount,
       artistRightCount,
       titleRightCount,
-      writtenWrongFields,
     };
-  }, [snapshot.musicGradingTeams, track?.artist, track?.title, gradingFilter]);
-
-  const handleBatchApprove = async (
-    matchingRows: MusicGradingTeamRow[],
-    field: 'artist' | 'title'
-  ) => {
-    if (batchBusy || actionBusy) return;
-    setBatchBusy(true);
-    try {
-      for (const r of matchingRows) {
-        const p1Text = field === 'artist' ? r.part1Artist.trim() : r.part1Title.trim();
-        const targetGrade: MusicFieldGrade = p1Text ? 'part1' : 'part2';
-        const curGrade = field === 'artist' ? r.artistGrade : r.titleGrade;
-        if (curGrade !== targetGrade) {
-          await onAction({
-            action: 'grade_music_field',
-            teamId: r.teamId,
-            field,
-            grade: targetGrade,
-          });
-        }
-      }
-    } finally {
-      setBatchBusy(false);
-    }
-  };
-
-  const gradeBtnStyle = (active: boolean, grade: MusicFieldGrade): React.CSSProperties => {
-    const activeBg =
-      grade === 'part1'
-        ? '#16a34a'
-        : grade === 'part2'
-          ? '#2563eb'
-          : '#dc2626';
-    return {
-      minHeight: '34px',
-      padding: '6px 11px',
-      borderRadius: '8px',
-      border: active ? `1.5px solid ${activeBg}` : '1px solid #cbd5e1',
-      background: active ? activeBg : '#ffffff',
-      color: active ? '#ffffff' : '#334155',
-      fontWeight: 800,
-      fontSize: '0.78rem',
-      cursor: 'pointer',
-    };
-  };
+  }, [snapshot.musicGradingTeams, track?.artist, track?.title]);
 
   const audioProgressPct =
     audioDurationSec > 0 ? Math.min(100, Math.round((audioCurrentSec / audioDurationSec) * 100)) : 0;
 
-  // Räkna inkomna svar i Del 1 / Del 2
-  const liveSubmissionCounts = useMemo(() => {
-    const rows = snapshot.musicGradingTeams ?? [];
-    let artistCount = 0;
-    let titleCount = 0;
-    let bothCount = 0;
-    for (const r of rows) {
-      const a = Boolean(r.part2Artist.trim() || r.part1Artist.trim());
-      const t = Boolean(r.part2Title.trim() || r.part1Title.trim());
-      if (a) artistCount++;
-      if (t) titleCount++;
-      if (a && t) bothCount++;
+  const toggleTeamField = (row: MusicGradingTeamRow, field: 'artist' | 'title') => {
+    const p1 = (field === 'artist' ? row.part1Artist : row.part1Title).trim();
+    const p2 = (field === 'artist' ? row.part2Artist : row.part2Title).trim();
+    const curGrade = field === 'artist' ? row.artistGrade : row.titleGrade;
+    let nextGrade: MusicFieldGrade;
+    if (curGrade !== 'wrong') {
+      nextGrade = 'wrong';
+    } else {
+      nextGrade = p1 && (!p2 || p2 === p1) ? 'part1' : 'part2';
     }
-    return { total: rows.length, artistCount, titleCount, bothCount };
-  }, [snapshot.musicGradingTeams]);
+    onAction({
+      action: 'grade_music_field',
+      teamId: row.teamId,
+      field,
+      grade: nextGrade,
+    });
+  };
 
   return (
     <section
@@ -338,15 +273,9 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
         boxShadow: 'var(--shadow-sm)',
       }}
     >
-      {/* 5-stegs förloppsindikator (visas när låt pågår) */}
+      {/* 5-stegs förloppsindikator */}
       {snapshot.phase !== 'lobby' && snapshot.phase !== 'finished' && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-            gap: '6px',
-          }}
-        >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '6px' }}>
           {steps.map((st, idx) => {
             const isDone = activeStepIdx > idx;
             const isActive = activeStepIdx === idx;
@@ -359,16 +288,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   textAlign: 'center',
                   fontSize: '0.74rem',
                   fontWeight: 800,
-                  background: isActive
-                    ? '#7c3aed'
-                    : isDone
-                      ? '#dcfce7'
-                      : '#f1f5f9',
-                  color: isActive
-                    ? '#ffffff'
-                    : isDone
-                      ? '#166534'
-                      : '#64748b',
+                  background: isActive ? '#7c3aed' : isDone ? '#dcfce7' : '#f1f5f9',
+                  color: isActive ? '#ffffff' : isDone ? '#166534' : '#64748b',
                   border: isActive
                     ? '1.5px solid #5b21b6'
                     : isDone
@@ -449,7 +370,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
           </div>
         </div>
 
-        {/* Kompakt ljudreplay i rättningsvyn + snabb-knapp för Facit */}
+        {/* Kompakt ljudreplay + primärknapp i rättningsvyn */}
         {snapshot.phase === 'music_grading' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {track && (
@@ -498,16 +419,16 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
             )}
             <button
               type="button"
-              disabled={actionBusy || batchBusy}
+              disabled={actionBusy}
               onClick={() => onAction({ action: 'reveal_music_round' })}
               style={{
-                padding: '9px 16px',
+                padding: '10px 18px',
                 borderRadius: '10px',
                 border: 'none',
                 background: '#16a34a',
                 color: '#fff',
-                fontWeight: 800,
-                fontSize: '0.88rem',
+                fontWeight: 900,
+                fontSize: '0.9rem',
                 cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -521,7 +442,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
         )}
       </div>
 
-      {/* LOBBY: Enkel startknapp */}
+      {/* LOBBY */}
       {snapshot.phase === 'lobby' && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#475569' }}>
@@ -553,17 +474,10 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
         </div>
       )}
 
-      {/* DEL 1 & DEL 2: Tydlig 2-stegs ordning (Spela nu -> Nästa steg) */}
+      {/* DEL 1 & DEL 2: Steg 1 Spela -> Steg 2 Gå vidare */}
       {(snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && track && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-              gap: '12px',
-            }}
-          >
-            {/* STEG A: Spela rätt ljudklipp för denna fas */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
             <div
               style={{
                 background: '#f8fafc',
@@ -605,59 +519,35 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                {snapshot.phase === 'music_part1' ? (
-                  <button
-                    type="button"
-                    onClick={() => playClip(1)}
-                    style={{
-                      flex: 1,
-                      minWidth: '180px',
-                      padding: '11px 14px',
-                      borderRadius: '10px',
-                      border: 'none',
-                      background: playingPart === 1 ? '#7c3aed' : '#1e293b',
-                      color: '#fff',
-                      fontWeight: 800,
-                      fontSize: '0.92rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '7px',
-                    }}
-                  >
-                    <Play size={16} />
-                    {playingPart === 1
+                <button
+                  type="button"
+                  onClick={() => playClip(snapshot.phase === 'music_part1' ? 1 : 2)}
+                  style={{
+                    flex: 1,
+                    minWidth: '180px',
+                    padding: '11px 14px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: playingPart === (snapshot.phase === 'music_part1' ? 1 : 2) ? '#7c3aed' : '#1e293b',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: '0.92rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                  }}
+                >
+                  <Play size={16} />
+                  {snapshot.phase === 'music_part1'
+                    ? playingPart === 1
                       ? isSv ? 'Spelar Del 1...' : 'Playing Part 1...'
-                      : isSv ? `Spela Del 1 (${track.part1File || 'Intro'})` : `Play Part 1 (${track.part1File || 'Intro'})`}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => playClip(2)}
-                    style={{
-                      flex: 1,
-                      minWidth: '180px',
-                      padding: '11px 14px',
-                      borderRadius: '10px',
-                      border: 'none',
-                      background: playingPart === 2 ? '#7c3aed' : '#1e293b',
-                      color: '#fff',
-                      fontWeight: 800,
-                      fontSize: '0.92rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '7px',
-                    }}
-                  >
-                    <Play size={16} />
-                    {playingPart === 2
+                      : isSv ? `Spela Del 1 (${track.part1File || 'Intro'})` : `Play Part 1`
+                    : playingPart === 2
                       ? isSv ? 'Spelar Del 2...' : 'Playing Part 2...'
-                      : isSv ? `Spela Del 2 (${track.part2File || 'Refräng'})` : `Play Part 2 (${track.part2File || 'Chorus'})`}
-                  </button>
-                )}
+                      : isSv ? `Spela Del 2 (${track.part2File || 'Refräng'})` : `Play Part 2`}
+                </button>
 
                 {playingPart !== null && (
                   <button
@@ -683,18 +573,10 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                 )}
               </div>
 
-              {/* Förloppsindikator för ljudklipp */}
               {(playingPart !== null || audioDurationSec > 0) && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <div style={{ flex: 1, height: '6px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${audioProgressPct}%`,
-                        height: '100%',
-                        background: '#7c3aed',
-                        transition: 'width 0.2s linear',
-                      }}
-                    />
+                    <div style={{ width: `${audioProgressPct}%`, height: '100%', background: '#7c3aed', transition: 'width 0.2s linear' }} />
                   </div>
                   <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>
                     {formatAudioTime(audioCurrentSec)} / {formatAudioTime(audioDurationSec)}
@@ -728,7 +610,6 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
               )}
             </div>
 
-            {/* STEG B: Gå vidare till nästa fas */}
             <div
               style={{
                 background: snapshot.phase === 'music_part1' ? '#eff6ff' : '#fef2f2',
@@ -758,11 +639,11 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                 <div style={{ fontSize: '0.82rem', color: '#334155', marginTop: '3px' }}>
                   {snapshot.phase === 'music_part1'
                     ? isSv
-                      ? 'Fryser lagens Del 1-svar med tidsstämpel och öppnar för refrängen.'
+                      ? 'Fryser Del 1-svaren med tidsstämpel och öppnar för refrängen.'
                       : 'Freezes Part 1 answers and opens Part 2.'
                     : isSv
-                      ? 'Låser alla inmatningsfält och kör automatisk rättning.'
-                      : 'Locks all inputs and runs auto-grading.'}
+                      ? 'Låser alla inmatningsfält inför rättning & facit.'
+                      : 'Locks all inputs before grading & reveal.'}
                 </div>
               </div>
 
@@ -842,7 +723,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
         </div>
       )}
 
-      {/* FACIT & STÄLLNING: Tydliga huvudknappar */}
+      {/* FACIT & STÄLLNING */}
       {snapshot.phase === 'reveal' && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#475569' }}>
@@ -947,422 +828,348 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
         </div>
       )}
 
-      {/* Live-översikt av inskickade svar under Del 1 & Del 2 */}
-      {(snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') &&
-        snapshot.musicGradingTeams && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '6px', borderTop: '1px solid #f1f5f9' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
-                {isSv ? 'Inkomna svar just nu (hemligt för lagen)' : 'Submitted answers so far (host only)'}
-              </span>
-              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155' }}>
-                {liveSubmissionCounts.bothCount}/{liveSubmissionCounts.total}{' '}
-                {isSv ? 'kompletta' : 'complete'} · 🎤 {liveSubmissionCounts.artistCount} · 🎵 {liveSubmissionCounts.titleCount}
-              </span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '8px' }}>
-              {snapshot.musicGradingTeams.map((row) => {
-                const curArtist = snapshot.phase === 'music_part1' ? row.part1Artist : row.part2Artist || row.part1Artist;
-                const curTitle = snapshot.phase === 'music_part1' ? row.part1Title : row.part2Title || row.part1Title;
-                const artistIsD2 = snapshot.phase === 'music_part2' && Boolean(row.part2Artist) && row.part2Artist !== row.part1Artist;
-                const titleIsD2 = snapshot.phase === 'music_part2' && Boolean(row.part2Title) && row.part2Title !== row.part1Title;
-                const bothFilled = Boolean(curArtist.trim() && curTitle.trim());
-
-                return (
-                  <div
-                    key={row.teamId}
-                    style={{
-                      border: bothFilled ? '1.5px solid #86efac' : '1px solid #e2e8f0',
-                      borderLeft: `4px solid ${row.teamColor}`,
-                      borderRadius: '10px',
-                      padding: '8px 10px',
-                      background: bothFilled ? '#f0fdf4' : '#f8fafc',
-                      fontSize: '0.82rem',
-                    }}
-                  >
-                    <div style={{ fontWeight: 800, color: '#0f172a', marginBottom: '3px', display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{row.teamName}</span>
-                      {bothFilled && <span>✅</span>}
-                    </div>
-                    <div style={{ color: curArtist ? '#0f172a' : '#94a3b8' }}>
-                      <strong>🎤:</strong> {curArtist || '—'}
-                      {artistIsD2 && <span style={{ marginLeft: '5px', fontSize: '0.7rem', fontWeight: 800, color: '#2563eb' }}>D2</span>}
-                    </div>
-                    <div style={{ color: curTitle ? '#0f172a' : '#94a3b8' }}>
-                      <strong>🎵:</strong> {curTitle || '—'}
-                      {titleIsD2 && <span style={{ marginLeft: '5px', fontSize: '0.7rem', fontWeight: 800, color: '#2563eb' }}>D2</span>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-      {/* RÄTTNINGSVY (optimerad för många lag) */}
-      {snapshot.phase === 'music_grading' && snapshot.musicGradingTeams && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {/* Filterflikar + sammanfattning */}
+      {/* LIVE SVAR & RÄTTNINGSTAVLA (visas redan under Del 1 & Del 2 + Rättning) */}
+      {showLiveBoard && snapshot.musicGradingTeams && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
+          {/* Tavla-header med live-räknare + vy-växlare */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              {(
-                [
-                  { id: 'all', label: `${isSv ? 'Alla' : 'All'} (${gradingData.totalTeams})` },
-                  {
-                    id: 'review',
-                    label: `⚠️ ${isSv ? 'Behöver koll' : 'Needs Review'} (${gradingData.reviewCount})`,
-                    highlight: gradingData.reviewCount > 0,
-                  },
-                  { id: 'answered', label: `${isSv ? 'Svarade' : 'Answered'} (${gradingData.answeredCount})` },
-                  { id: 'scored', label: `✅ ${isSv ? 'Rätt' : 'Scored'} (${gradingData.scoredCount})` },
-                ] as Array<{ id: GradingFilter; label: string; highlight?: boolean }>
-              ).map((tab) => {
-                const active = gradingFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setGradingFilter(tab.id)}
-                    style={{
-                      padding: '6px 11px',
-                      borderRadius: '999px',
-                      border: active
-                        ? '1.5px solid #5b21b6'
-                        : tab.highlight
-                          ? '1.5px solid #f59e0b'
-                          : '1px solid #cbd5e1',
-                      background: active
-                        ? '#7c3aed'
-                        : tab.highlight
-                          ? '#fffbeb'
-                          : '#fff',
-                      color: active ? '#fff' : tab.highlight ? '#92400e' : '#334155',
-                      fontWeight: 800,
-                      fontSize: '0.78rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div style={{ display: 'flex', gap: '10px', fontSize: '0.78rem', fontWeight: 700, color: '#475569' }}>
-              <span>🎤 {gradingData.artistRightCount} {isSv ? 'rätt' : 'ok'}</span>
-              <span>🎵 {gradingData.titleRightCount} {isSv ? 'rätt' : 'ok'}</span>
-              {gradingData.writtenWrongFields > 0 && (
-                <span style={{ color: '#b45309' }}>
-                  <AlertTriangle size={12} style={{ verticalAlign: '-1px', marginRight: '3px' }} />
-                  {gradingData.writtenWrongFields} {isSv ? 'skrivna fel' : 'written wrong'}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Rättningslista */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {gradingData.filtered.length === 0 ? (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#64748b', fontSize: '0.88rem', background: '#f8fafc', borderRadius: '10px' }}>
-                {isSv ? 'Inga lag matchar det här filtret.' : 'No teams match this filter.'}
+            <div>
+              <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
+                {isSv
+                  ? `Live-rättning · ${boardData.answeredCount}/${boardData.rows.length} lag svarat (🎤 ${boardData.artistRightCount} rätt · 🎵 ${boardData.titleRightCount} rätt)`
+                  : `Live Grading · ${boardData.answeredCount}/${boardData.rows.length} answered (🎤 ${boardData.artistRightCount} · 🎵 ${boardData.titleRightCount})`}
               </div>
-            ) : (
-              gradingData.filtered.map((item) => {
-                const { row } = item;
-                const showArtistBlankEditor = expandedBlanks[`${row.teamId}:artist`] ?? false;
-                const showTitleBlankEditor = expandedBlanks[`${row.teamId}:title`] ?? false;
+              <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                {isSv
+                  ? 'Klicka på valfritt svar nedan för att växla Rätt / Fel — du kan rätta allt eftersom låten spelar!'
+                  : 'Click any answer below to toggle Correct / Wrong — grade live while the song plays!'}
+              </div>
+            </div>
 
-                const canBatchArtist =
-                  item.sameArtistRows.length >= 2 &&
-                  item.sameArtistRows.some((r) => r.artistGrade === 'wrong');
-                const canBatchTitle =
-                  item.sameTitleRows.length >= 2 &&
-                  item.sameTitleRows.some((r) => r.titleGrade === 'wrong');
+            <div style={{ display: 'inline-flex', background: '#f1f5f9', padding: '3px', borderRadius: '9px', border: '1px solid #e2e8f0' }}>
+              <button
+                type="button"
+                onClick={() => setBoardView('grouped')}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '7px',
+                  border: 'none',
+                  background: boardView === 'grouped' ? '#ffffff' : 'transparent',
+                  color: boardView === 'grouped' ? '#5b21b6' : '#64748b',
+                  fontWeight: 800,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  boxShadow: boardView === 'grouped' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                {isSv ? 'Grupperad (snabbast)' : 'Grouped (fastest)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBoardView('teams')}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '7px',
+                  border: 'none',
+                  background: boardView === 'teams' ? '#ffffff' : 'transparent',
+                  color: boardView === 'teams' ? '#5b21b6' : '#64748b',
+                  fontWeight: 800,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer',
+                  boxShadow: boardView === 'teams' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                {isSv ? 'Per lag (tabell)' : 'Per team (table)'}
+              </button>
+            </div>
+          </div>
 
-                const cellStyle = (
-                  grade: MusicFieldGrade,
-                  isBlank: boolean,
-                  isWrittenWrong: boolean
-                ): React.CSSProperties => ({
-                  padding: '10px',
-                  borderRadius: '10px',
-                  background: isBlank
-                    ? '#f8fafc'
-                    : isWrittenWrong
-                      ? '#fefce8'
-                      : grade === 'part1'
-                        ? '#f0fdf4'
-                        : '#eff6ff',
-                  border: isWrittenWrong
-                    ? '1.5px solid #f59e0b'
-                    : isBlank
-                      ? '1px solid #e2e8f0'
-                      : grade === 'part1'
-                        ? '1px solid #bbf7d0'
-                        : '1px solid #bfdbfe',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                  minWidth: 0,
-                });
-
-                return (
-                  <div
-                    key={row.teamId}
-                    style={{
-                      border: item.needsReview ? '1.5px solid #fbbf24' : '1px solid #e2e8f0',
-                      borderLeft: `5px solid ${row.teamColor}`,
-                      borderRadius: '12px',
-                      padding: '10px 12px',
-                      background: '#ffffff',
-                      display: 'grid',
-                      gridTemplateColumns: 'minmax(120px, 0.8fr) minmax(200px, 1.5fr) minmax(200px, 1.5fr) 72px',
-                      gap: '10px',
-                      alignItems: 'center',
-                    }}
-                  >
-                    {/* Lagnamn */}
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 900, fontSize: '0.94rem', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {row.teamName}
-                      </div>
-                      {item.needsReview && (
-                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#b45309' }}>
-                          ⚠️ {isSv ? 'Kolla stavning' : 'Check spelling'}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Artist-cell */}
-                    <div style={cellStyle(row.artistGrade, item.artistBlank, item.artistWrittenWrong)}>
-                      {item.artistBlank && !showArtistBlankEditor ? (
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                          <span style={{ fontSize: '0.8rem', color: '#94a3b8', fontStyle: 'italic' }}>
-                            🎤 {isSv ? 'Inget svar' : 'No answer'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedBlanks((prev) => ({ ...prev, [`${row.teamId}:artist`]: true }))
-                            }
-                            style={{
-                              padding: '3px 8px',
-                              borderRadius: '6px',
-                              border: '1px solid #cbd5e1',
-                              background: '#fff',
-                              color: '#64748b',
-                              fontSize: '0.72rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {isSv ? 'Ändra' : 'Edit'}
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <div style={{ fontSize: '0.84rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
-                            <div style={{ minWidth: 0 }}>
-                              <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b' }}>🎤 D1: </span>
-                              <span style={{ fontWeight: 800, color: '#0f172a' }}>{row.part1Artist || '—'}</span>
-                              {row.part2Artist && row.part2Artist !== row.part1Artist && (
-                                <span style={{ marginLeft: '6px' }}>
-                                  <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#2563eb' }}>D2: </span>
-                                  <span style={{ fontWeight: 800, color: '#0f172a' }}>{row.part2Artist}</span>
-                                </span>
-                              )}
-                            </div>
-                            {item.artistFuzzy && (
-                              <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: '#fef3c7', color: '#92400e' }}>
-                                ≈ Fuzzy
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
-                            {(['part1', 'part2', 'wrong'] as MusicFieldGrade[]).map((g) => (
-                              <button
-                                key={g}
-                                type="button"
-                                disabled={actionBusy || batchBusy}
-                                onClick={() =>
-                                  onAction({
-                                    action: 'grade_music_field',
-                                    teamId: row.teamId,
-                                    field: 'artist',
-                                    grade: g,
-                                  })
-                                }
-                                style={gradeBtnStyle(row.artistGrade === g, g)}
-                              >
-                                {g === 'part1' ? 'Del 1' : g === 'part2' ? 'Del 2' : isSv ? 'Fel' : 'Wrong'}
-                              </button>
-                            ))}
-                            {row.artistSpeedBonus > 0 && (
-                              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#16a34a' }}>
-                                +{row.artistSpeedBonus}⚡
-                              </span>
-                            )}
-                            {row.artistSpeedLost && (
-                              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#b45309' }}>
-                                {isSv ? '(tappad bonus)' : '(bonus lost)'}
-                              </span>
-                            )}
-                            {canBatchArtist && (
-                              <button
-                                type="button"
-                                disabled={batchBusy || actionBusy}
-                                onClick={() => handleBatchApprove(item.sameArtistRows, 'artist')}
-                                style={{
-                                  padding: '4px 8px',
-                                  borderRadius: '6px',
-                                  border: '1px solid #16a34a',
-                                  background: '#dcfce7',
-                                  color: '#166534',
-                                  fontSize: '0.7rem',
-                                  fontWeight: 800,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                {isSv ? `Godkänn alla ${item.sameArtistRows.length} lika` : `Approve all ${item.sameArtistRows.length}`}
-                              </button>
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    {/* Titel-cell */}
-                    <div style={cellStyle(row.titleGrade, item.titleBlank, item.titleWrittenWrong)}>
-                      {item.titleBlank && !showTitleBlankEditor ? (
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                          <span style={{ fontSize: '0.8rem', color: '#94a3b8', fontStyle: 'italic' }}>
-                            🎵 {isSv ? 'Inget svar' : 'No answer'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedBlanks((prev) => ({ ...prev, [`${row.teamId}:title`]: true }))
-                            }
-                            style={{
-                              padding: '3px 8px',
-                              borderRadius: '6px',
-                              border: '1px solid #cbd5e1',
-                              background: '#fff',
-                              color: '#64748b',
-                              fontSize: '0.72rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {isSv ? 'Ändra' : 'Edit'}
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <div style={{ fontSize: '0.84rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
-                            <div style={{ minWidth: 0 }}>
-                              <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b' }}>🎵 D1: </span>
-                              <span style={{ fontWeight: 800, color: '#0f172a' }}>{row.part1Title || '—'}</span>
-                              {row.part2Title && row.part2Title !== row.part1Title && (
-                                <span style={{ marginLeft: '6px' }}>
-                                  <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#2563eb' }}>D2: </span>
-                                  <span style={{ fontWeight: 800, color: '#0f172a' }}>{row.part2Title}</span>
-                                </span>
-                              )}
-                            </div>
-                            {item.titleFuzzy && (
-                              <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: '#fef3c7', color: '#92400e' }}>
-                                ≈ Fuzzy
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center' }}>
-                            {(['part1', 'part2', 'wrong'] as MusicFieldGrade[]).map((g) => (
-                              <button
-                                key={g}
-                                type="button"
-                                disabled={actionBusy || batchBusy}
-                                onClick={() =>
-                                  onAction({
-                                    action: 'grade_music_field',
-                                    teamId: row.teamId,
-                                    field: 'title',
-                                    grade: g,
-                                  })
-                                }
-                                style={gradeBtnStyle(row.titleGrade === g, g)}
-                              >
-                                {g === 'part1' ? 'Del 1' : g === 'part2' ? 'Del 2' : isSv ? 'Fel' : 'Wrong'}
-                              </button>
-                            ))}
-                            {row.titleSpeedBonus > 0 && (
-                              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#16a34a' }}>
-                                +{row.titleSpeedBonus}⚡
-                              </span>
-                            )}
-                            {row.titleSpeedLost && (
-                              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#b45309' }}>
-                                {isSv ? '(tappad bonus)' : '(bonus lost)'}
-                              </span>
-                            )}
-                            {canBatchTitle && (
-                              <button
-                                type="button"
-                                disabled={batchBusy || actionBusy}
-                                onClick={() => handleBatchApprove(item.sameTitleRows, 'title')}
-                                style={{
-                                  padding: '4px 8px',
-                                  borderRadius: '6px',
-                                  border: '1px solid #16a34a',
-                                  background: '#dcfce7',
-                                  color: '#166534',
-                                  fontSize: '0.7rem',
-                                  fontWeight: 800,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                {isSv ? `Godkänn alla ${item.sameTitleRows.length} lika` : `Approve all ${item.sameTitleRows.length}`}
-                              </button>
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    {/* Poäng */}
-                    <div style={{ textAlign: 'right', fontWeight: 900, fontSize: '1.05rem', color: row.totalScore > 0 ? '#16a34a' : '#94a3b8', whiteSpace: 'nowrap' }}>
-                      {row.totalScore} p
-                    </div>
+          {boardView === 'grouped' ? (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '12px' }}>
+                {/* Vänster: Artister */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span>🎤 {isSv ? 'Artister' : 'Artists'}</span>
+                    <span style={{ color: '#64748b', fontWeight: 700 }}>{isSv ? 'Facit:' : 'Key:'} {track?.artist}</span>
                   </div>
-                );
-              })
-            )}
-          </div>
 
-          {/* Tydlig primärknapp längst ner också så man slipper scrolla upp */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '6px' }}>
-            <button
-              type="button"
-              disabled={actionBusy || batchBusy}
-              onClick={() => onAction({ action: 'reveal_music_round' })}
-              style={{
-                padding: '12px 22px',
-                borderRadius: '11px',
-                border: 'none',
-                background: '#16a34a',
-                color: '#fff',
-                fontWeight: 900,
-                fontSize: '0.96rem',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-              }}
-            >
-              <Check size={17} />
-              {isSv ? 'Godkänn & Visa Facit på storskärm →' : 'Approve & Reveal on Screen →'}
-            </button>
-          </div>
+                  {boardData.artistGroups.length === 0 ? (
+                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontStyle: 'italic', padding: '8px 0' }}>
+                      {isSv ? 'Inga artister inskickade ännu...' : 'No artists submitted yet...'}
+                    </div>
+                  ) : (
+                    boardData.artistGroups.map((g) => (
+                      <button
+                        key={g.norm}
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() =>
+                          onAction({
+                            action: 'grade_music_text',
+                            field: 'artist',
+                            text: g.displayText,
+                            approved: !g.approved,
+                          })
+                        }
+                        title={g.teams.map((t) => `${t.name} (${t.part})`).join(', ')}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          borderRadius: '9px',
+                          border: g.approved ? '1.5px solid #86efac' : '1.5px solid #fca5a5',
+                          background: g.approved ? '#f0fdf4' : '#fef2f2',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                          <span
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: '6px',
+                              fontSize: '0.72rem',
+                              fontWeight: 900,
+                              background: g.approved ? '#16a34a' : '#dc2626',
+                              color: '#fff',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {g.approved ? '✓' : '✗'}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                              <span>{g.displayText}</span>
+                              {g.isFuzzy && (
+                                <span style={{ fontSize: '0.68rem', padding: '1px 5px', borderRadius: '999px', background: '#fef3c7', color: '#92400e' }}>
+                                  ≈
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: '0.71rem', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {g.teams.map((t) => `${t.name} (${t.part})`).join(', ')}
+                            </div>
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', background: '#ffffff', padding: '2px 7px', borderRadius: '999px', border: '1px solid #e2e8f0', flexShrink: 0 }}>
+                          {g.teams.length} {isSv ? 'lag' : 't'}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                {/* Höger: Låttitlar */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span>🎵 {isSv ? 'Låttitlar' : 'Song Titles'}</span>
+                    <span style={{ color: '#64748b', fontWeight: 700 }}>{isSv ? 'Facit:' : 'Key:'} {track?.title}</span>
+                  </div>
+
+                  {boardData.titleGroups.length === 0 ? (
+                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', fontStyle: 'italic', padding: '8px 0' }}>
+                      {isSv ? 'Inga titlar inskickade ännu...' : 'No titles submitted yet...'}
+                    </div>
+                  ) : (
+                    boardData.titleGroups.map((g) => (
+                      <button
+                        key={g.norm}
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() =>
+                          onAction({
+                            action: 'grade_music_text',
+                            field: 'title',
+                            text: g.displayText,
+                            approved: !g.approved,
+                          })
+                        }
+                        title={g.teams.map((t) => `${t.name} (${t.part})`).join(', ')}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          borderRadius: '9px',
+                          border: g.approved ? '1.5px solid #86efac' : '1.5px solid #fca5a5',
+                          background: g.approved ? '#f0fdf4' : '#fef2f2',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                          <span
+                            style={{
+                              padding: '2px 7px',
+                              borderRadius: '6px',
+                              fontSize: '0.72rem',
+                              fontWeight: 900,
+                              background: g.approved ? '#16a34a' : '#dc2626',
+                              color: '#fff',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {g.approved ? '✓' : '✗'}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                              <span>{g.displayText}</span>
+                              {g.isFuzzy && (
+                                <span style={{ fontSize: '0.68rem', padding: '1px 5px', borderRadius: '999px', background: '#fef3c7', color: '#92400e' }}>
+                                  ≈
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: '0.71rem', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {g.teams.map((t) => `${t.name} (${t.part})`).join(', ')}
+                            </div>
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#475569', background: '#ffffff', padding: '2px 7px', borderRadius: '999px', border: '1px solid #e2e8f0', flexShrink: 0 }}>
+                          {g.teams.length} {isSv ? 'lag' : 't'}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {boardData.notAnsweredTeams.length > 0 && (
+                <div style={{ fontSize: '0.76rem', color: '#64748b', padding: '4px 2px' }}>
+                  <strong>{isSv ? `Ej svarat ännu (${boardData.notAnsweredTeams.length}):` : `No answer yet (${boardData.notAnsweredTeams.length}):`}</strong>{' '}
+                  {boardData.notAnsweredTeams.join(', ')}
+                </div>
+              )}
+            </>
+          ) : (
+            /* Kompakt 1-rad-per-lag tabell */
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '2px solid #e2e8f0', color: '#475569' }}>
+                    <th style={{ padding: '6px 8px' }}>{isSv ? 'Lag' : 'Team'}</th>
+                    <th style={{ padding: '6px 8px' }}>🎤 Artist</th>
+                    <th style={{ padding: '6px 8px' }}>🎵 {isSv ? 'Titel' : 'Title'}</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'right' }}>{isSv ? 'Poäng' : 'Pts'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {boardData.rows.map((row) => {
+                    const aText = row.part2Artist && row.part2Artist !== row.part1Artist && row.part1Artist
+                      ? `${row.part1Artist} → ${row.part2Artist}`
+                      : (row.part2Artist || row.part1Artist);
+                    const tText = row.part2Title && row.part2Title !== row.part1Title && row.part1Title
+                      ? `${row.part1Title} → ${row.part2Title}`
+                      : (row.part2Title || row.part1Title);
+
+                    return (
+                      <tr key={row.teamId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '6px 8px', fontWeight: 800, whiteSpace: 'nowrap' }}>
+                          <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '999px', background: row.teamColor, marginRight: '6px' }} />
+                          {row.teamName}
+                        </td>
+                        <td style={{ padding: '5px 8px' }}>
+                          {!aText ? (
+                            <span style={{ color: '#94a3b8' }}>—</span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => toggleTeamField(row, 'artist')}
+                              style={{
+                                padding: '4px 8px',
+                                borderRadius: '7px',
+                                border: row.artistGrade !== 'wrong' ? '1px solid #86efac' : '1px solid #fca5a5',
+                                background: row.artistGrade !== 'wrong' ? '#f0fdf4' : '#fef2f2',
+                                color: '#0f172a',
+                                fontWeight: 700,
+                                fontSize: '0.78rem',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              <span style={{ fontWeight: 900, color: row.artistGrade !== 'wrong' ? '#16a34a' : '#dc2626' }}>
+                                {row.artistGrade === 'part1' ? '✓ D1' : row.artistGrade === 'part2' ? '✓ D2' : '✗'}
+                              </span>
+                              <span>{aText}</span>
+                              {row.artistSpeedLost && <span style={{ fontSize: '0.68rem', color: '#b45309' }}>⚡0</span>}
+                            </button>
+                          )}
+                        </td>
+                        <td style={{ padding: '5px 8px' }}>
+                          {!tText ? (
+                            <span style={{ color: '#94a3b8' }}>—</span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => toggleTeamField(row, 'title')}
+                              style={{
+                                padding: '4px 8px',
+                                borderRadius: '7px',
+                                border: row.titleGrade !== 'wrong' ? '1px solid #86efac' : '1px solid #fca5a5',
+                                background: row.titleGrade !== 'wrong' ? '#f0fdf4' : '#fef2f2',
+                                color: '#0f172a',
+                                fontWeight: 700,
+                                fontSize: '0.78rem',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              <span style={{ fontWeight: 900, color: row.titleGrade !== 'wrong' ? '#16a34a' : '#dc2626' }}>
+                                {row.titleGrade === 'part1' ? '✓ D1' : row.titleGrade === 'part2' ? '✓ D2' : '✗'}
+                              </span>
+                              <span>{tText}</span>
+                              {row.titleSpeedLost && <span style={{ fontSize: '0.68rem', color: '#b45309' }}>⚡0</span>}
+                            </button>
+                          )}
+                        </td>
+                        <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 900, color: row.totalScore > 0 ? '#16a34a' : '#94a3b8', whiteSpace: 'nowrap' }}>
+                          {row.totalScore} p
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {snapshot.phase === 'music_grading' && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => onAction({ action: 'reveal_music_round' })}
+                style={{
+                  padding: '12px 22px',
+                  borderRadius: '11px',
+                  border: 'none',
+                  background: '#16a34a',
+                  color: '#fff',
+                  fontWeight: 900,
+                  fontSize: '0.96rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                }}
+              >
+                <Check size={17} />
+                {isSv ? 'Godkänn & Visa Facit på storskärm →' : 'Approve & Reveal on Screen →'}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -271,4 +271,66 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       store.close();
     }
   });
+
+  it('supports live grade_music_text during Part 1 and preserves overrides into Part 2 and Grading', async () => {
+    const store = new QuizStore(':memory:');
+    let fakeNow = 1_700_000_000_000;
+    const handler = createApiHandler(store, {
+      now: () => fakeNow,
+      autoEndDelayMs: 10,
+      writesPerHour: 1000,
+    });
+    const server = http.createServer(handler);
+    await new Promise<void>((res) => server.listen(0, '127.0.0.1', () => res()));
+
+    try {
+      const tracks: MusicTrack[] = [
+        { id: 'm1', title: 'Fångad av en stormvind', artist: 'Carola' },
+      ];
+      const createRes = await makeRequest(server, 'POST', '/api/live/rooms', {
+        mode: 'music',
+        name: 'Live Grading Test',
+        musicTracks: tracks,
+      });
+      const { code, hostToken } = createRes.body;
+      const j1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'A' });
+      const j2 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'B' });
+      const j3 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'C' });
+
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start' }, { 'X-Live-Token': hostToken });
+
+      // A & B submit "Stormvind" in Part 1 (initially wrong)
+      fakeNow += 1000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: '', title: 'Stormvind' }, { 'X-Live-Token': j1.body.teamToken });
+      fakeNow += 1000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: '', title: 'Stormvind' }, { 'X-Live-Token': j2.body.teamToken });
+
+      // Host approves "Stormvind" live during Part 1!
+      const liveApprove = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'grade_music_text', field: 'title', text: 'Stormvind', approved: true },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(liveApprove.status).toBe(200);
+      expect(liveApprove.body.musicGradingTeams.find((r: any) => r.teamName === 'A').titleGrade).toBe('part1');
+      expect(liveApprove.body.musicGradingTeams.find((r: any) => r.teamName === 'B').titleGrade).toBe('part1');
+
+      // Advance to Part 2; Team C submits "Stormvind" -> automatically approved as part2!
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start_music_part2' }, { 'X-Live-Token': hostToken });
+      fakeNow += 1000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: '', title: 'Stormvind' }, { 'X-Live-Token': j3.body.teamToken });
+
+      const lockRes = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'lock_music_round' }, { 'X-Live-Token': hostToken });
+      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'A').totalScore).toBe(300 + 200);
+      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'B').totalScore).toBe(300 + 175);
+      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'C').titleGrade).toBe('part2');
+      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'C').totalScore).toBe(200 + 150);
+    } finally {
+      handler.dispose();
+      await new Promise<void>((res) => server.close(() => res()));
+      store.close();
+    }
+  });
 });

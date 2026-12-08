@@ -51,6 +51,7 @@ import {
   autoGradeMusicAnswer,
   createEmptyMusicAnswer,
   isMusicSpeedBonusLost,
+  normalizeMusicText,
   sanitizeMusicInput,
   scoreMusicRound,
   type MusicFieldGrade,
@@ -58,6 +59,7 @@ import {
   type MusicRoundHistorySummary,
   type MusicTeamRoundAnswer,
   type MusicTeamStatusPublic,
+  type MusicTextOverrides,
   type MusicTrack,
   type MusicTrackPublic,
 } from '../shared/musicQuiz.ts';
@@ -117,6 +119,7 @@ interface StoredRoom {
   musicTracks?: MusicTrack[];
   musicRoundIndex?: number;
   musicRounds?: Record<number, Record<string, MusicTeamRoundAnswer>>;
+  musicOverrides?: Record<number, MusicTextOverrides>;
   carryOverScores?: Record<string, number>;
   createdAt: number;
   updatedAt: number;
@@ -882,6 +885,7 @@ export class LiveRoomManager {
     room.musicRounds[mIdx][team.id] = ans;
 
     if (changed) {
+      this.evaluateAndScoreCurrentMusicRound(room);
       const hasArtist = Boolean(room.phase === 'music_part1' ? ans.part1Artist : ans.part2Artist || ans.part1Artist);
       const hasTitle = Boolean(room.phase === 'music_part1' ? ans.part1Title : ans.part2Title || ans.part1Title);
       const detail = hasArtist && hasTitle ? 'both' : hasArtist ? 'artist' : hasTitle ? 'title' : 'cleared';
@@ -891,6 +895,22 @@ export class LiveRoomManager {
     }
 
     return this.buildSnapshot(room, 'team', team);
+  }
+
+  private evaluateAndScoreCurrentMusicRound(room: StoredRoom): void {
+    const mIdx = room.musicRoundIndex ?? 0;
+    const track = room.musicTracks?.[mIdx];
+    if (!track) return;
+    if (!room.musicRounds) room.musicRounds = {};
+    if (!room.musicRounds[mIdx]) room.musicRounds[mIdx] = {};
+    const overrides = room.musicOverrides?.[mIdx];
+    const roundMap = room.musicRounds[mIdx];
+    for (const team of room.teams) {
+      const ans = roundMap[team.id] ?? createEmptyMusicAnswer();
+      autoGradeMusicAnswer(track, ans, overrides);
+      roundMap[team.id] = ans;
+    }
+    this.recomputeCurrentMusicRoundScores(room);
   }
 
   private recomputeCurrentMusicRoundScores(room: StoredRoom): void {
@@ -932,6 +952,8 @@ export class LiveRoomManager {
 
     if (!room.musicRounds) room.musicRounds = {};
     if (!room.musicRounds[nextIndex]) room.musicRounds[nextIndex] = {};
+    if (!room.musicOverrides) room.musicOverrides = {};
+    room.musicOverrides[nextIndex] = { artist: {}, title: {} };
     for (const team of room.teams) {
       if (!room.musicRounds[nextIndex][team.id]) {
         room.musicRounds[nextIndex][team.id] = createEmptyMusicAnswer();
@@ -1079,19 +1101,10 @@ export class LiveRoomManager {
         if ((room.mode ?? 'geo') !== 'music' || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
           throw new LiveHttpError(409, 'No active music round to lock');
         }
-        const mIdx = room.musicRoundIndex ?? 0;
-        const track = room.musicTracks?.[mIdx];
-        if (!track) {
+        if (!room.musicTracks?.[room.musicRoundIndex ?? 0]) {
           throw new LiveHttpError(409, 'Missing music track');
         }
-        if (!room.musicRounds) room.musicRounds = {};
-        if (!room.musicRounds[mIdx]) room.musicRounds[mIdx] = {};
-        for (const team of room.teams) {
-          const ans = room.musicRounds[mIdx][team.id] ?? createEmptyMusicAnswer();
-          autoGradeMusicAnswer(track, ans);
-          room.musicRounds[mIdx][team.id] = ans;
-        }
-        this.recomputeCurrentMusicRoundScores(room);
+        this.evaluateAndScoreCurrentMusicRound(room);
         room.phase = 'music_grading';
         this.persist(room);
         this.broadcast(room);
@@ -1099,8 +1112,11 @@ export class LiveRoomManager {
       }
 
       case 'grade_music_field': {
-        if ((room.mode ?? 'geo') !== 'music' || room.phase !== 'music_grading') {
-          throw new LiveHttpError(409, 'Room is not in music grading phase');
+        if (
+          (room.mode ?? 'geo') !== 'music' ||
+          (room.phase !== 'music_part1' && room.phase !== 'music_part2' && room.phase !== 'music_grading')
+        ) {
+          throw new LiveHttpError(409, 'Room is not in an active music round');
         }
         if (typeof body.teamId !== 'string' || !body.teamId) {
           throw new LiveHttpError(400, 'teamId is required');
@@ -1117,11 +1133,56 @@ export class LiveRoomManager {
         const ans = room.musicRounds[mIdx][body.teamId] ?? createEmptyMusicAnswer();
         if (body.field === 'artist') {
           ans.artistGrade = body.grade as MusicFieldGrade;
+          ans.manualArtistGrade = body.grade as MusicFieldGrade;
         } else {
           ans.titleGrade = body.grade as MusicFieldGrade;
+          ans.manualTitleGrade = body.grade as MusicFieldGrade;
         }
         room.musicRounds[mIdx][body.teamId] = ans;
         this.recomputeCurrentMusicRoundScores(room);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'grade_music_text': {
+        if (
+          (room.mode ?? 'geo') !== 'music' ||
+          (room.phase !== 'music_part1' && room.phase !== 'music_part2' && room.phase !== 'music_grading')
+        ) {
+          throw new LiveHttpError(409, 'Room is not in an active music round');
+        }
+        if (body.field !== 'artist' && body.field !== 'title') {
+          throw new LiveHttpError(400, 'field must be artist or title');
+        }
+        const norm = normalizeMusicText(typeof body.text === 'string' ? body.text : '');
+        if (!norm) {
+          throw new LiveHttpError(400, 'text is required');
+        }
+        if (typeof body.approved !== 'boolean') {
+          throw new LiveHttpError(400, 'approved boolean is required');
+        }
+        const mIdx = room.musicRoundIndex ?? 0;
+        if (!room.musicOverrides) room.musicOverrides = {};
+        if (!room.musicOverrides[mIdx]) room.musicOverrides[mIdx] = { artist: {}, title: {} };
+        room.musicOverrides[mIdx][body.field][norm] = body.approved;
+
+        // Rensa ev. per-lag manuell override för lag som har just den här texten så gruppbeslutet slår igenom
+        const roundMap = room.musicRounds?.[mIdx];
+        if (roundMap) {
+          for (const ans of Object.values(roundMap)) {
+            const effText =
+              body.field === 'artist'
+                ? (ans.part2Artist || ans.part1Artist)
+                : (ans.part2Title || ans.part1Title);
+            if (normalizeMusicText(effText) === norm) {
+              if (body.field === 'artist') delete ans.manualArtistGrade;
+              else delete ans.manualTitleGrade;
+            }
+          }
+        }
+
+        this.evaluateAndScoreCurrentMusicRound(room);
         this.persist(room);
         this.broadcast(room);
         break;
@@ -1153,6 +1214,7 @@ export class LiveRoomManager {
         room.musicRoundIndex = 0;
         room.roundIndex = 0;
         room.musicRounds = {};
+        room.musicOverrides = {};
         room.carryOverScores = carryOver;
         if (typeof body.name === 'string' && body.name.trim()) {
           room.name = sanitizeDisplayName(body.name, MAX_QUIZ_NAME_LENGTH) || room.name;

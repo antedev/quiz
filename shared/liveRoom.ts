@@ -276,12 +276,15 @@ export interface HostActionRequest {
     | 'start_music_part2'
     | 'lock_music_round'
     | 'grade_music_field'
+    | 'grade_music_text'
     | 'reveal_music_round'
     | 'switch_to_music';
   teamId?: string;
   seconds?: number;
   field?: 'artist' | 'title';
   grade?: MusicFieldGrade;
+  text?: string;
+  approved?: boolean;
   tracks?: MusicTrack[];
   name?: string;
 }
