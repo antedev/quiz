@@ -87,33 +87,45 @@ describe('customQuiz shared validation', () => {
   });
 
   it('validates round results accurately', () => {
-    const quizPersons = ['Q1', 'Q2'];
+    const quizPersons = ['Q0', 'Q1', 'Q2'];
     const tierMap = new Map([
+      ['Q0', 'easy'], // max 800
       ['Q1', 'standard'], // max 1000
       ['Q2', 'hard'], // max 1200
     ]);
 
     // Valid submission
     const validRounds = [
+      { personId: 'Q0', isSolved: true, score: 800 },
       { personId: 'Q1', isSolved: true, score: 925 },
       { personId: 'Q2', isSolved: false, score: 0 },
     ];
     const res = validateRoundResults(validRounds, quizPersons, (id) => tierMap.get(id));
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.value.totalScore).toBe(925);
-      expect(res.value.solvedCount).toBe(1);
+      expect(res.value.totalScore).toBe(1725);
+      expect(res.value.solvedCount).toBe(2);
     }
+
+    // Easy score exceeds 800
+    const overEasyMax = [
+      { personId: 'Q0', isSolved: true, score: 825 },
+      { personId: 'Q1', isSolved: false, score: 0 },
+      { personId: 'Q2', isSolved: false, score: 0 },
+    ];
+    expect(validateRoundResults(overEasyMax, quizPersons, (id) => tierMap.get(id)).ok).toBe(false);
 
     // Wrong person ID order
     const wrongOrder = [
       { personId: 'Q2', isSolved: true, score: 1000 },
       { personId: 'Q1', isSolved: true, score: 1000 },
+      { personId: 'Q0', isSolved: true, score: 800 },
     ];
     expect(validateRoundResults(wrongOrder, quizPersons).ok).toBe(false);
 
     // Score not divisible by 25
     const badScoreStep = [
+      { personId: 'Q0', isSolved: true, score: 800 },
       { personId: 'Q1', isSolved: true, score: 933 },
       { personId: 'Q2', isSolved: false, score: 0 },
     ];
@@ -121,6 +133,7 @@ describe('customQuiz shared validation', () => {
 
     // Score exceeds max tier points
     const overMax = [
+      { personId: 'Q0', isSolved: true, score: 800 },
       { personId: 'Q1', isSolved: true, score: 1200 }, // Q1 standard max is 1000
       { personId: 'Q2', isSolved: false, score: 0 },
     ];
@@ -128,6 +141,7 @@ describe('customQuiz shared validation', () => {
 
     // Unsolved round with non-zero score
     const unsolvedWithScore = [
+      { personId: 'Q0', isSolved: false, score: 0 },
       { personId: 'Q1', isSolved: false, score: 500 },
       { personId: 'Q2', isSolved: false, score: 0 },
     ];
@@ -311,6 +325,6 @@ describe('HTTP API handler', () => {
     const tiers = loadPersonTiers(join(process.cwd(), 'public', 'data', 'person-tiers.json'));
     expect(tiers).toBeDefined();
     expect(tiers!.size).toBeGreaterThan(3500);
-    expect(tiers!.get('Q302')).toBe('standard');
+    expect(tiers!.get('Q302')).toBe('easy');
   });
 });

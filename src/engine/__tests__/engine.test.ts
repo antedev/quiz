@@ -222,6 +222,7 @@ describe('classification (US-03)', () => {
   });
 
   it('assigns tier based on sitelinks and Swedish connection', () => {
+    expect(determineTier({ sitelinks: 200, swedish: false })).toBe('easy');
     expect(determineTier({ sitelinks: 150, swedish: false })).toBe('standard');
     expect(determineTier({ sitelinks: 70, swedish: true })).toBe('standard');
     expect(determineTier({ sitelinks: 90, swedish: false })).toBe('hard');
@@ -260,7 +261,7 @@ describe('classification (US-03)', () => {
       deathDate: { year: 1792 },
       pageviews: { sv: 5864, en: 10783 },
     };
-    expect(determineTier(gustavIII, LOCALE_PRESETS.SE)).toBe('standard');
+    expect(determineTier(gustavIII, LOCALE_PRESETS.SE)).toBe('easy');
     expect(determineTier(gustavIII, LOCALE_PRESETS.US)).toBe('hard');
 
     // 3. Shared English Wikipedia (US vs GB vs AU): an Australian figure (Q408) is compensated for AU's ~3.5% share of en.wikipedia
@@ -367,10 +368,11 @@ describe('Dataset integrity (public/data/people.json & public/data/wiki/*)', () 
   const rawDataset = JSON.parse(readFileSync(datasetPath, 'utf8')) as PeopleDataset | CompactPeopleDataset;
   const dataset = hydratePeopleDataset(rawDataset);
 
-  it('contains valid standard, hard, and very_hard tiers and non-empty categories', () => {
+  it('contains valid easy, standard, hard, and very_hard tiers and non-empty categories', () => {
     expect(rawDataset.version).toBe(2);
     expect(dataset.people.length).toBeGreaterThan(3500);
     const tiers = new Set(dataset.people.map((p) => p.tier));
+    expect(tiers.has('easy')).toBe(true);
     expect(tiers.has('standard')).toBe(true);
     expect(tiers.has('hard')).toBe(true);
     expect(tiers.has('very_hard')).toBe(true);
@@ -510,11 +512,13 @@ import { computeRoundScore, getBasePoints, getFreeClues } from '../../../shared/
 
 describe('shared scoring rules', () => {
   it('computes base points, free clues, and clamped round scores accurately', () => {
+    expect(getBasePoints('easy')).toBe(800);
     expect(getBasePoints('standard')).toBe(1000);
     expect(getBasePoints('hard')).toBe(1200);
     expect(getBasePoints('very_hard')).toBe(1500);
     expect(getFreeClues({ deathDate: { year: 1900 } })).toEqual([]);
     expect(getFreeClues({ deathDate: null })).toEqual(['profile']);
+    expect(computeRoundScore('easy', ['profile'], 1)).toBe(800 - 75 - 100);
     expect(computeRoundScore('hard', ['profile', 'occupation'], 2)).toBe(1200 - 75 - 150 - 200);
     expect(computeRoundScore('standard', ['profile', 'occupation', 'initials', 'wikiSummary', 'portrait'], 5)).toBe(100);
   });
@@ -532,12 +536,12 @@ describe('shared scoring rules', () => {
 });
 
 describe('sessionPersistence', () => {
-  it('saves and restores GeoGuesser v2 session state accurately', () => {
+  it('saves and restores GeoGuesser v3 session state accurately', () => {
     clearGeoSession();
     expect(loadGeoSession()).toBeNull();
 
     saveGeoSession({
-      selectedTiers: ['hard'],
+      selectedTiers: ['standard'],
       selectedCenturies: ['1800'],
       lifeStatuses: ['historical'],
       selectedCountries: ['Q34'],
@@ -569,9 +573,9 @@ describe('sessionPersistence', () => {
 
     const restored = loadGeoSession();
     expect(restored).not.toBeNull();
-    expect(restored?.version).toBe(2);
+    expect(restored?.version).toBe(3);
     expect(restored?.currentPersonId).toBe('Q1043');
-    expect(restored?.selectedTiers).toEqual(['hard']);
+    expect(restored?.selectedTiers).toEqual(['standard']);
     expect(restored?.selectedCenturies).toEqual(['1800']);
     expect(restored?.selectedCountries).toEqual(['Q34']);
     expect(restored?.purchasedClues).toEqual(['occupation', 'wikiSummary']);
@@ -585,7 +589,7 @@ describe('sessionPersistence', () => {
     expect(loadGeoSession()).toBeNull();
   });
 
-  it('migrates legacy v1 session payloads cleanly into v2 array format', () => {
+  it('migrates legacy v1 and v2 session payloads cleanly into v3 array format', () => {
     clearGeoSession();
     getSafeStorage().setItem(
       SESSION_KEY,
@@ -600,11 +604,38 @@ describe('sessionPersistence', () => {
       })
     );
     const migrated = loadGeoSession();
-    expect(migrated?.version).toBe(2);
+    expect(migrated?.version).toBe(3);
     expect(migrated?.selectedTiers).toEqual(['hard']);
     expect(migrated?.selectedCenturies).toEqual(['1800']);
     expect(migrated?.lifeStatuses).toEqual(['living']);
     expect(migrated?.selectedCountries).toEqual(['Q34']);
+
+    // v2 ['standard'] migrates to ['easy', 'standard'], while v2 ['hard'] stays ['hard']
+    getSafeStorage().setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        version: 2,
+        savedAt: Date.now(),
+        selectedTiers: ['standard'],
+        currentPersonId: 'Q1043',
+      })
+    );
+    const migratedV2Std = loadGeoSession();
+    expect(migratedV2Std?.version).toBe(3);
+    expect(migratedV2Std?.selectedTiers).toEqual(['easy', 'standard']);
+
+    getSafeStorage().setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        version: 2,
+        savedAt: Date.now(),
+        selectedTiers: ['hard'],
+        currentPersonId: 'Q1043',
+      })
+    );
+    const migratedV2Hard = loadGeoSession();
+    expect(migratedV2Hard?.version).toBe(3);
+    expect(migratedV2Hard?.selectedTiers).toEqual(['hard']);
     clearGeoSession();
   });
 
@@ -805,11 +836,14 @@ describe('multi-choice game filters (filters.ts)', () => {
     expect(matchesCenturies(p1503_1578, [])).toBe(true); // Empty = all epochs
   });
 
-  it('expands to standard+hard+very_hard when selecting very_hard from default standard, then allows deselecting individual tiers', () => {
-    let tiers = toggleTier(['standard'], 'very_hard');
+  it('expands to all 4 tiers when selecting very_hard from default easy+standard, then allows deselecting individual tiers', () => {
+    let tiers = toggleTier(['easy', 'standard'], 'very_hard');
+    expect(tiers).toEqual(['easy', 'standard', 'hard', 'very_hard']);
+
+    // Now user can deselect easy, standard, or hard
+    tiers = toggleTier(tiers, 'easy');
     expect(tiers).toEqual(['standard', 'hard', 'very_hard']);
 
-    // Now user can deselect standard or hard
     tiers = toggleTier(tiers, 'standard');
     expect(tiers).toEqual(['hard', 'very_hard']);
 
@@ -819,19 +853,24 @@ describe('multi-choice game filters (filters.ts)', () => {
     // Cannot deselect the last remaining tier
     expect(toggleTier(tiers, 'very_hard')).toEqual(['very_hard']);
 
-    // Selecting hard from standard gives standard + hard
-    expect(toggleTier(['standard'], 'hard')).toEqual(['standard', 'hard']);
+    // Selecting hard from default easy+standard gives easy + standard + hard
+    expect(toggleTier(['easy', 'standard'], 'hard')).toEqual(['easy', 'standard', 'hard']);
 
+    const easyP = makeMockPerson({ id: 'Q_E', tier: 'easy' });
     const stdP = makeMockPerson({ id: 'Q_S', tier: 'standard' });
     const veryHardP = makeMockPerson({ id: 'Q_VH', tier: 'very_hard' });
-    expect(matchesTiers(stdP, ['standard', 'hard'])).toBe(true);
-    expect(matchesTiers(veryHardP, ['standard', 'hard'])).toBe(false);
+    expect(matchesTiers(easyP, ['easy', 'standard'])).toBe(true);
+    expect(matchesTiers(stdP, ['easy', 'standard'])).toBe(true);
+    // Regression guard: 3 selected tiers must NOT match the 4th (very_hard)
+    expect(matchesTiers(veryHardP, ['easy', 'standard', 'hard'])).toBe(false);
+    expect(matchesTiers(veryHardP, ['easy', 'standard', 'hard', 'very_hard'])).toBe(true);
 
-    // Backwards-compatibility if cached localStorage or cached people.json had legacy 'easy'/'medium' tiers
-    expect(normalizeTierList(['easy'])).toEqual(['standard']);
-    expect(normalizeTierList(['easy', 'medium'])).toEqual(['standard', 'hard']);
-    const legacyEasyP = makeMockPerson({ id: 'Q_LE', tier: 'easy' as unknown as Person['tier'] });
-    expect(matchesTiers(legacyEasyP, ['standard'])).toBe(true);
+    // Tier normalization & default list
+    expect(normalizeTierList(undefined)).toEqual(['easy', 'standard']);
+    expect(normalizeTierList(['easy'])).toEqual(['easy']);
+    expect(normalizeTierList(['easy', 'medium'])).toEqual(['easy', 'hard']);
+    expect(matchesTiers(easyP, ['easy'])).toBe(true);
+    expect(matchesTiers(easyP, ['standard'])).toBe(false);
   });
 
   it('filters by multiple countries across any, citizenship, birth, and death modes and maps historical predecessor states', () => {

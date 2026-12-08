@@ -40,15 +40,17 @@ interface GameSetupModalProps {
   onClose: () => void;
 }
 
-type DifficultyPreset = 'standard' | 'hard' | 'very_hard' | 'custom';
+type DifficultyPreset = 'easy' | 'standard' | 'hard' | 'very_hard' | 'custom';
 
 function getDifficultyPreset(tiers: Tier[]): DifficultyPreset {
+  const hasE = tiers.includes('easy');
   const hasS = tiers.includes('standard');
   const hasH = tiers.includes('hard');
   const hasVH = tiers.includes('very_hard');
-  if (hasS && !hasH && !hasVH) return 'standard';
-  if (hasS && hasH && !hasVH) return 'hard';
-  if (hasS && hasH && hasVH) return 'very_hard';
+  if (hasE && !hasS && !hasH && !hasVH) return 'easy';
+  if (hasE && hasS && !hasH && !hasVH) return 'standard';
+  if (hasE && hasS && hasH && !hasVH) return 'hard';
+  if (hasE && hasS && hasH && hasVH) return 'very_hard';
   return 'custom';
 }
 
@@ -106,13 +108,15 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
   const activePreset = getDifficultyPreset(draft.tiers);
   const lifeKey = getLifeStatusKey(draft.lifeStatuses);
 
-  const handlePresetClick = (preset: 'standard' | 'hard' | 'very_hard') => {
+  const handlePresetClick = (preset: 'easy' | 'standard' | 'hard' | 'very_hard') => {
     const nextTiers: Tier[] =
-      preset === 'standard'
-        ? ['standard']
+      preset === 'easy'
+        ? ['easy']
+        : preset === 'standard'
+        ? ['easy', 'standard']
         : preset === 'hard'
-        ? ['standard', 'hard']
-        : ['standard', 'hard', 'very_hard'];
+        ? ['easy', 'standard', 'hard']
+        : ['easy', 'standard', 'hard', 'very_hard'];
     setDraft((prev) => ({ ...prev, tiers: nextTiers }));
   };
 
@@ -148,10 +152,16 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
 
   const presetMeta = [
     {
+      id: 'easy' as const,
+      icon: '🌱',
+      label: isSv ? 'Lätt' : 'Easy',
+      sub: isSv ? 'De mest välkända ikonerna · 800 p' : 'Most famous household names · 800 p',
+    },
+    {
       id: 'standard' as const,
       icon: '⭐',
       label: 'Standard',
-      sub: isSv ? 'Välkända ikoner · 1 000 p' : 'Well-known icons · 1,000 p',
+      sub: isSv ? 'Välkända ikoner & allmänbildning · upp till 1 000 p' : 'Well-known icons & general knowledge · up to 1,000 p',
     },
     {
       id: 'hard' as const,
@@ -171,10 +181,10 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
     activePreset === 'custom'
       ? isSv
         ? `Anpassat urval: ${draft.tiers
-            .map((t) => (t === 'standard' ? 'Standard' : t === 'hard' ? 'Svår' : 'Mycket svår'))
+            .map((t) => (t === 'easy' ? 'Lätt' : t === 'standard' ? 'Standard' : t === 'hard' ? 'Svår' : 'Mycket svår'))
             .join(' + ')}`
         : `Custom selection: ${draft.tiers
-            .map((t) => (t === 'standard' ? 'Standard' : t === 'hard' ? 'Hard' : 'Very Hard'))
+            .map((t) => (t === 'easy' ? 'Easy' : t === 'standard' ? 'Standard' : t === 'hard' ? 'Hard' : 'Very Hard'))
             .join(' + ')}`
       : presetMeta.find((p) => p.id === activePreset)?.sub ?? '';
 
@@ -348,7 +358,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
               )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: '6px' }}>
               {presetMeta.map((p) => {
                 const active = activePreset === p.id;
                 return (
@@ -756,6 +766,7 @@ export const GameSetupModal: React.FC<GameSetupModalProps> = ({
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                     {(
                       [
+                        { id: 'easy' as Tier, label: isSv ? '🌱 Lätt' : '🌱 Easy' },
                         { id: 'standard' as Tier, label: isSv ? '⭐ Standard' : '⭐ Standard' },
                         { id: 'hard' as Tier, label: isSv ? '🔥 Svår' : '🔥 Hard' },
                         { id: 'very_hard' as Tier, label: isSv ? '⚡ Mycket svår' : '⚡ Very Hard' },

@@ -7,7 +7,8 @@ import { canonicalizeCountryId } from './countries.ts';
  * språkutgåva och hemland (t.ex. Sverige/sv, Tyskland/de, USA/en, Storbritannien/en, Australien/en).
  */
 export const TIER_THRESHOLDS = {
-  standard: 130, // >= 130: Standard (Ikoner & Hushållsnamn)
+  easy: 155,     // >= 155: Lätt (Ikoner & Hushållsnamn)
+  standard: 130, // >= 130 och < 155: Standard (Allmänbildning & välkända profiler)
   hard: 75,      // >= 75 och < 130: Svår (God allmänbildning & historia)
   // < 75: Mycket svår (Fördjupning / Historia / Nisch)
 } as const;
@@ -196,7 +197,7 @@ export function computeKandisScore(
 }
 
 /**
- * Returnerar svårighetsgraden ('standard' | 'hard' | 'very_hard') för en person,
+ * Returnerar svårighetsgraden ('easy' | 'standard' | 'hard' | 'very_hard') för en person,
  * valfritt beräknad för en specifik spelarprofil (språk + land).
  */
 export function determineTier(
@@ -204,6 +205,7 @@ export function determineTier(
   locale: FamiliarityLocale = DEFAULT_FAMILIARITY_LOCALE
 ): Tier {
   const score = computeKandisScore(person, locale);
+  if (score >= TIER_THRESHOLDS.easy) return 'easy';
   if (score >= TIER_THRESHOLDS.standard) return 'standard';
   if (score >= TIER_THRESHOLDS.hard) return 'hard';
   return 'very_hard';

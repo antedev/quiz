@@ -172,8 +172,20 @@ export const PersonModal: React.FC<PersonModalProps> = ({
 
                 <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                    <span className={`badge ${person.tier === 'standard' ? 'badge-guess' : person.tier === 'hard' ? 'badge-med' : 'badge-ref'}`}>
-                      {person.tier === 'standard'
+                    <span
+                      className={`badge ${
+                        person.tier === 'easy'
+                          ? 'badge-easy'
+                          : person.tier === 'standard'
+                          ? 'badge-guess'
+                          : person.tier === 'hard'
+                          ? 'badge-med'
+                          : 'badge-ref'
+                      }`}
+                    >
+                      {person.tier === 'easy'
+                        ? (isSv ? '🌱 Lätt' : '🌱 Easy')
+                        : person.tier === 'standard'
                         ? '⭐ Standard'
                         : person.tier === 'hard'
                         ? (isSv ? '🔥 Svår' : '🔥 Hard')
@@ -460,11 +472,23 @@ export const PersonModal: React.FC<PersonModalProps> = ({
 
             <div style={{ padding: '1.25rem', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
               <div style={{ display: 'flex', gap: '6px', marginBottom: '0.4rem', flexWrap: 'wrap' }}>
-                <span className={`badge ${person.tier === 'standard' ? 'badge-guess' : person.tier === 'hard' ? 'badge-med' : 'badge-ref'}`}>
-                  {person.tier === 'standard'
-                    ? (isSv ? '⭐ Standard (Ikon & Kändis)' : '⭐ Standard (Icon & Well-known)')
+                <span
+                  className={`badge ${
+                    person.tier === 'easy'
+                      ? 'badge-easy'
+                      : person.tier === 'standard'
+                      ? 'badge-guess'
+                      : person.tier === 'hard'
+                      ? 'badge-med'
+                      : 'badge-ref'
+                  }`}
+                >
+                  {person.tier === 'easy'
+                    ? (isSv ? '🌱 Lätt (Välkänd ikon)' : '🌱 Easy (Household icon)')
+                    : person.tier === 'standard'
+                    ? (isSv ? '⭐ Standard (Allmänbildning)' : '⭐ Standard (General knowledge)')
                     : person.tier === 'hard'
-                    ? (isSv ? '🔥 Svår (Allmänbildning)' : '🔥 Hard (General knowledge)')
+                    ? (isSv ? '🔥 Svår (Bredare historia)' : '🔥 Hard (Broader history)')
                     : (isSv ? '⚡ Mycket svår (Fördjupning & Nisch)' : '⚡ Very Hard (In-depth & Niche)')}
                 </span>
                 {person.categories && person.categories.map((cat) => {

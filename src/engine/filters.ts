@@ -120,28 +120,32 @@ export function toggleCentury(current: string[], clicked: string): string[] {
 }
 
 /**
- * 3. Svårighetsgrad (Standard / Svår / Mycket svår):
+ * 3. Svårighetsgrad (Lätt / Standard / Svår / Mycket svår):
  * Flerval utan separat "Alla"-knapp.
- * Om man utgår från startläget ['standard'] och klickar på 'very_hard' markeras ['standard', 'hard', 'very_hard'],
+ * Om man utgår från startläget ['easy', 'standard'] och klickar på 'very_hard' markeras alla fyra,
  * varpå man kan avmarkera valfria nivåer.
  */
+export const ALL_TIERS: Tier[] = ['easy', 'standard', 'hard', 'very_hard'];
+export const DEFAULT_TIERS: Tier[] = ['easy', 'standard'];
+
 export function normalizeTier(tier: string): Tier {
-  if (tier === 'easy' || tier === 'standard') return 'standard';
+  if (tier === 'easy') return 'easy';
+  if (tier === 'standard') return 'standard';
   if (tier === 'medium' || tier === 'hard') return 'hard';
   if (tier === 'very_hard') return 'very_hard';
   return 'standard';
 }
 
 export function normalizeTierList(tiers?: string[], legacySingle?: string): Tier[] {
-  const order: Tier[] = ['standard', 'hard', 'very_hard'];
   if (tiers && tiers.length > 0) {
     const mapped = new Set<Tier>(tiers.map(normalizeTier));
-    const result = order.filter((t) => mapped.has(t));
+    const result = ALL_TIERS.filter((t) => mapped.has(t));
     if (result.length > 0) return result;
   }
-  if (legacySingle === 'all') return ['standard', 'hard', 'very_hard'];
+  if (legacySingle === 'all') return [...ALL_TIERS];
+  if (legacySingle === 'standard') return [...DEFAULT_TIERS];
   if (legacySingle) return [normalizeTier(legacySingle)];
-  return ['standard'];
+  return [...DEFAULT_TIERS];
 }
 
 export function toggleTier(current: Tier[], clicked: Tier): Tier[] {
@@ -152,18 +156,23 @@ export function toggleTier(current: Tier[], clicked: Tier): Tier[] {
     if (normalizedCurrent.length <= 1) return normalizedCurrent;
     return normalizedCurrent.filter((t) => t !== normalizedClicked);
   }
-  // Om man står på startvalet ['standard'] och klickar på 'very_hard', markera alla tre: ['standard', 'hard', 'very_hard']
-  if (normalizedClicked === 'very_hard' && normalizedCurrent.length === 1 && normalizedCurrent[0] === 'standard') {
-    return ['standard', 'hard', 'very_hard'];
+  // Om man står på startvalet ['easy', 'standard'] och klickar på 'very_hard', markera alla fyra
+  if (
+    normalizedClicked === 'very_hard' &&
+    normalizedCurrent.length === 2 &&
+    normalizedCurrent[0] === 'easy' &&
+    normalizedCurrent[1] === 'standard'
+  ) {
+    return [...ALL_TIERS];
   }
   const next = [...normalizedCurrent, normalizedClicked];
-  const order: Tier[] = ['standard', 'hard', 'very_hard'];
-  return order.filter((t) => next.includes(t));
+  return ALL_TIERS.filter((t) => next.includes(t));
 }
 
 export function matchesTiers(person: Person, tiers: Tier[], locale?: FamiliarityLocale): boolean {
-  if (tiers.length === 0 || tiers.length === 3) return true;
+  if (tiers.length === 0) return true;
   const normalizedTiers = tiers.map(normalizeTier);
+  if (ALL_TIERS.every((t) => normalizedTiers.includes(t))) return true;
   const effectiveTier = locale ? determineTier(person, locale) : normalizeTier(person.tier);
   return normalizedTiers.includes(effectiveTier);
 }

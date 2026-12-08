@@ -94,7 +94,7 @@ function sanitizeRoundRecord(raw: unknown): SavedRoundRecord | null {
     return null;
   }
   const tier: Tier =
-    r.tier === 'standard' || r.tier === 'hard' || r.tier === 'very_hard' ? r.tier : 'standard';
+    r.tier === 'easy' || r.tier === 'standard' || r.tier === 'hard' || r.tier === 'very_hard' ? r.tier : 'standard';
   return {
     id: typeof r.id === 'string' && r.id.trim() ? r.id.slice(0, MAX_ID_LENGTH) : generateId('rnd'),
     date: typeof r.date === 'string' ? r.date.slice(0, 40) : new Date().toISOString(),

@@ -42,7 +42,14 @@ export const PersonCard: React.FC<PersonCardProps> = ({ person, lang, isSolved, 
   };
 
   if (isMobile) {
-    const tierIcon = person.tier === 'standard' ? '⭐' : person.tier === 'hard' ? '🔥' : '⚡';
+    const tierIcon =
+      person.tier === 'easy'
+        ? '🌱'
+        : person.tier === 'standard'
+        ? '⭐'
+        : person.tier === 'hard'
+        ? '🔥'
+        : '⚡';
     const subtitle = occupations[0] || birthPlace || desc || '';
 
     return (
@@ -239,9 +246,21 @@ export const PersonCard: React.FC<PersonCardProps> = ({ person, lang, isSolved, 
         }}
       >
         <div style={{ display: 'flex', gap: '5px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <span className={`badge ${person.tier === 'standard' ? 'badge-guess' : person.tier === 'hard' ? 'badge-med' : 'badge-ref'}`}>
-            {person.tier === 'standard'
-              ? (isSv ? '⭐ Standard' : '⭐ Standard')
+          <span
+            className={`badge ${
+              person.tier === 'easy'
+                ? 'badge-easy'
+                : person.tier === 'standard'
+                ? 'badge-guess'
+                : person.tier === 'hard'
+                ? 'badge-med'
+                : 'badge-ref'
+            }`}
+          >
+            {person.tier === 'easy'
+              ? (isSv ? '🌱 Lätt' : '🌱 Easy')
+              : person.tier === 'standard'
+              ? '⭐ Standard'
               : person.tier === 'hard'
               ? (isSv ? '🔥 Svår' : '🔥 Hard')
               : (isSv ? '⚡ Mycket svår' : '⚡ Very Hard')}

@@ -166,7 +166,7 @@ export const App: React.FC = () => {
     (sortBy !== 'fame' ? 1 : 0);
 
   useEffect(() => {
-    fetch('/data/people.json?v=3')
+    fetch('/data/people.json?v=4')
       .then((res) => {
         if (!res.ok) throw new Error(`Kunde inte läsa databasen (HTTP ${res.status})`);
         return res.json() as Promise<PeopleDataset | CompactPeopleDataset>;
@@ -536,7 +536,8 @@ export const App: React.FC = () => {
           <div style={{ maxWidth: '1400px', margin: '0.6rem auto 0', display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.76rem' }}>
             <span style={{ color: 'var(--text-muted)' }}>{isSv ? 'I databasen:' : 'In database:'}</span>
             <span className="badge badge-ref">{isSv ? 'Totalt' : 'Total'}: {dataset?.counts.total}</span>
-            <span className="badge badge-guess">⭐ {isSv ? 'Standard' : 'Standard'}: {dataset?.counts.standard}</span>
+            <span className="badge badge-easy">🌱 {isSv ? 'Lätt' : 'Easy'}: {dataset?.counts.easy}</span>
+            <span className="badge badge-guess">⭐ Standard: {dataset?.counts.standard}</span>
             <span className="badge badge-med">🔥 {isSv ? 'Svår' : 'Hard'}: {dataset?.counts.hard}</span>
             <span className="badge badge-ref">⚡ {isSv ? 'Mycket svår' : 'Very Hard'}: {dataset?.counts.very_hard}</span>
             <span className="badge badge-swedish">🇸🇪 {isSv ? 'Svenska' : 'Swedish'}: {dataset?.counts.swedish}</span>
@@ -1024,6 +1025,7 @@ export const App: React.FC = () => {
                   {(
                     [
                       { id: 'all' as const, label: isSv ? 'Alla nivåer' : 'All tiers' },
+                      { id: 'easy' as const, label: isSv ? '🌱 Lätt' : '🌱 Easy' },
                       { id: 'standard' as const, label: '⭐ Standard' },
                       { id: 'hard' as const, label: isSv ? '🔥 Svår' : '🔥 Hard' },
                       { id: 'very_hard' as const, label: isSv ? '⚡ Mycket svår' : '⚡ Very Hard' },
@@ -1036,6 +1038,7 @@ export const App: React.FC = () => {
                         type="button"
                         onClick={() => setSelectedTier(opt.id)}
                         style={{
+                          gridColumn: opt.id === 'all' ? '1 / -1' : undefined,
                           minHeight: '42px',
                           padding: '8px 10px',
                           borderRadius: '10px',
@@ -1284,6 +1287,8 @@ export const App: React.FC = () => {
                   onClick={() =>
                     setSelectedTier(
                       selectedTier === 'all'
+                        ? 'easy'
+                        : selectedTier === 'easy'
                         ? 'standard'
                         : selectedTier === 'standard'
                         ? 'hard'
@@ -1302,6 +1307,8 @@ export const App: React.FC = () => {
                 >
                   {selectedTier === 'all'
                     ? (isSv ? 'Alla nivåer' : 'All tiers')
+                    : selectedTier === 'easy'
+                    ? (isSv ? '🌱 Bara Lätt' : '🌱 Only Easy')
                     : selectedTier === 'standard'
                     ? (isSv ? '⭐ Bara Standard' : '⭐ Only Standard')
                     : selectedTier === 'hard'

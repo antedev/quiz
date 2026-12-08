@@ -98,8 +98,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   }, [solvedPeople, collectionSearch, lang]);
 
   const tierStats = useMemo(() => {
-    const totals = { standard: 0, hard: 0, very_hard: 0, swedish: 0 };
-    const solved = { standard: 0, hard: 0, very_hard: 0, swedish: 0 };
+    const totals = { easy: 0, standard: 0, hard: 0, very_hard: 0, swedish: 0 };
+    const solved = { easy: 0, standard: 0, hard: 0, very_hard: 0, swedish: 0 };
     const solvedSet = new Set(activeProfile.solvedPersonIds);
 
     for (const p of allPeople) {
@@ -524,11 +524,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 >
                   {[
                     {
-                      label: isSv ? '⭐ Standard' : '⭐ Standard',
-                      solved: tierStats.solved.standard,
-                      total: tierStats.totals.standard,
+                      label: isSv ? '🌱 Lätt' : '🌱 Easy',
+                      solved: tierStats.solved.easy,
+                      total: tierStats.totals.easy,
                       color: '#16a34a',
                       bg: '#f0fdf4',
+                    },
+                    {
+                      label: '⭐ Standard',
+                      solved: tierStats.solved.standard,
+                      total: tierStats.totals.standard,
+                      color: '#b45309',
+                      bg: '#fffbeb',
                     },
                     {
                       label: isSv ? '🔥 Svår' : '🔥 Hard',

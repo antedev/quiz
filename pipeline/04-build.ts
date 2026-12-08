@@ -234,6 +234,7 @@ function main() {
   people.sort((a, b) => b.sitelinks - a.sitelinks);
   const counts: Record<string, number> = {
     total: people.length,
+    easy: people.filter((p) => p.tier === 'easy').length,
     standard: people.filter((p) => p.tier === 'standard').length,
     hard: people.filter((p) => p.tier === 'hard').length,
     very_hard: people.filter((p) => p.tier === 'very_hard').length,
@@ -256,7 +257,7 @@ function main() {
   const perCentury: Record<string, Record<Tier, number>> = {};
   for (const p of people) {
     const c = String(Math.floor(p.birthDate.year / 100) * 100);
-    (perCentury[c] ??= { standard: 0, hard: 0, very_hard: 0 })[p.tier]++;
+    (perCentury[c] ??= { easy: 0, standard: 0, hard: 0, very_hard: 0 })[p.tier]++;
   }
   writeJson(join(DATA_DIR, 'report.json'), {
     generatedAt: dataset.generatedAt,

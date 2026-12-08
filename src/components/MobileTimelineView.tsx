@@ -719,7 +719,7 @@ export const MobileTimelineView: React.FC<MobileTimelineViewProps> = ({
                 textAlign: 'left',
               }}
             >
-              🎯 {isSv ? 'Endast kända (Standard + Svår)' : 'Only famous (Standard + Hard)'}
+              🎯 {isSv ? 'Endast kända (Lätt + Standard + Svår)' : 'Only famous (Easy + Standard + Hard)'}
             </button>
           </div>
 

@@ -145,6 +145,13 @@ describe('shared liveRoom helpers', () => {
     expect(computeTimeBonus(0)).toBe(0);
     expect(computeTimeBonus(-500)).toBe(0);
 
+    // Easy (800) - profile (75) = 725 base + 100 time = 825
+    expect(computeLiveRoundScore('easy', ['profile'], 0, 50_000)).toEqual({
+      baseScore: 725,
+      timeBonus: 100,
+      totalScore: 825,
+    });
+
     // Standard (1000) - profile (75) - 1 wrong (100) = 825 base + 200 time = 1025
     expect(computeLiveRoundScore('standard', ['profile'], 1, 100_000)).toEqual({
       baseScore: 825,

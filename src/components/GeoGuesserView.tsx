@@ -265,13 +265,15 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   const filterSummaryText = useMemo(() => {
     const { tiers, lifeStatuses, countries, centuries } = filters;
     const tierPart = (() => {
+      const hasE = tiers.includes('easy');
       const hasS = tiers.includes('standard');
       const hasH = tiers.includes('hard');
       const hasVH = tiers.includes('very_hard');
-      if (hasS && !hasH && !hasVH) return '⭐ Standard';
-      if (hasS && hasH && !hasVH) return isSv ? '🔥 Svår' : '🔥 Hard';
-      if (hasS && hasH && hasVH) return isSv ? '⚡ Mycket svår' : '⚡ Very Hard';
-      return tiers.map((t) => (t === 'standard' ? '⭐' : t === 'hard' ? '🔥' : '⚡')).join('');
+      if (hasE && !hasS && !hasH && !hasVH) return isSv ? '🌱 Lätt' : '🌱 Easy';
+      if (hasE && hasS && !hasH && !hasVH) return '⭐ Standard';
+      if (hasE && hasS && hasH && !hasVH) return isSv ? '🔥 Svår' : '🔥 Hard';
+      if (hasE && hasS && hasH && hasVH) return isSv ? '⚡ Mycket svår' : '⚡ Very Hard';
+      return tiers.map((t) => (t === 'easy' ? '🌱' : t === 'standard' ? '⭐' : t === 'hard' ? '🔥' : '⚡')).join('');
     })();
 
     const parts = [tierPart];

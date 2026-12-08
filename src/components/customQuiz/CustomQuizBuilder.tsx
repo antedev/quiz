@@ -49,6 +49,7 @@ interface CustomQuizBuilderProps {
 type Tab = 'create' | 'mine';
 
 const TIER_BADGE: Record<Tier, { sv: string; en: string; bg: string; color: string }> = {
+  easy: { sv: '🌱 Lätt', en: '🌱 Easy', bg: '#dcfce7', color: '#166534' },
   standard: { sv: '⭐ Standard', en: '⭐ Standard', bg: '#fef9c3', color: '#854d0e' },
   hard: { sv: '🔥 Svår', en: '🔥 Hard', bg: '#ffedd5', color: '#9a3412' },
   very_hard: { sv: '⚡ Mycket svår', en: '⚡ Very hard', bg: '#ede9fe', color: '#5b21b6' },
@@ -117,7 +118,7 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
 
   const addRandomPerson = () => {
     if (isFull) return;
-    const pool = playablePeople.filter((p) => !selectedIds.has(p.id) && p.tier === 'standard');
+    const pool = playablePeople.filter((p) => !selectedIds.has(p.id) && (p.tier === 'easy' || p.tier === 'standard'));
     const source = pool.length > 0 ? pool : playablePeople.filter((p) => !selectedIds.has(p.id));
     const pick = source[Math.floor(Math.random() * source.length)];
     if (pick) addPerson(pick);

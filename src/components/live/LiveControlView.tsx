@@ -80,7 +80,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   const [source, setSource] = useState<QuestionSource>(presetQuizId ? 'custom' : 'filters');
   const [roundCount, setRoundCount] = useState<number>(DEFAULT_LIVE_ROUNDS);
   const [filters, setFilters] = useState<GameFilters>({
-    tiers: ['standard'],
+    tiers: ['easy', 'standard'],
     centuries: [],
     lifeStatuses: ['historical'],
     countries: [],
@@ -509,6 +509,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {([
+                    ['easy', isSv ? '🌱 Lätt' : '🌱 Easy'],
                     ['standard', isSv ? '⭐ Standard' : '⭐ Standard'],
                     ['hard', isSv ? '🔥 Svår' : '🔥 Hard'],
                     ['very_hard', isSv ? '⚡ Mycket svår' : '⚡ Very hard'],

@@ -30,6 +30,7 @@ function makePerson(id: string, tier: Person['tier'] = 'standard', living = fals
 
 describe('gameSessionReducer & round completion', () => {
   const people = [
+    makePerson('Q0', 'easy'),
     makePerson('Q1', 'standard'),
     makePerson('Q2', 'hard'),
     makePerson('Q3', 'very_hard'),
@@ -37,6 +38,19 @@ describe('gameSessionReducer & round completion', () => {
     makePerson('Q5', 'standard'),
     makePerson('Q6', 'standard', true),
   ];
+
+  it('defaults to easy + standard tiers and awards 800 base points for easy rounds', () => {
+    let state = createInitialGameSessionState({
+      allPeople: people,
+      initialSession: null,
+      initialPersonId: 'Q0', // easy = 800 base
+    });
+    expect(state.filters.tiers).toEqual(['easy', 'standard']);
+    const completion = evaluateRoundCompletion(state, 'solved', 'sv');
+    expect(completion.roundRecord.score).toBe(800);
+    state = gameSessionReducer(state, { type: 'FINALIZE_ROUND', outcome: 'solved' });
+    expect(state.earnedRoundScore).toBe(800);
+  });
 
   it('handles freeplay clue purchases, wrong guesses (deduplicated), and solved scoring', () => {
     let state = createInitialGameSessionState({

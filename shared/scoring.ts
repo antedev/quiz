@@ -5,7 +5,7 @@
  * beroenden utanför shared/.
  */
 
-export type ScoringTier = 'standard' | 'hard' | 'very_hard';
+export type ScoringTier = 'easy' | 'standard' | 'hard' | 'very_hard';
 
 export type ClueType = 'profile' | 'occupation' | 'initials' | 'wikiSummary' | 'portrait';
 
@@ -18,6 +18,7 @@ export const CLUE_COSTS: Record<ClueType, number> = {
 };
 
 export const TIER_BASE_POINTS: Record<ScoringTier, number> = {
+  easy: 800,
   standard: 1000,
   hard: 1200,
   very_hard: 1500,
@@ -32,6 +33,7 @@ export const SCORE_STEP = 25;
 export function getBasePoints(tier: string): number {
   if (tier === 'very_hard') return TIER_BASE_POINTS.very_hard;
   if (tier === 'hard' || tier === 'medium') return TIER_BASE_POINTS.hard;
+  if (tier === 'easy') return TIER_BASE_POINTS.easy;
   return TIER_BASE_POINTS.standard;
 }
 

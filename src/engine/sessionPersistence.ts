@@ -26,7 +26,7 @@ export interface PersistedMatchResult {
 }
 
 export interface PersistedGeoSession {
-  version: 2;
+  version: 3;
   savedAt: number;
   // Filter (normaliserat v2-format)
   selectedTiers: string[];
@@ -60,6 +60,10 @@ export interface PersistedGeoSession {
     rank: number;
     totalEntries: number;
   } | null;
+}
+
+interface LegacyPersistedGeoSessionV2 extends Omit<PersistedGeoSession, 'version'> {
+  version: 2;
 }
 
 interface LegacyPersistedGeoSessionV1 {
@@ -99,12 +103,22 @@ export interface PersistedAppState {
   viewMode: 'geoguesser' | 'timeline' | 'cards';
 }
 
-function normalizeLoadedSession(raw: PersistedGeoSession | LegacyPersistedGeoSessionV1): PersistedGeoSession | null {
+function migrateLegacySelectedTiers(rawTiers?: string[], legacySingle?: string): string[] {
+  const normalized = normalizeTierList(rawTiers, legacySingle);
+  if (normalized.includes('standard') && !normalized.includes('easy')) {
+    return normalizeTierList(['easy', ...normalized]);
+  }
+  return normalized;
+}
+
+function normalizeLoadedSession(
+  raw: PersistedGeoSession | LegacyPersistedGeoSessionV2 | LegacyPersistedGeoSessionV1
+): PersistedGeoSession | null {
   if (!raw || typeof raw !== 'object' || typeof raw.currentPersonId !== 'string') return null;
-  if (raw.version !== 1 && raw.version !== 2) return null;
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) return null;
   if (typeof raw.savedAt !== 'number' || Date.now() - raw.savedAt > MAX_AGE_MS) return null;
 
-  if (raw.version === 2) {
+  if (raw.version === 3) {
     return {
       ...raw,
       selectedTiers: normalizeTierList(raw.selectedTiers),
@@ -122,9 +136,28 @@ function normalizeLoadedSession(raw: PersistedGeoSession | LegacyPersistedGeoSes
     };
   }
 
+  if (raw.version === 2) {
+    return {
+      ...raw,
+      version: 3,
+      selectedTiers: migrateLegacySelectedTiers(raw.selectedTiers),
+      selectedCenturies: Array.isArray(raw.selectedCenturies) ? raw.selectedCenturies : [],
+      lifeStatuses: Array.isArray(raw.lifeStatuses) && raw.lifeStatuses.length > 0 ? raw.lifeStatuses : ['historical'],
+      selectedCountries: Array.isArray(raw.selectedCountries) ? raw.selectedCountries : [],
+      countryMatchMode: raw.countryMatchMode ?? 'any',
+      requireBothCoords: raw.requireBothCoords ?? true,
+      showGhostPins: raw.showGhostPins ?? true,
+      purchasedClues: Array.isArray(raw.purchasedClues) ? raw.purchasedClues : [],
+      expandedClues: Array.isArray(raw.expandedClues) ? raw.expandedClues : [],
+      wrongGuessIds: Array.isArray(raw.wrongGuessIds) ? raw.wrongGuessIds : [],
+      matchRoundIds: Array.isArray(raw.matchRoundIds) ? raw.matchRoundIds : [],
+      matchResults: Array.isArray(raw.matchResults) ? raw.matchResults : [],
+    };
+  }
+
   // Migrera äldre v1-format (enkelfält -> arrayfält) en gång vid inläsning
   const legacy = raw as LegacyPersistedGeoSessionV1;
-  const selectedTiers = normalizeTierList(legacy.selectedTiers, legacy.selectedTier);
+  const selectedTiers = migrateLegacySelectedTiers(legacy.selectedTiers, legacy.selectedTier);
   const selectedCenturies = Array.isArray(legacy.selectedCenturies)
     ? legacy.selectedCenturies
     : legacy.selectedCentury && legacy.selectedCentury !== 'all'
@@ -145,7 +178,7 @@ function normalizeLoadedSession(raw: PersistedGeoSession | LegacyPersistedGeoSes
     : [];
 
   return {
-    version: 2,
+    version: 3,
     savedAt: legacy.savedAt,
     selectedTiers,
     selectedCenturies,
@@ -174,12 +207,15 @@ function normalizeLoadedSession(raw: PersistedGeoSession | LegacyPersistedGeoSes
 }
 
 export function loadGeoSession(): PersistedGeoSession | null {
-  const s = readStorageJson<PersistedGeoSession | LegacyPersistedGeoSessionV1 | null>(SESSION_KEY, null);
+  const s = readStorageJson<PersistedGeoSession | LegacyPersistedGeoSessionV2 | LegacyPersistedGeoSessionV1 | null>(
+    SESSION_KEY,
+    null
+  );
   return s ? normalizeLoadedSession(s) : null;
 }
 
 export function saveGeoSession(session: Omit<PersistedGeoSession, 'version' | 'savedAt'>): void {
-  writeStorageJson(SESSION_KEY, { ...session, version: 2, savedAt: Date.now() });
+  writeStorageJson(SESSION_KEY, { ...session, version: 3, savedAt: Date.now() });
 }
 
 export function clearGeoSession(): void {

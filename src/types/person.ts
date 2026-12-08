@@ -50,12 +50,13 @@ export interface ImageInfo {
 }
 
 /**
- * Tre svårighetsgrader för quiz:
- * standard  = Standard (Ikoner & Hushållsnamn, kandisScore >= 140)
- * hard      = Svår (Allmänbildning & Historia, kandisScore 75–139)
+ * Fyra svårighetsgrader för quiz:
+ * easy      = Lätt (Välkända ikoner & hushållsnamn, kandisScore >= 155)
+ * standard  = Standard (Allmänbildning & välkända profiler, kandisScore 130–154)
+ * hard      = Svår (Bredare allmänbildning & historia, kandisScore 75–129)
  * very_hard = Mycket svår (Fördjupning & Nisch, kandisScore < 75)
  */
-export type Tier = 'standard' | 'hard' | 'very_hard';
+export type Tier = 'easy' | 'standard' | 'hard' | 'very_hard';
 
 /** Urvalspool i data-pipelinen (steg 1). */
 export type PoolTier = 'guess' | 'reference';

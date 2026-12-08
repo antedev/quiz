@@ -292,8 +292,7 @@ export function loadPersonTiers(path: string): Map<string, string> | undefined {
     | { people: { id: string; tier: string }[] }
     | Record<string, string>;
   const map = new Map<string, string>();
-  const normalize = (tier: string) =>
-    tier === 'easy' ? 'standard' : tier === 'medium' ? 'hard' : tier;
+  const normalize = (tier: string) => (tier === 'medium' ? 'hard' : tier);
 
   if (Array.isArray((raw as { people?: unknown }).people)) {
     for (const p of (raw as { people: { id: string; tier: string }[] }).people) {
