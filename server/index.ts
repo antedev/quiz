@@ -180,6 +180,17 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
         return sendJson(res, 200, liveManager.claimTeam(code, body.teamId, body.pin));
       }
 
+      // GET /api/live/rooms/:code/state?role=screen|host|team
+      if (parts.length === 5 && sub === 'state') {
+        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        const rawRole = url.searchParams.get('role') ?? 'screen';
+        if (rawRole !== 'screen' && rawRole !== 'host' && rawRole !== 'team') {
+          throw new HttpError(400, 'Invalid role');
+        }
+        const token = extractLiveToken(req, url);
+        return sendJson(res, 200, liveManager.getSnapshot(code, rawRole as LiveRole, token));
+      }
+
       // GET /api/live/rooms/:code/stream?role=screen|host|team&token=...
       if (parts.length === 5 && sub === 'stream') {
         if (method !== 'GET') throw new HttpError(405, 'Method not allowed');

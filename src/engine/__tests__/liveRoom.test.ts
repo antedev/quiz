@@ -328,6 +328,35 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       const screenClueEv = screenMid.screenActivityFeed?.find((e) => e.type === 'clue');
       expect(screenClueEv?.detail).toBe('occupation');
 
+      // REST /state endpoint (polling fallback for corporate proxies) respects role scoping & auth
+      const stateScreen = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=screen`);
+      expect(stateScreen.status).toBe(200);
+      expect(stateScreen.body.revealDetails).toBeUndefined();
+      expect(stateScreen.body.screenLiveGhosts?.length).toBe(1);
+
+      const stateHostOk = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=host`, undefined, {
+        'X-Live-Token': hostToken,
+      });
+      expect(stateHostOk.status).toBe(200);
+      expect(stateHostOk.body.hostTeams?.length).toBe(2);
+
+      const stateHostBad = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=host`, undefined, {
+        'X-Live-Token': 'wrong',
+      });
+      expect(stateHostBad.status).toBe(403);
+
+      const stateTeamOk = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=team`, undefined, {
+        'X-Live-Token': join1.body.teamToken,
+      });
+      expect(stateTeamOk.status).toBe(200);
+      expect(stateTeamOk.body.selfTeam?.id).toBe(join1.body.teamId);
+
+      const stateTeamMissing = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=team`);
+      expect(stateTeamMissing.status).toBe(401);
+
+      const stateNotFound = await makeRequest(server, 'GET', '/api/live/rooms/ZZZZ/state?role=screen');
+      expect(stateNotFound.status).toBe(404);
+
       const solve1 = await makeRequest(
         server,
         'POST',

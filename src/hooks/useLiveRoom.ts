@@ -1,5 +1,6 @@
 /**
- * React-hooks för SSE-prenumeration och server-synkad nedräkning i Live Team Mode.
+ * React-hooks för SSE-prenumeration (med automatisk REST-polling-fallback för företagsproxys)
+ * och server-synkad nedräkning i Live Team Mode.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -12,13 +13,16 @@ import {
 
 export type LiveConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
+const SSE_WATCHDOG_MS = 2000;
+const POLL_INTERVAL_MS = 1200;
+
 export function useLiveRoom(code: string, role: LiveRole, token?: string | null) {
   const [snapshot, setSnapshot] = useState<LiveRoomSnapshot | null>(null);
   const [status, setStatus] = useState<LiveConnectionStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
-  const hasConnectedOnceRef = useRef(false);
 
+  const lastServerNowRef = useRef(0);
   const needsToken = role === 'host' || role === 'team';
 
   useEffect(() => {
@@ -26,69 +30,119 @@ export function useLiveRoom(code: string, role: LiveRole, token?: string | null)
     if (!normCode || (needsToken && !token)) {
       setStatus('idle');
       setSnapshot(null);
+      lastServerNowRef.current = 0;
       return;
     }
 
     let cancelled = false;
-    hasConnectedOnceRef.current = false;
+    let sseReceiving = false;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+    let es: EventSource | null = null;
+
+    lastServerNowRef.current = 0;
     setStatus('connecting');
     setError(null);
 
+    const stopPolling = () => {
+      if (pollTimer !== null) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    const applySnapshot = (parsed: LiveRoomSnapshot) => {
+      if (cancelled) return;
+      if (parsed.serverNow < lastServerNowRef.current) return;
+      lastServerNowRef.current = parsed.serverNow;
+      setSnapshot(parsed);
+      setClockOffsetMs(parsed.serverNow - Date.now());
+      setStatus('connected');
+      setError(null);
+    };
+
+    const fetchState = async () => {
+      if (cancelled) return;
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers['X-Live-Token'] = token;
+        const res = await fetch(
+          `/api/live/rooms/${encodeURIComponent(normCode)}/state?role=${encodeURIComponent(role)}`,
+          { cache: 'no-store', headers }
+        );
+        if (cancelled) return;
+        if (res.status === 404) {
+          setError('not_found');
+          setStatus('error');
+          stopPolling();
+          es?.close();
+          return;
+        }
+        if (res.status === 401 || res.status === 403) {
+          setError('unauthorized');
+          setStatus('error');
+          stopPolling();
+          es?.close();
+          return;
+        }
+        if (!res.ok) return;
+        const parsed = (await res.json()) as LiveRoomSnapshot;
+        applySnapshot(parsed);
+      } catch {
+        if (!cancelled && !sseReceiving) {
+          setStatus((prev) => (prev === 'connected' ? 'reconnecting' : prev));
+        }
+      }
+    };
+
+    const startPolling = () => {
+      if (cancelled || pollTimer !== null) return;
+      pollTimer = setInterval(() => {
+        void fetchState();
+      }, POLL_INTERVAL_MS);
+    };
+
+    // 1. Omedelbar REST-hämtning så skärmen visas direkt även om SSE buffras av företagsproxy
+    void fetchState();
+
+    // 2. Starta SSE-strömmen parallellt
     const params = new URLSearchParams({ role });
     if (token) params.set('token', token);
-    const url = `/api/live/rooms/${encodeURIComponent(normCode)}/stream?${params.toString()}`;
-
-    const es = new EventSource(url);
+    const streamUrl = `/api/live/rooms/${encodeURIComponent(normCode)}/stream?${params.toString()}`;
+    es = new EventSource(streamUrl);
 
     es.addEventListener('state', (ev) => {
       if (cancelled) return;
       try {
         const parsed = JSON.parse((ev as MessageEvent<string>).data) as LiveRoomSnapshot;
-        hasConnectedOnceRef.current = true;
-        setSnapshot(parsed);
-        setClockOffsetMs(parsed.serverNow - Date.now());
-        setStatus('connected');
-        setError(null);
+        sseReceiving = true;
+        stopPolling();
+        applySnapshot(parsed);
       } catch {
         // Ignorera trasig frame
       }
     });
 
-    es.onopen = () => {
-      if (cancelled) return;
-      setStatus('connected');
-    };
-
     es.onerror = () => {
       if (cancelled) return;
-      if (!hasConnectedOnceRef.current) {
-        // Kontrollera om rummet eller tokenet är ogiltigt så vi slipper snurra i reconnect-loop
-        fetch(`/api/live/rooms/${encodeURIComponent(normCode)}`)
-          .then((r) => {
-            if (cancelled) return;
-            if (r.status === 404) {
-              setError('not_found');
-              setStatus('error');
-              es.close();
-            } else if (needsToken) {
-              setError('unauthorized');
-              setStatus('error');
-              es.close();
-            } else {
-              setStatus('reconnecting');
-            }
-          })
-          .catch(() => {
-            if (!cancelled) setStatus('reconnecting');
-          });
-      } else {
-        setStatus('reconnecting');
-      }
+      sseReceiving = false;
+      // Fall tillbaka direkt till vanlig HTTPS-polling om SSE bryts eller blockeras
+      void fetchState();
+      startPolling();
     };
+
+    // 3. Watchdog: om ingen riktig SSE-frame kommit inom 2s (t.ex. buffrad 200 OK via Zscaler), aktivera polling
+    watchdogTimer = setTimeout(() => {
+      if (!cancelled && !sseReceiving) {
+        startPolling();
+      }
+    }, SSE_WATCHDOG_MS);
 
     return () => {
       cancelled = true;
-      es.close();
+      if (watchdogTimer !== null) clearTimeout(watchdogTimer);
+      stopPolling();
+      es?.close();
     };
   }, [code, role, token, needsToken]);
 
