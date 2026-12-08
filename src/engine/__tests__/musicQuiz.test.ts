@@ -99,23 +99,23 @@ describe('shared musicQuiz helpers', () => {
       { teamId: 't3', answer: t3 },
     ]);
 
-    // Team 1: 200+200+100 = 500 base + 200 + 200 = 900
-    expect(t1.baseScore).toBe(500);
+    // Team 1: 300+300 = 600 base + 200 + 200 = 1000
+    expect(t1.baseScore).toBe(600);
     expect(t1.artistSpeedBonus).toBe(200);
     expect(t1.titleSpeedBonus).toBe(200);
-    expect(t1.totalScore).toBe(900);
+    expect(t1.totalScore).toBe(1000);
 
-    // Team 2: 100+100+50 = 250 base + 0 artist speed (lost!) + 175 title speed = 425
-    expect(t2.baseScore).toBe(250);
+    // Team 2: 200+200 = 400 base + 0 artist speed (lost!) + 175 title speed = 575
+    expect(t2.baseScore).toBe(400);
     expect(t2.artistSpeedBonus).toBe(0);
     expect(t2.titleSpeedBonus).toBe(175);
-    expect(t2.totalScore).toBe(425);
+    expect(t2.totalScore).toBe(575);
 
-    // Team 3: 100 base + 175 artist speed = 275
-    expect(t3.baseScore).toBe(100);
+    // Team 3: 200 base + 175 artist speed = 375
+    expect(t3.baseScore).toBe(200);
     expect(t3.artistSpeedBonus).toBe(175);
     expect(t3.titleSpeedBonus).toBe(0);
-    expect(t3.totalScore).toBe(275);
+    expect(t3.totalScore).toBe(375);
   });
 
   it('autoGradeMusicAnswer keeps Part 1 grade when Part 2 retains valid answer', () => {
@@ -168,8 +168,8 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
 
       // 3. Switch to Music Quiz preserving teams & carryOverScores
       const tracks: MusicTrack[] = [
-        { id: 'm1', title: 'Fångad av en stormvind', artist: 'Carola', part1File: '1A.mp3', part2File: '1B.mp3' },
-        { id: 'm2', title: 'Tusen bitar', artist: 'Björn Afzelius', part1File: '2A.mp3', part2File: '2B.mp3' },
+        { id: 'm1', title: 'Fångad av en stormvind', artist: 'Carola', part1File: '1A.mp3', part2File: '1B.mp3', imageUrl: '/music/artists/carola.jpg' },
+        { id: 'm2', title: 'Tusen bitar', artist: 'Björn Afzelius', part1File: '2A.mp3', part2File: '2B.mp3', imageUrl: '/music/artists/bjorn-afzelius.jpg' },
       ];
       const sw = await makeRequest(
         server,
@@ -188,6 +188,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       const screenP1 = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=screen`);
       expect(screenP1.body.phase).toBe('music_part1');
       expect(screenP1.body.musicCurrentTrack.title).toBeUndefined();
+      expect(screenP1.body.musicCurrentTrack.imageUrl).toBeUndefined();
 
       fakeNow += 2_000;
       await makeRequest(
@@ -229,11 +230,11 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(lockRes.body.phase).toBe('music_grading');
       const alphaRow = lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'Team Alpha');
       const betaRow = lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'Team Beta');
-      expect(alphaRow.totalScore).toBe(900);
+      expect(alphaRow.totalScore).toBe(1000);
       expect(betaRow.artistSpeedLost).toBe(true);
       expect(betaRow.artistSpeedBonus).toBe(0);
       expect(betaRow.titleSpeedBonus).toBe(175);
-      expect(betaRow.totalScore).toBe(425);
+      expect(betaRow.totalScore).toBe(575);
 
       // 7. Manual host override test: mark Team Beta title wrong, then reveal & show leaderboard
       await makeRequest(
@@ -243,13 +244,14 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
         { action: 'grade_music_field', teamId: join2.body.teamId, field: 'title', grade: 'wrong' },
         { 'X-Live-Token': hostToken }
       );
-      await makeRequest(
+      const revealRes = await makeRequest(
         server,
         'POST',
         `/api/live/rooms/${code}/host/action`,
         { action: 'reveal_music_round' },
         { 'X-Live-Token': hostToken }
       );
+      expect(revealRes.body.musicCurrentTrack?.imageUrl).toBe('/music/artists/carola.jpg');
       const lbRes = await makeRequest(
         server,
         'POST',
@@ -260,8 +262,9 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(lbRes.body.phase).toBe('leaderboard');
       expect(lbRes.body.musicRoundHistory?.length).toBe(1);
       expect(lbRes.body.musicRoundHistory?.[0]?.title).toBe('Fångad av en stormvind');
-      expect(lbRes.body.teams[0].totalScore).toBe(1030 + 900);
-      expect(lbRes.body.teams[1].totalScore).toBe(100);
+      expect(lbRes.body.musicRoundHistory?.[0]?.imageUrl).toBe('/music/artists/carola.jpg');
+      expect(lbRes.body.teams[0].totalScore).toBe(1030 + 1000);
+      expect(lbRes.body.teams[1].totalScore).toBe(200);
     } finally {
       handler.dispose();
       await new Promise<void>((res) => server.close(() => res()));

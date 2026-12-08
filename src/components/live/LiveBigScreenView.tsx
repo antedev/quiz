@@ -1534,15 +1534,32 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                       border: '1px solid rgba(255, 255, 255, 0.1)',
                     }}
                   >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fbbf24' }}>#{m.roundIndex + 1}</span>
-                        <span style={{ fontWeight: 800, fontSize: '0.94rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {m.title}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '0.76rem', color: '#94a3b8', marginTop: '2px' }}>
-                        {m.artist} · {m.solvedAnyCount}/{m.totalTeams} {isSv ? 'poäng' : 'scored'}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      {m.imageUrl && (
+                        <img
+                          src={m.imageUrl}
+                          alt={m.artist}
+                          style={{
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            objectPosition: 'center 20%',
+                            border: '2px solid rgba(251, 191, 36, 0.7)',
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fbbf24' }}>#{m.roundIndex + 1}</span>
+                          <span style={{ fontWeight: 800, fontSize: '0.94rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {m.title}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: '#94a3b8', marginTop: '2px' }}>
+                          {m.artist} · {m.solvedAnyCount}/{m.totalTeams} {isSv ? 'poäng' : 'scored'}
+                        </div>
                       </div>
                     </div>
                     {m.topTeamName && m.topScore !== undefined && (

@@ -5,6 +5,7 @@
     "artist": "Carola",
     "part1File": "1A.mp3",
     "part2File": "1B.mp3",
+    "imageUrl": "/music/artists/carola.jpg",
     "acceptedArtists": ["Carola Häggkvist"]
   },
   {
@@ -13,6 +14,7 @@
     "artist": "Björn Afzelius",
     "part1File": "2A.mp3",
     "part2File": "2B.mp3",
+    "imageUrl": "/music/artists/bjorn-afzelius.jpg",
     "acceptedArtists": ["Afzelius"]
   },
   {
@@ -21,6 +23,7 @@
     "artist": "Håkan Hellström",
     "part1File": "3A.mp3",
     "part2File": "3B.mp3",
+    "imageUrl": "/music/artists/hakan-hellstrom.jpg",
     "acceptedArtists": ["Hellström"]
   },
   {
@@ -29,6 +32,7 @@
     "artist": "Uno Svenningsson",
     "part1File": "4A.mp3",
     "part2File": "4B.mp3",
+    "imageUrl": "/music/artists/uno-svenningsson.jpg",
     "acceptedArtists": ["Uno Svenningson", "Svenningsson"]
   },
   {
@@ -37,6 +41,7 @@
     "artist": "Victor Leksell",
     "part1File": "5A.mp3",
     "part2File": "5B.mp3",
+    "imageUrl": "/music/artists/victor-leksell.jpg",
     "acceptedArtists": ["Viktor Leksell", "Leksell"]
   },
   {
@@ -45,6 +50,7 @@
     "artist": "GES",
     "part1File": "6A.mp3",
     "part2File": "6B.mp3",
+    "imageUrl": "/music/artists/ges.jpg",
     "acceptedArtists": ["Glenmark Eriksson Strömstedt", "Glenmark Erikson Strömstedt", "G.E.S.", "G E S"],
     "acceptedTitles": ["När vi gräver guld i Usa", "Gräver guld i USA"]
   },
@@ -54,6 +60,7 @@
     "artist": "Darin",
     "part1File": "7A.mp3",
     "part2File": "7B.mp3",
+    "imageUrl": "/music/artists/darin.jpg",
     "acceptedArtists": ["Darin Zanyar"]
   },
   {
@@ -62,6 +69,7 @@
     "artist": "Mikael Rickfors",
     "part1File": "8A.mp3",
     "part2File": "8B.mp3",
+    "imageUrl": "/music/artists/mikael-rickfors.jpg",
     "acceptedArtists": ["Rickfors"]
   },
   {
@@ -70,6 +78,7 @@
     "artist": "Den svenska björnstammen",
     "part1File": "9A.mp3",
     "part2File": "9B.mp3",
+    "imageUrl": "/music/artists/den-svenska-bjornstammen.jpg",
     "acceptedArtists": ["Svenska björnstammen", "Björnstammen"]
   },
   {
@@ -77,7 +86,8 @@
     "title": "Eloise",
     "artist": "Arvingarna",
     "part1File": "10A.mp3",
-    "part2File": "10B.mp3"
+    "part2File": "10B.mp3",
+    "imageUrl": "/music/artists/arvingarna.jpg"
   },
   {
     "id": "track-11",
@@ -85,6 +95,7 @@
     "artist": "Niklas Strömstedt",
     "part1File": "11A.mp3",
     "part2File": "11B.mp3",
+    "imageUrl": "/music/artists/niklas-stromstedt.jpg",
     "acceptedArtists": ["Strömstedt"]
   },
   {
@@ -93,6 +104,7 @@
     "artist": "Roger Pontare",
     "part1File": "12A.mp3",
     "part2File": "12B.mp3",
+    "imageUrl": "/music/artists/roger-pontare.jpg",
     "acceptedArtists": ["Pontare"]
   }
 ]

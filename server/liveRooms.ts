@@ -367,6 +367,11 @@ export class LiveRoomManager {
       const part1File = typeof raw.part1File === 'string' ? raw.part1File.trim().slice(0, 200) : undefined;
       const part2File = typeof raw.part2File === 'string' ? raw.part2File.trim().slice(0, 200) : undefined;
       const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 200) : undefined;
+      const rawImageUrl = typeof raw.imageUrl === 'string' ? raw.imageUrl.trim().slice(0, 240) : '';
+      const imageUrl =
+        rawImageUrl && (rawImageUrl.startsWith('/') || rawImageUrl.startsWith('https://') || rawImageUrl.startsWith('http://'))
+          ? rawImageUrl
+          : undefined;
       const acceptedTitles = Array.isArray(raw.acceptedTitles)
         ? raw.acceptedTitles.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim().slice(0, 100))
         : undefined;
@@ -380,6 +385,7 @@ export class LiveRoomManager {
         ...(part1File ? { part1File } : {}),
         ...(part2File ? { part2File } : {}),
         ...(note ? { note } : {}),
+        ...(imageUrl ? { imageUrl } : {}),
         ...(acceptedTitles && acceptedTitles.length > 0 ? { acceptedTitles } : {}),
         ...(acceptedArtists && acceptedArtists.length > 0 ? { acceptedArtists } : {}),
       });
@@ -1562,6 +1568,7 @@ export class LiveRoomManager {
                 part1File: track.part1File,
                 part2File: track.part2File,
                 ...(track.note ? { note: track.note } : {}),
+                ...(track.imageUrl ? { imageUrl: track.imageUrl } : {}),
               }
             : {}),
         };
@@ -1658,6 +1665,7 @@ export class LiveRoomManager {
             trackId: track.id,
             title: track.title,
             artist: track.artist,
+            ...(track.imageUrl ? { imageUrl: track.imageUrl } : {}),
             solvedBothCount,
             solvedAnyCount,
             totalTeams: room.teams.length,

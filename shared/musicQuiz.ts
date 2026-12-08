@@ -14,6 +14,7 @@ export interface MusicTrack {
   part2File?: string;
   /** Valfri notering som visas vid facit (t.ex. originalår eller kul fakta) */
   note?: string;
+  imageUrl?: string;
   acceptedTitles?: string[];
   acceptedArtists?: string[];
 }
@@ -45,6 +46,7 @@ export interface MusicTrackPublic {
   part1File?: string;
   part2File?: string;
   note?: string;
+  imageUrl?: string;
 }
 
 export interface MusicTeamStatusPublic {
@@ -86,6 +88,7 @@ export interface MusicRoundHistorySummary {
   trackId: string;
   title: string;
   artist: string;
+  imageUrl?: string;
   solvedBothCount: number;
   solvedAnyCount: number;
   totalTeams: number;
@@ -94,10 +97,10 @@ export interface MusicRoundHistorySummary {
   topScore?: number;
 }
 
-export const MUSIC_PART1_FIELD_POINTS = 200;
-export const MUSIC_PART2_FIELD_POINTS = 100;
-export const MUSIC_PART1_COMBO_BONUS = 100;
-export const MUSIC_PART2_COMBO_BONUS = 50;
+export const MUSIC_PART1_FIELD_POINTS = 300;
+export const MUSIC_PART2_FIELD_POINTS = 200;
+export const MUSIC_PART1_COMBO_BONUS = 0;
+export const MUSIC_PART2_COMBO_BONUS = 0;
 export const MUSIC_SPEED_BONUS_START = 200;
 export const MUSIC_SPEED_BONUS_STEP = 25;
 export const MAX_MUSIC_TRACKS = 30;
@@ -327,12 +330,7 @@ export function scoreMusicRound(
         : answer.titleGrade === 'part2'
           ? MUSIC_PART2_FIELD_POINTS
           : 0;
-    const combo =
-      artistBase > 0 && titleBase > 0
-        ? answer.artistGrade === 'part1' && answer.titleGrade === 'part1'
-          ? MUSIC_PART1_COMBO_BONUS
-          : MUSIC_PART2_COMBO_BONUS
-        : 0;
+    const combo = 0;
 
     answer.baseScore = artistBase + titleBase + combo;
     answer.totalScore = answer.baseScore + answer.artistSpeedBonus + answer.titleSpeedBonus;

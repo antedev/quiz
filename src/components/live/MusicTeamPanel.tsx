@@ -369,6 +369,21 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
       {topBar}
       <div style={{ flex: 1, padding: '20px 16px', maxWidth: '480px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ background: '#fff', borderRadius: '16px', padding: '20px', border: '2px solid #c59b27', textAlign: 'center' }}>
+          {track?.imageUrl && (
+            <img
+              src={track.imageUrl}
+              alt={track.artist ?? ''}
+              style={{
+                width: '84px',
+                height: '84px',
+                borderRadius: '50%',
+                objectFit: 'cover',
+                objectPosition: 'center 20%',
+                border: '2.5px solid #c59b27',
+                marginBottom: '10px',
+              }}
+            />
+          )}
           <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#a16207', textTransform: 'uppercase' }}>
             {isSv ? `FACIT · LÅT ${trackIdx + 1}/${total}` : `ANSWER · TRACK ${trackIdx + 1}/${total}`}
           </div>
@@ -390,23 +405,17 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>🎤 Artist ({ans.artistGrade === 'part1' ? 'Del 1' : ans.artistGrade === 'part2' ? 'Del 2' : 'Fel'})</span>
                 <span style={{ fontWeight: 800 }}>
-                  {ans.artistGrade === 'part1' ? '200' : ans.artistGrade === 'part2' ? '100' : '0'} p
+                  {ans.artistGrade === 'part1' ? '300' : ans.artistGrade === 'part2' ? '200' : '0'} p
                   {ans.artistSpeedBonus > 0 ? ` + ${ans.artistSpeedBonus}⚡` : ''}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span>🎵 {isSv ? 'Titel' : 'Title'} ({ans.titleGrade === 'part1' ? 'Del 1' : ans.titleGrade === 'part2' ? 'Del 2' : 'Fel'})</span>
                 <span style={{ fontWeight: 800 }}>
-                  {ans.titleGrade === 'part1' ? '200' : ans.titleGrade === 'part2' ? '100' : '0'} p
+                  {ans.titleGrade === 'part1' ? '300' : ans.titleGrade === 'part2' ? '200' : '0'} p
                   {ans.titleSpeedBonus > 0 ? ` + ${ans.titleSpeedBonus}⚡` : ''}
                 </span>
               </div>
-              {ans.artistGrade !== 'wrong' && ans.titleGrade !== 'wrong' && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#7c3aed', fontWeight: 700 }}>
-                  <span>✨ {isSv ? 'Kombo-bonus (båda rätt)' : 'Combo bonus'}</span>
-                  <span>+{ans.artistGrade === 'part1' && ans.titleGrade === 'part1' ? 100 : 50} p</span>
-                </div>
-              )}
             </div>
           </div>
         )}
