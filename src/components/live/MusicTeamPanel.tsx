@@ -184,17 +184,17 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             <div style={{ fontSize: '0.78rem', fontWeight: 800, color: isPart1 ? '#6d28d9' : '#1d4ed8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               <Music size={14} style={{ verticalAlign: '-2px', marginRight: '5px' }} />
               {isPart1
-                ? isSv ? `Låt ${trackIdx + 1}/${total} · Del 1: Intro / Vers` : `Track ${trackIdx + 1}/${total} · Part 1`
-                : isSv ? `Låt ${trackIdx + 1}/${total} · Del 2: Refräng` : `Track ${trackIdx + 1}/${total} · Part 2`}
+                ? isSv ? `Låt ${trackIdx + 1}/${total} · Intro / Vers` : `Track ${trackIdx + 1}/${total} · Intro`
+                : isSv ? `Låt ${trackIdx + 1}/${total} · Refräng` : `Track ${trackIdx + 1}/${total} · Chorus`}
             </div>
             <p style={{ margin: '6px 0 0', fontSize: '0.86rem', color: '#334155' }}>
               {isPart1
                 ? isSv
-                  ? 'Svara tidigt för högre baspoäng + snabbhetsbonus (+200/+175/+150…). Fel i Del 1 kostar snabbhetsbonusen!'
+                  ? 'Svara tidigt för högre baspoäng + snabbhetsbonus (+200/+175/+150…). Fel i Intro kostar snabbhetsbonusen!'
                   : 'Answer early for higher base points + speed bonus (+200/+175/+150…).'
                 : isSv
-                  ? 'Nu spelas refrängen! Behåll dina rätta svar från Del 1 eller fyll i / ändra nedan.'
-                  : 'Chorus playing! Keep your Part 1 answers or update below.'}
+                  ? 'Nu spelas refrängen! Behåll dina rätta svar från Intro eller fyll i / ändra nedan.'
+                  : 'Chorus playing! Keep your Intro answers or update below.'}
             </p>
           </div>
 
@@ -214,7 +214,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             >
               <Lock size={15} style={{ flexShrink: 0, color: '#64748b' }} />
               <div>
-                <strong>{isSv ? 'Låst i Del 1:' : 'Locked in Part 1:'}</strong>{' '}
+                <strong>{isSv ? 'Låst i Intro:' : 'Locked in Intro:'}</strong>{' '}
                 {ans.part1Artist || '—'} / {ans.part1Title || '—'}
               </div>
             </div>
@@ -407,14 +407,14 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.88rem', color: '#475569' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>🎤 Artist ({ans.artistGrade === 'part1' ? 'Del 1' : ans.artistGrade === 'part2' ? 'Del 2' : 'Fel'})</span>
+                <span>🎤 Artist ({ans.artistGrade === 'part1' ? 'Intro' : ans.artistGrade === 'part2' ? 'Refräng' : 'Fel'})</span>
                 <span style={{ fontWeight: 800 }}>
                   {ans.artistGrade === 'part1' ? '300' : ans.artistGrade === 'part2' ? '200' : '0'} p
                   {ans.artistSpeedBonus > 0 ? ` + ${ans.artistSpeedBonus}⚡` : ''}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>🎵 {isSv ? 'Titel' : 'Title'} ({ans.titleGrade === 'part1' ? 'Del 1' : ans.titleGrade === 'part2' ? 'Del 2' : 'Fel'})</span>
+                <span>🎵 {isSv ? 'Titel' : 'Title'} ({ans.titleGrade === 'part1' ? 'Intro' : ans.titleGrade === 'part2' ? 'Refräng' : 'Fel'})</span>
                 <span style={{ fontWeight: 800 }}>
                   {ans.titleGrade === 'part1' ? '300' : ans.titleGrade === 'part2' ? '200' : '0'} p
                   {ans.titleSpeedBonus > 0 ? ` + ${ans.titleSpeedBonus}⚡` : ''}

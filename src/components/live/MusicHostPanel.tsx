@@ -33,7 +33,7 @@ interface AnswerGroupItem {
   displayText: string;
   approved: boolean;
   isFuzzy: boolean;
-  teams: Array<{ name: string; part: 'D1' | 'D2' }>;
+  teams: Array<{ name: string; part: 'Intro' | 'Refräng' }>;
 }
 
 function formatAudioTime(sec: number): string {
@@ -61,7 +61,7 @@ function buildAnswerGroups(
 
     const grade = field === 'artist' ? r.artistGrade : r.titleGrade;
     const isApproved = grade !== 'wrong';
-    const part: 'D1' | 'D2' = grade === 'part1' || (!p2 && Boolean(p1)) ? 'D1' : 'D2';
+    const part: 'Intro' | 'Refräng' = grade === 'part1' || (!p2 && Boolean(p1)) ? 'Intro' : 'Refräng';
 
     const existing = map.get(norm);
     if (existing) {
@@ -194,8 +194,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
   };
 
   const steps = [
-    { key: 'music_part1', label: isSv ? '1. Del 1 (Intro)' : '1. Part 1' },
-    { key: 'music_part2', label: isSv ? '2. Del 2 (Refräng)' : '2. Part 2' },
+    { key: 'music_part1', label: isSv ? '1. Intro' : '1. Intro' },
+    { key: 'music_part2', label: isSv ? '2. Refräng' : '2. Chorus' },
     { key: 'music_grading', label: isSv ? '3. Rätta' : '3. Grade' },
     { key: 'reveal', label: isSv ? '4. Facit' : '4. Reveal' },
     { key: 'leaderboard', label: isSv ? '5. Ställning' : '5. Standings' },
@@ -393,7 +393,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   }}
                 >
                   {playingPart === 1 ? <Square size={12} /> : <Play size={12} />}
-                  Del 1
+                  Intro
                 </button>
                 <button
                   type="button"
@@ -413,7 +413,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   }}
                 >
                   {playingPart === 2 ? <Square size={12} /> : <Play size={12} />}
-                  Del 2
+                  {isSv ? 'Refräng' : 'Chorus'}
                 </button>
               </>
             )}
@@ -469,7 +469,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
             }}
           >
             <Play size={17} />
-            {isSv ? 'Starta Låt 1 (Del 1: Intro/Vers)' : 'Start Track 1 (Part 1)'}
+            {isSv ? 'Starta Låt 1 (Intro)' : 'Start Track 1 (Intro)'}
           </button>
         </div>
       )}
@@ -542,11 +542,11 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   <Play size={16} />
                   {snapshot.phase === 'music_part1'
                     ? playingPart === 1
-                      ? isSv ? 'Spelar Del 1...' : 'Playing Part 1...'
-                      : isSv ? `Spela Del 1 (${track.part1File || 'Intro'})` : `Play Part 1`
+                      ? isSv ? 'Spelar Intro...' : 'Playing Intro...'
+                      : isSv ? `Spela Intro (${track.part1File || 'Intro'})` : `Play Intro`
                     : playingPart === 2
-                      ? isSv ? 'Spelar Del 2...' : 'Playing Part 2...'
-                      : isSv ? `Spela Del 2 (${track.part2File || 'Refräng'})` : `Play Part 2`}
+                      ? isSv ? 'Spelar Refräng...' : 'Playing Chorus...'
+                      : isSv ? `Spela Refräng (${track.part2File || 'Refräng'})` : `Play Chorus`}
                 </button>
 
                 {playingPart !== null && (
@@ -604,7 +604,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                     }}
                   >
                     <RotateCcw size={11} />
-                    {isSv ? 'Spela Del 1 igen' : 'Replay Part 1'}
+                    {isSv ? 'Spela Intro igen' : 'Replay Intro'}
                   </button>
                 </div>
               )}
@@ -639,8 +639,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                 <div style={{ fontSize: '0.82rem', color: '#334155', marginTop: '3px' }}>
                   {snapshot.phase === 'music_part1'
                     ? isSv
-                      ? 'Fryser Del 1-svaren med tidsstämpel och öppnar för refrängen.'
-                      : 'Freezes Part 1 answers and opens Part 2.'
+                      ? 'Fryser Intro-svaren med tidsstämpel och öppnar för refrängen.'
+                      : 'Freezes Intro answers and opens Chorus.'
                     : isSv
                       ? 'Låser alla inmatningsfält inför rättning & facit.'
                       : 'Locks all inputs before grading & reveal.'}
@@ -668,7 +668,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                     gap: '7px',
                   }}
                 >
-                  <span>{isSv ? 'Lås Del 1 & Starta Del 2 (Refräng)' : 'Lock Part 1 & Start Part 2'}</span>
+                  <span>{isSv ? 'Lås Intro & Starta Refräng' : 'Lock Intro & Start Chorus'}</span>
                   <ArrowRight size={16} />
                 </button>
               ) : (
@@ -716,7 +716,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   padding: '2px 4px',
                 }}
               >
-                {isSv ? 'Hoppa direkt till Rättning (skippa Del 2)' : 'Skip Part 2 & go to Grading'}
+                {isSv ? 'Hoppa direkt till Rättning (skippa Refräng)' : 'Skip Chorus & go to Grading'}
               </button>
             </div>
           )}
@@ -807,7 +807,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
             }}
           >
             <Play size={16} />
-            {isSv ? `Starta Låt ${trackIdx + 2} (Del 1) →` : `Start Track ${trackIdx + 2} (Part 1) →`}
+            {isSv ? `Starta Låt ${trackIdx + 2} (Intro) →` : `Start Track ${trackIdx + 2} (Intro) →`}
           </button>
         </div>
       )}
@@ -1097,7 +1097,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                               }}
                             >
                               <span style={{ fontWeight: 900, color: row.artistGrade !== 'wrong' ? '#16a34a' : '#dc2626' }}>
-                                {row.artistGrade === 'part1' ? '✓ D1' : row.artistGrade === 'part2' ? '✓ D2' : '✗'}
+                                {row.artistGrade === 'part1' ? '✓ Intro' : row.artistGrade === 'part2' ? '✓ Refräng' : '✗'}
                               </span>
                               <span>{aText}</span>
                               {row.artistSpeedLost && <span style={{ fontSize: '0.68rem', color: '#b45309' }}>⚡0</span>}
@@ -1127,7 +1127,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                               }}
                             >
                               <span style={{ fontWeight: 900, color: row.titleGrade !== 'wrong' ? '#16a34a' : '#dc2626' }}>
-                                {row.titleGrade === 'part1' ? '✓ D1' : row.titleGrade === 'part2' ? '✓ D2' : '✗'}
+                                {row.titleGrade === 'part1' ? '✓ Intro' : row.titleGrade === 'part2' ? '✓ Refräng' : '✗'}
                               </span>
                               <span>{tText}</span>
                               {row.titleSpeedLost && <span style={{ fontSize: '0.68rem', color: '#b45309' }}>⚡0</span>}

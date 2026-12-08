@@ -513,7 +513,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
           <div>
             <div style={{ fontSize: '0.85rem', fontWeight: 800, color: isMusic ? '#c4b5fd' : '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
               {isMusic
-                ? `🎵 ${isSv ? 'MUSIKQUIZ · DEL 1 + DEL 2' : 'MUSIC QUIZ · PART 1 + PART 2'}`
+                ? `🎵 ${isSv ? 'MUSIKQUIZ · INTRO + REFRÄNG' : 'MUSIC QUIZ · INTRO + CHORUS'}`
                 : `LIVSLINJEN · ${isSv ? 'LIVE LAGSPEL' : 'LIVE TEAM MODE'}`}
             </div>
             <h1 className="serif-font" style={{ margin: '4px 0 0', fontSize: 'clamp(1.6rem, 3vw, 2.5rem)', fontWeight: 900 }}>
@@ -589,7 +589,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 <>
                   <span>🎵 {snapshot.totalRounds} {isSv ? 'låtar' : 'tracks'}</span>
                   <span>·</span>
-                  <span>⚡ {isSv ? 'Del 1 + Del 2' : 'Part 1 + Part 2'}</span>
+                  <span>⚡ {isSv ? 'Intro + Refräng' : 'Intro + Chorus'}</span>
                 </>
               ) : (
                 <>

@@ -85,8 +85,8 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
           >
             <div style={{ fontSize: '0.9rem', fontWeight: 800, color: isPart1 ? '#c4b5fd' : '#93c5fd', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
               {isPart1
-                ? isSv ? 'DEL 1 · INTRO & VERS' : 'PART 1 · INTRO & VERSE'
-                : isSv ? 'DEL 2 · REFRÄNG' : 'PART 2 · CHORUS'}
+                ? isSv ? 'INTRO & VERS' : 'INTRO & VERSE'
+                : isSv ? 'REFRÄNG' : 'CHORUS'}
             </div>
             <h1 className="serif-font" style={{ margin: '8px 0 10px', fontSize: '2.6rem', fontWeight: 900 }}>
               {isPart1
@@ -94,8 +94,8 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                 : isSv ? 'Sista chansen — fyll i eller ändra!' : 'Chorus — lock in or update!'}
             </h1>
             <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap', fontSize: '0.92rem', color: '#cbd5e1' }}>
-              <span>🎤 Del 1: <strong>300p</strong> · Del 2: <strong>200p</strong></span>
-              <span>🎵 Del 1: <strong>300p</strong> · Del 2: <strong>200p</strong></span>
+              <span>🎤 Intro: <strong>300p</strong> · Refräng: <strong>200p</strong></span>
+              <span>🎵 Intro: <strong>300p</strong> · Refräng: <strong>200p</strong></span>
               <span>⚡ Snabbast rätt: <strong>+200 / +175 / +150…</strong></span>
             </div>
           </div>
@@ -281,7 +281,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                         fontWeight: 700,
                       }}
                     >
-                      🎤 {row.artistGrade === 'part1' ? 'Del 1' : row.artistGrade === 'part2' ? 'Del 2' : 'Fel'}
+                      🎤 {row.artistGrade === 'part1' ? 'Intro' : row.artistGrade === 'part2' ? 'Refräng' : 'Fel'}
                       {row.artistSpeedBonus > 0 ? ` +${row.artistSpeedBonus}⚡` : ''}
                     </span>
                     <span
@@ -297,7 +297,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                         fontWeight: 700,
                       }}
                     >
-                      🎵 {row.titleGrade === 'part1' ? 'Del 1' : row.titleGrade === 'part2' ? 'Del 2' : 'Fel'}
+                      🎵 {row.titleGrade === 'part1' ? 'Intro' : row.titleGrade === 'part2' ? 'Refräng' : 'Fel'}
                       {row.titleSpeedBonus > 0 ? ` +${row.titleSpeedBonus}⚡` : ''}
                     </span>
                   </div>
