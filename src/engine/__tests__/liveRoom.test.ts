@@ -391,7 +391,14 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { action: 'show_leaderboard' },
         { 'X-Live-Token': hostToken }
       );
-      await screenStream.waitFor((s) => s.phase === 'leaderboard');
+      const lb1Screen = await screenStream.waitFor((s) => s.phase === 'leaderboard');
+      expect(lb1Screen.roundHistory?.length).toBe(1);
+      expect(lb1Screen.roundHistory?.[0]?.personId).toBe('Q762');
+      expect(lb1Screen.roundHistory?.[0]?.fastestTeamName).toBe('Team Alpha');
+      expect(lb1Screen.highlights?.fastestSolve?.teamName).toBe('Team Alpha');
+      expect(lb1Screen.highlights?.mostGuessesTeam?.teamName).toBe('Team Alpha');
+      expect(lb1Screen.highlights?.mostGuessesTeam?.wrongGuesses).toBe(1);
+      expect(lb1Screen.teams[0]?.roundOutcomes).toEqual(['solved']);
 
       await makeRequest(
         server,
@@ -472,6 +479,10 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       );
       const finishedScreen = await screenStream.waitFor((s) => s.phase === 'finished');
       expect(finishedScreen.roundHistory?.length).toBe(2);
+      expect(finishedScreen.highlights?.bestStreakTeam?.teamName).toBe('Team Alpha');
+      expect(finishedScreen.highlights?.bestStreakTeam?.streak).toBe(2);
+      expect(finishedScreen.teams[0]?.roundOutcomes).toEqual(['solved', 'solved']);
+      expect(finishedScreen.teams[0]?.currentStreak).toBe(2);
 
       // 12. SQLite persistence check: fresh LiveRoomManager restores the room
       const restored = new LiveRoomManager(store, { personTiers, now: () => fakeNow });

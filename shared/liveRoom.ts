@@ -61,6 +61,11 @@ export interface LiveTeamPublic {
   lastRoundBaseScore?: number;
   lastRoundTimeBonus?: number;
   lastRoundSolved?: boolean;
+  roundOutcomes?: Array<'solved' | 'missed'>;
+  currentStreak?: number;
+  bestStreak?: number;
+  totalCluesUsed?: number;
+  totalWrongGuesses?: number;
 }
 
 export interface LiveTeamRevealDetail {
@@ -137,6 +142,35 @@ export interface LiveRoundHistorySummary {
   personId: string;
   solvedCount: number;
   totalTeams: number;
+  fastestTeamName?: string;
+  fastestTeamColor?: string;
+  fastestSolveMs?: number;
+}
+
+export interface LiveHighlightStats {
+  fastestSolve?: {
+    teamName: string;
+    teamColor: string;
+    solveMs: number;
+    roundIndex: number;
+    personId: string;
+  };
+  sharpestTeam?: {
+    teamName: string;
+    teamColor: string;
+    avgClues: number;
+    solvedCount: number;
+  };
+  bestStreakTeam?: {
+    teamName: string;
+    teamColor: string;
+    streak: number;
+  };
+  mostGuessesTeam?: {
+    teamName: string;
+    teamColor: string;
+    wrongGuesses: number;
+  };
 }
 
 export interface LiveRoomSnapshot {
@@ -162,7 +196,10 @@ export interface LiveRoomSnapshot {
   hostTeams?: LiveHostTeamDetail[];
   activityFeed?: LiveActivityEvent[];
   selfTeam?: LiveSelfTeamState;
+  /** Present when phase === 'leaderboard' or 'finished'. */
   roundHistory?: LiveRoundHistorySummary[];
+  /** Fun superlatives computed across completed rounds (leaderboard / finished). */
+  highlights?: LiveHighlightStats;
 }
 
 export interface LiveRoomPublicInfo {

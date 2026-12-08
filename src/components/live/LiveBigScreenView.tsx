@@ -1214,77 +1214,375 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
         </div>
       )}
 
-      {/* Fullständig tabell */}
-      <div style={{ maxWidth: '960px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {snapshot.teams.map((t) => {
-          const pct = Math.max(8, Math.round((t.totalScore / topScore) * 100));
-          const delta = t.prevRank !== null ? t.prevRank - t.rank : 0;
-          return (
-            <div
-              key={t.id}
+      {/* Tvåkolumnsvy: Ställning till vänster, Höjdpunkter + Upptäckta hittills till höger */}
+      <div
+        style={{
+          maxWidth: '1380px',
+          width: '100%',
+          margin: '0 auto',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(480px, 1.3fr) minmax(340px, 0.9fr)',
+          gap: '24px',
+          alignItems: 'start',
+        }}
+      >
+        {/* VÄNSTER: Fullständig tabell */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+          {snapshot.teams.map((t) => {
+            const pct = Math.max(8, Math.round((t.totalScore / topScore) * 100));
+            const delta = t.prevRank !== null ? t.prevRank - t.rank : 0;
+            const leaderScore = snapshot.teams[0]?.totalScore ?? 0;
+            const gapToLeader = leaderScore - t.totalScore;
+            return (
+              <div
+                key={t.id}
+                style={{
+                  position: 'relative',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  borderRadius: '14px',
+                  padding: '13px 18px',
+                  overflow: 'hidden',
+                  border: t.rank === 1 ? '2px solid #fbbf24' : '1px solid rgba(255,255,255,0.14)',
+                }}
+              >
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: `${pct}%`,
+                    background: `${t.color}33`,
+                    transition: 'width 0.6s ease',
+                  }}
+                />
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    <span style={{ width: '34px', fontSize: '1.3rem', fontWeight: 900, color: t.rank === 1 ? '#fbbf24' : '#cbd5e1', flexShrink: 0 }}>
+                      #{t.rank}
+                    </span>
+                    <span style={{ width: '13px', height: '13px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
+                    <span style={{ fontSize: '1.18rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {t.name}
+                    </span>
+                    {delta !== 0 && (
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          fontSize: '0.76rem',
+                          fontWeight: 800,
+                          background: delta > 0 ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
+                          color: delta > 0 ? '#86efac' : '#fca5a5',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {delta > 0 ? `↑${delta}` : `↓${Math.abs(delta)}`}
+                      </span>
+                    )}
+                    {(t.currentStreak ?? 0) >= 2 && (
+                      <span
+                        title={isSv ? `${t.currentStreak} rätt i rad` : `${t.currentStreak} in a row`}
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          fontSize: '0.75rem',
+                          fontWeight: 800,
+                          background: 'rgba(245, 158, 11, 0.24)',
+                          color: '#fde68a',
+                          border: '1px solid rgba(245, 158, 11, 0.4)',
+                          flexShrink: 0,
+                        }}
+                      >
+                        🔥 {t.currentStreak}
+                      </span>
+                    )}
+                    {t.roundOutcomes && t.roundOutcomes.length > 0 && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                        {t.roundOutcomes.map((outcome, rIdx) => (
+                          <span
+                            key={rIdx}
+                            title={`${isSv ? 'Fråga' : 'Round'} ${rIdx + 1}: ${outcome === 'solved' ? (isSv ? 'Rätt' : 'Solved') : (isSv ? 'Missad' : 'Missed')}`}
+                            style={{
+                              width: '9px',
+                              height: '9px',
+                              borderRadius: '999px',
+                              background: outcome === 'solved' ? '#22c55e' : 'rgba(148, 163, 184, 0.35)',
+                              border: outcome === 'solved' ? '1px solid #86efac' : '1px solid rgba(148, 163, 184, 0.4)',
+                            }}
+                          />
+                        ))}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexShrink: 0 }}>
+                    {!isFinished && t.lastRoundScore !== undefined && (
+                      <span style={{ fontSize: '0.9rem', fontWeight: 800, color: t.lastRoundSolved ? '#86efac' : '#94a3b8' }}>
+                        {t.lastRoundSolved ? `+${t.lastRoundScore} p` : '+0 p'}
+                      </span>
+                    )}
+                    {t.rank > 1 && gapToLeader > 0 && (
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#94a3b8' }}>
+                        -{gapToLeader} p
+                      </span>
+                    )}
+                    <span style={{ fontSize: '0.84rem', color: '#cbd5e1', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <CheckCircle2 size={14} />
+                      {t.solvedCount}/{isFinished ? snapshot.totalRounds : snapshot.roundIndex + 1}
+                    </span>
+                    <span style={{ fontSize: '1.4rem', fontWeight: 900, minWidth: '84px', textAlign: 'right' }}>
+                      {t.totalScore} p
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* HÖGER: Höjdpunkter + Upptäckta hittills */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
+          {snapshot.highlights &&
+            (snapshot.highlights.fastestSolve ||
+              snapshot.highlights.sharpestTeam ||
+              snapshot.highlights.bestStreakTeam ||
+              snapshot.highlights.mostGuessesTeam) && (
+              <section
+                style={{
+                  background: 'rgba(255, 255, 255, 0.06)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  borderRadius: '16px',
+                  padding: '16px',
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    color: '#fbbf24',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.08em',
+                    marginBottom: '12px',
+                  }}
+                >
+                  {isSv ? 'Matchens höjdpunkter' : 'Game Highlights'}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+                  {snapshot.highlights.fastestSolve && (
+                    <div
+                      style={{
+                        background: 'rgba(15, 23, 42, 0.55)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        borderRadius: '12px',
+                        padding: '10px 12px',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8', marginBottom: '4px' }}>
+                        ⚡ {isSv ? 'Snabbaste lösning' : 'Fastest Solve'}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 900, fontSize: '0.96rem' }}>
+                        <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: snapshot.highlights.fastestSolve.teamColor, flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {snapshot.highlights.fastestSolve.teamName}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: '#86efac', fontWeight: 700, marginTop: '2px' }}>
+                        {formatSolveDuration(snapshot.highlights.fastestSolve.solveMs)} · #{snapshot.highlights.fastestSolve.roundIndex + 1}
+                      </div>
+                    </div>
+                  )}
+
+                  {snapshot.highlights.sharpestTeam && (
+                    <div
+                      style={{
+                        background: 'rgba(15, 23, 42, 0.55)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        borderRadius: '12px',
+                        padding: '10px 12px',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8', marginBottom: '4px' }}>
+                        🎯 {isSv ? 'Skarpaste detektiv' : 'Sharpest Detective'}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 900, fontSize: '0.96rem' }}>
+                        <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: snapshot.highlights.sharpestTeam.teamColor, flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {snapshot.highlights.sharpestTeam.teamName}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: '#93c5fd', fontWeight: 700, marginTop: '2px' }}>
+                        {snapshot.highlights.sharpestTeam.avgClues} {isSv ? 'ledtrådar/rätt' : 'clues/solve'}
+                      </div>
+                    </div>
+                  )}
+
+                  {snapshot.highlights.bestStreakTeam && (
+                    <div
+                      style={{
+                        background: 'rgba(15, 23, 42, 0.55)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        borderRadius: '12px',
+                        padding: '10px 12px',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8', marginBottom: '4px' }}>
+                        🔥 {isSv ? 'Längsta svit' : 'Best Streak'}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 900, fontSize: '0.96rem' }}>
+                        <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: snapshot.highlights.bestStreakTeam.teamColor, flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {snapshot.highlights.bestStreakTeam.teamName}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: '#fde68a', fontWeight: 700, marginTop: '2px' }}>
+                        {snapshot.highlights.bestStreakTeam.streak} {isSv ? 'rätt i rad' : 'in a row'}
+                      </div>
+                    </div>
+                  )}
+
+                  {snapshot.highlights.mostGuessesTeam && (
+                    <div
+                      style={{
+                        background: 'rgba(15, 23, 42, 0.55)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        borderRadius: '12px',
+                        padding: '10px 12px',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8', marginBottom: '4px' }}>
+                        🎲 {isSv ? 'Flest vilda gissningar' : 'Most Bold Guesses'}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 900, fontSize: '0.96rem' }}>
+                        <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: snapshot.highlights.mostGuessesTeam.teamColor, flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {snapshot.highlights.mostGuessesTeam.teamName}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: '#fca5a5', fontWeight: 700, marginTop: '2px' }}>
+                        {snapshot.highlights.mostGuessesTeam.wrongGuesses} {isSv ? 'felgissningar' : 'wrong guesses'}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+          {snapshot.roundHistory && snapshot.roundHistory.length > 0 && (
+            <section
               style={{
-                position: 'relative',
-                background: 'rgba(255, 255, 255, 0.08)',
-                borderRadius: '14px',
-                padding: '14px 20px',
-                overflow: 'hidden',
-                border: t.rank === 1 ? '2px solid #fbbf24' : '1px solid rgba(255,255,255,0.14)',
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                borderRadius: '16px',
+                padding: '16px',
               }}
             >
               <div
                 style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: `${pct}%`,
-                  background: `${t.color}33`,
-                  transition: 'width 0.6s ease',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '12px',
                 }}
-              />
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
-                  <span style={{ width: '36px', fontSize: '1.35rem', fontWeight: 900, color: t.rank === 1 ? '#fbbf24' : '#cbd5e1' }}>
-                    #{t.rank}
-                  </span>
-                  <span style={{ width: '14px', height: '14px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
-                  <span style={{ fontSize: '1.25rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {t.name}
-                  </span>
-                  {delta !== 0 && (
-                    <span
+              >
+                <span
+                  style={{
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    color: '#cbd5e1',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.08em',
+                  }}
+                >
+                  {isSv ? 'Upptäckta hittills' : 'Discovered So Far'}
+                </span>
+                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#94a3b8' }}>
+                  {snapshot.roundHistory.length}/{snapshot.totalRounds}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '9px', maxHeight: '460px', overflowY: 'auto' }}>
+                {snapshot.roundHistory.map((h) => {
+                  const person = peopleById.get(h.personId);
+                  const personName = person ? loc(person.name, lang, h.personId) : h.personId;
+                  const lifespan = person
+                    ? `${person.birthDate.year}–${person.deathDate?.year ?? ''}`
+                    : '';
+                  return (
+                    <div
+                      key={h.roundIndex}
                       style={{
-                        padding: '2px 8px',
-                        borderRadius: '999px',
-                        fontSize: '0.78rem',
-                        fontWeight: 800,
-                        background: delta > 0 ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
-                        color: delta > 0 ? '#86efac' : '#fca5a5',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '11px',
+                        padding: '9px 11px',
+                        borderRadius: '12px',
+                        background: 'rgba(15, 23, 42, 0.55)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
                       }}
                     >
-                      {delta > 0 ? `↑${delta}` : `↓${Math.abs(delta)}`}
-                    </span>
-                  )}
-                </div>
+                      {person?.image?.thumb ? (
+                        <img
+                          src={person.image.thumb}
+                          alt={personName}
+                          style={{
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            objectPosition: 'center 20%',
+                            border: '2px solid rgba(251, 191, 36, 0.7)',
+                            flexShrink: 0,
+                          }}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '50%',
+                            background: 'rgba(255,255,255,0.12)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontWeight: 900,
+                            fontSize: '0.9rem',
+                            flexShrink: 0,
+                          }}
+                        >
+                          #{h.roundIndex + 1}
+                        </div>
+                      )}
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '18px', flexShrink: 0 }}>
-                  {!isFinished && t.lastRoundScore !== undefined && (
-                    <span style={{ fontSize: '0.95rem', fontWeight: 800, color: t.lastRoundSolved ? '#86efac' : '#94a3b8' }}>
-                      {t.lastRoundSolved ? `+${t.lastRoundScore} p` : '+0 p'}
-                    </span>
-                  )}
-                  <span style={{ fontSize: '0.85rem', color: '#cbd5e1', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <CheckCircle2 size={14} />
-                    {t.solvedCount}/{isFinished ? snapshot.totalRounds : snapshot.roundIndex + 1}
-                  </span>
-                  <span style={{ fontSize: '1.45rem', fontWeight: 900, minWidth: '90px', textAlign: 'right' }}>
-                    {t.totalScore} p
-                  </span>
-                </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fbbf24', flexShrink: 0 }}>
+                            #{h.roundIndex + 1}
+                          </span>
+                          <span style={{ fontWeight: 800, fontSize: '0.96rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {personName}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.76rem', color: '#94a3b8', marginTop: '2px', flexWrap: 'wrap' }}>
+                          {lifespan && <span>{lifespan}</span>}
+                          <span style={{ color: h.solvedCount > 0 ? '#86efac' : '#94a3b8', fontWeight: 700 }}>
+                            {h.solvedCount}/{h.totalTeams} {isSv ? 'rätt' : 'solved'}
+                          </span>
+                          {h.fastestTeamName && h.fastestSolveMs !== undefined && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#cbd5e1', fontWeight: 700 }}>
+                              <span style={{ width: '6px', height: '6px', borderRadius: '999px', background: h.fastestTeamColor || '#fbbf24' }} />
+                              {h.fastestTeamName} ({formatSolveDuration(h.fastestSolveMs)})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-          );
-        })}
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -32,6 +32,7 @@ import {
   type HostActionRequest,
   type JoinLiveTeamResponse,
   type LiveActivityEvent,
+  type LiveHighlightStats,
   type LiveHostTeamDetail,
   type LivePhase,
   type LiveRole,
@@ -922,9 +923,95 @@ export class LiveRoomManager {
     const currentPersonId = room.phase === 'lobby' ? null : (room.personIds[room.roundIndex] ?? null);
     const currentPersonIsLiving = currentPersonId ? room.livingPersonIds.includes(currentPersonId) : false;
 
+    const showSummaryStats = room.phase === 'leaderboard' || room.phase === 'finished';
+    const completedCount =
+      room.phase === 'finished'
+        ? room.personIds.length
+        : room.phase === 'leaderboard'
+          ? Math.min(room.roundIndex + 1, room.personIds.length)
+          : 0;
+
+    let sharpestCandidate:
+      | { teamName: string; teamColor: string; avgClues: number; solvedCount: number; totalScore: number }
+      | undefined;
+    let bestStreakCandidate: { teamName: string; teamColor: string; streak: number } | undefined;
+    let mostGuessesCandidate: { teamName: string; teamColor: string; wrongGuesses: number } | undefined;
+
     const teams: LiveTeamPublic[] = ranked.map(({ team, totalScore, solvedCount, totalSolveMs, rank }) => {
       const rec = team.rounds[room.roundIndex];
       const showLastRound = room.phase === 'reveal' || room.phase === 'leaderboard' || room.phase === 'finished';
+
+      let summaryFields: Partial<LiveTeamPublic> = {};
+      if (showSummaryStats) {
+        const roundOutcomes: Array<'solved' | 'missed'> = [];
+        let runningStreak = 0;
+        let bestStreak = 0;
+        let totalCluesUsed = 0;
+        let solvedCluesUsed = 0;
+        let solvedRounds = 0;
+        let totalWrongGuesses = 0;
+
+        for (let i = 0; i < completedCount; i++) {
+          const r = team.rounds[i];
+          const isSolved = r?.status === 'solved';
+          roundOutcomes.push(isSolved ? 'solved' : 'missed');
+          const clues = r?.purchasedClues.length ?? 0;
+          totalCluesUsed += clues;
+          totalWrongGuesses += r?.wrongGuessIds.length ?? 0;
+          if (isSolved) {
+            runningStreak++;
+            if (runningStreak > bestStreak) bestStreak = runningStreak;
+            solvedCluesUsed += clues;
+            solvedRounds++;
+          } else {
+            runningStreak = 0;
+          }
+        }
+
+        summaryFields = {
+          roundOutcomes,
+          currentStreak: runningStreak,
+          bestStreak,
+          totalCluesUsed,
+          totalWrongGuesses,
+        };
+
+        if (solvedRounds > 0) {
+          const avgClues = Math.round((solvedCluesUsed / solvedRounds) * 10) / 10;
+          if (
+            !sharpestCandidate ||
+            avgClues < sharpestCandidate.avgClues ||
+            (avgClues === sharpestCandidate.avgClues &&
+              (solvedRounds > sharpestCandidate.solvedCount ||
+                (solvedRounds === sharpestCandidate.solvedCount && totalScore > sharpestCandidate.totalScore)))
+          ) {
+            sharpestCandidate = {
+              teamName: team.name,
+              teamColor: team.color,
+              avgClues,
+              solvedCount: solvedRounds,
+              totalScore,
+            };
+          }
+        }
+
+        if (bestStreak >= 2 && (!bestStreakCandidate || bestStreak > bestStreakCandidate.streak)) {
+          bestStreakCandidate = {
+            teamName: team.name,
+            teamColor: team.color,
+            streak: bestStreak,
+          };
+        }
+
+        if (totalWrongGuesses >= 1 && (!mostGuessesCandidate || totalWrongGuesses > mostGuessesCandidate.wrongGuesses)) {
+          mostGuessesCandidate = {
+            teamName: team.name,
+            teamColor: team.color,
+            wrongGuesses: totalWrongGuesses,
+          };
+        }
+      }
+
       return {
         id: team.id,
         name: team.name,
@@ -945,6 +1032,7 @@ export class LiveRoomManager {
               lastRoundSolved: rec.status === 'solved',
             }
           : {}),
+        ...summaryFields,
       };
     });
 
@@ -1088,20 +1176,73 @@ export class LiveRoomManager {
       };
     }
 
-    if (room.phase === 'finished') {
-      const roundHistory: LiveRoundHistorySummary[] = room.personIds.map((pid, idx) => {
-        let solvedCount = 0;
-        for (const t of room.teams) {
-          if (t.rounds[idx]?.status === 'solved') solvedCount++;
-        }
-        return {
-          roundIndex: idx,
-          personId: pid,
-          solvedCount,
-          totalTeams: room.teams.length,
-        };
-      });
+    if (showSummaryStats) {
+      let fastestSolve: LiveHighlightStats['fastestSolve'];
+      const roundHistory: LiveRoundHistorySummary[] = room.personIds
+        .slice(0, completedCount)
+        .map((pid, idx) => {
+          let solvedCount = 0;
+          let fastestTeamName: string | undefined;
+          let fastestTeamColor: string | undefined;
+          let fastestSolveMs: number | undefined;
+
+          for (const t of room.teams) {
+            const r = t.rounds[idx];
+            if (r?.status === 'solved') {
+              solvedCount++;
+              if (r.solveMs !== null && (fastestSolveMs === undefined || r.solveMs < fastestSolveMs)) {
+                fastestSolveMs = r.solveMs;
+                fastestTeamName = t.name;
+                fastestTeamColor = t.color;
+              }
+            }
+          }
+
+          if (
+            fastestSolveMs !== undefined &&
+            fastestTeamName &&
+            fastestTeamColor &&
+            (!fastestSolve || fastestSolveMs < fastestSolve.solveMs)
+          ) {
+            fastestSolve = {
+              teamName: fastestTeamName,
+              teamColor: fastestTeamColor,
+              solveMs: fastestSolveMs,
+              roundIndex: idx,
+              personId: pid,
+            };
+          }
+
+          return {
+            roundIndex: idx,
+            personId: pid,
+            solvedCount,
+            totalTeams: room.teams.length,
+            ...(fastestSolveMs !== undefined
+              ? {
+                  fastestTeamName,
+                  fastestTeamColor,
+                  fastestSolveMs,
+                }
+              : {}),
+          };
+        });
+
       snapshot.roundHistory = roundHistory;
+
+      const highlights: LiveHighlightStats = {};
+      if (fastestSolve) highlights.fastestSolve = fastestSolve;
+      if (sharpestCandidate) {
+        highlights.sharpestTeam = {
+          teamName: sharpestCandidate.teamName,
+          teamColor: sharpestCandidate.teamColor,
+          avgClues: sharpestCandidate.avgClues,
+          solvedCount: sharpestCandidate.solvedCount,
+        };
+      }
+      if (bestStreakCandidate) highlights.bestStreakTeam = bestStreakCandidate;
+      if (mostGuessesCandidate) highlights.mostGuessesTeam = mostGuessesCandidate;
+      snapshot.highlights = highlights;
     }
 
     return snapshot;
