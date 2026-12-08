@@ -219,6 +219,10 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
         if (action === 'surrender') {
           return sendJson(res, 200, liveManager.surrender(code, token));
         }
+        if (action === 'music-answer') {
+          const body = (await readJsonBody(req)) as { artist?: unknown; title?: unknown };
+          return sendJson(res, 200, liveManager.submitMusicAnswer(code, token, body));
+        }
         throw new HttpError(404, 'Not found');
       }
 

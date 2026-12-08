@@ -14,6 +14,7 @@ import {
   type LiveRoomPublicInfo,
   type LiveRoomSnapshot,
 } from '../../shared/liveRoom.ts';
+import type { MusicTrack } from '../../shared/musicQuiz.ts';
 import { isValidQuizId } from '../../shared/customQuiz.ts';
 import { readStorageJson, writeStorageJson } from './safeStorage.ts';
 
@@ -171,6 +172,27 @@ export function sendTeamSurrender(code: string, teamToken: string): Promise<Live
     { method: 'POST', body: JSON.stringify({}) },
     teamToken
   );
+}
+
+export function sendTeamMusicAnswer(
+  code: string,
+  teamToken: string,
+  artist: string,
+  title: string
+): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/team/music-answer`,
+    { method: 'POST', body: JSON.stringify({ artist, title }) },
+    teamToken
+  );
+}
+
+export async function fetchDefaultMusicTracks(): Promise<MusicTrack[]> {
+  const res = await fetch('/music/tracks.json', { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = (await res.json()) as unknown;
+  if (!Array.isArray(data)) throw new Error('Invalid tracks.json');
+  return data as MusicTrack[];
 }
 
 export function sendHostAction(

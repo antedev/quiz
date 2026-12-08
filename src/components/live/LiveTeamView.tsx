@@ -51,6 +51,7 @@ import {
   MobileGuessOverlay,
 } from '../geoguesser/GuessPanel.tsx';
 import { ResultCard } from '../geoguesser/ResultCard.tsx';
+import { MusicTeamPanel } from './MusicTeamPanel.tsx';
 
 interface LiveTeamViewProps {
   code: string;
@@ -573,6 +574,19 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
           {status === 'reconnecting' ? (isSv ? 'Återansluter...' : 'Reconnecting...') : isSv ? 'Ansluter...' : 'Connecting...'}
         </div>
       </div>
+    );
+  }
+
+  if (snapshot.mode === 'music' && snapshot.phase !== 'leaderboard' && snapshot.phase !== 'finished' && session) {
+    return (
+      <MusicTeamPanel
+        snapshot={snapshot}
+        teamToken={session.teamToken}
+        isSv={isSv}
+        onSnapshotUpdate={setSnapshot}
+        onToggleLang={onToggleLang}
+        lang={lang}
+      />
     );
   }
 

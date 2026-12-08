@@ -6,11 +6,13 @@ import {
   ExternalLink,
   Globe,
   ListChecks,
+  Music,
   SlidersHorizontal,
   Sparkles,
   Tv,
 } from 'lucide-react';
 import type { Lang, Person, Tier } from '../../types/person.ts';
+import type { MusicTrack } from '../../../shared/musicQuiz.ts';
 import {
   ALLOWED_ROUND_SECONDS,
   DEFAULT_LIVE_ROUNDS,
@@ -38,6 +40,7 @@ import {
 } from '../../engine/customQuiz.ts';
 import {
   createLiveRoom,
+  fetchDefaultMusicTracks,
   getLiveScreenUrl,
   loadRecentLiveRooms,
   saveHostSession,
@@ -74,6 +77,9 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   );
 
   // Skapa nytt live-rum
+  const [quizMode, setQuizMode] = useState<'geo' | 'music'>('geo');
+  const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([]);
+  const [musicLoading, setMusicLoading] = useState(false);
   const [roomName, setRoomName] = useState('');
   const [placeholderName, setPlaceholderName] = useState(() => generateRandomQuizName());
   const [roundSeconds, setRoundSeconds] = useState<number>(DEFAULT_ROUND_SECONDS);
@@ -153,8 +159,40 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (quizMode !== 'music' || musicTracks.length > 0) return;
+    setMusicLoading(true);
+    fetchDefaultMusicTracks()
+      .then((tracks) => setMusicTracks(tracks))
+      .catch(() => {})
+      .finally(() => setMusicLoading(false));
+  }, [quizMode, musicTracks.length]);
+
   const handleCreateRoom = async () => {
     setCreateError(null);
+    if (quizMode === 'music') {
+      const validTracks = musicTracks.filter((t) => t.title.trim() && t.artist.trim());
+      if (validTracks.length === 0) {
+        setCreateError(isSv ? 'Lägg till minst en låt med titel och artist.' : 'Add at least one track with title and artist.');
+        return;
+      }
+      setCreating(true);
+      try {
+        const res = await createLiveRoom({
+          mode: 'music',
+          name: roomName.trim() || (isSv ? 'Musikquiz' : 'Music Quiz'),
+          musicTracks: validTracks,
+        });
+        saveHostSession(res.code, res.hostToken, res.name);
+        onNavigate(`/live/${res.code}/host`);
+      } catch (err) {
+        setCreateError(err instanceof Error ? err.message : isSv ? 'Kunde inte skapa rum.' : 'Failed to create room.');
+      } finally {
+        setCreating(false);
+      }
+      return;
+    }
+
     let selectedPeople: Person[] = [];
 
     if (source === 'custom') {
@@ -310,6 +348,49 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
             </h2>
           </div>
 
+          {/* Quizläge: Livslinjen vs Musikquiz */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', background: 'var(--bg-subtle)', padding: '5px', borderRadius: '12px' }}>
+            <button
+              type="button"
+              onClick={() => setQuizMode('geo')}
+              style={{
+                padding: '10px 12px',
+                borderRadius: '9px',
+                border: 'none',
+                background: quizMode === 'geo' ? '#fff' : 'transparent',
+                color: quizMode === 'geo' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                fontWeight: 800,
+                fontSize: '0.88rem',
+                boxShadow: quizMode === 'geo' ? 'var(--shadow-sm)' : 'none',
+                cursor: 'pointer',
+              }}
+            >
+              🗺️ {isSv ? 'Livslinjen (GeoGuesser)' : 'Livslinjen (Geo)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuizMode('music')}
+              style={{
+                padding: '10px 12px',
+                borderRadius: '9px',
+                border: 'none',
+                background: quizMode === 'music' ? '#fff' : 'transparent',
+                color: quizMode === 'music' ? '#6d28d9' : 'var(--text-secondary)',
+                fontWeight: 800,
+                fontSize: '0.88rem',
+                boxShadow: quizMode === 'music' ? 'var(--shadow-sm)' : 'none',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+            >
+              <Music size={15} />
+              {isSv ? 'Musikquiz (Fristående)' : 'Music Quiz (Standalone)'}
+            </button>
+          </div>
+
           {/* Rumnamn */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
             <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
@@ -354,7 +435,112 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
             </div>
           </div>
 
-          {/* Tid per fråga */}
+          {quizMode === 'music' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
+                  {isSv ? `Låtlista (${musicTracks.length} låtar)` : `Tracklist (${musicTracks.length} tracks)`}
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMusicTracks((prev) => [
+                      ...prev,
+                      {
+                        id: `track-${String(prev.length + 1).padStart(2, '0')}`,
+                        title: '',
+                        artist: '',
+                        part1File: `${prev.length + 1}A.mp3`,
+                        part2File: `${prev.length + 1}B.mp3`,
+                      },
+                    ])
+                  }
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #c4b5fd',
+                    background: '#f5f3ff',
+                    color: '#5b21b6',
+                    fontWeight: 800,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  + {isSv ? 'Lägg till låt' : 'Add Track'}
+                </button>
+              </div>
+              {musicLoading && (
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                  {isSv ? 'Laddar /music/tracks.json...' : 'Loading /music/tracks.json...'}
+                </div>
+              )}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '300px', overflowY: 'auto' }}>
+                {musicTracks.map((tr, idx) => (
+                  <div
+                    key={tr.id + idx}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '28px 1fr 1fr 80px 80px 30px',
+                      gap: '6px',
+                      alignItems: 'center',
+                      background: '#f8fafc',
+                      padding: '6px 8px',
+                      borderRadius: '9px',
+                      border: '1px solid #e2e8f0',
+                    }}
+                  >
+                    <span style={{ fontWeight: 800, fontSize: '0.78rem', color: '#64748b' }}>#{idx + 1}</span>
+                    <input
+                      type="text"
+                      value={tr.title}
+                      onChange={(e) =>
+                        setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
+                      }
+                      placeholder={isSv ? 'Låttitel' : 'Title'}
+                      style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                    />
+                    <input
+                      type="text"
+                      value={tr.artist}
+                      onChange={(e) =>
+                        setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, artist: e.target.value } : x)))
+                      }
+                      placeholder="Artist"
+                      style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
+                    />
+                    <input
+                      type="text"
+                      value={tr.part1File ?? ''}
+                      onChange={(e) =>
+                        setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, part1File: e.target.value } : x)))
+                      }
+                      placeholder="1A.mp3"
+                      style={{ padding: '5px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.75rem', fontFamily: 'monospace' }}
+                    />
+                    <input
+                      type="text"
+                      value={tr.part2File ?? ''}
+                      onChange={(e) =>
+                        setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, part2File: e.target.value } : x)))
+                      }
+                      placeholder="1B.mp3"
+                      style={{ padding: '5px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.75rem', fontFamily: 'monospace' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setMusicTracks((prev) => prev.filter((_, i) => i !== idx))}
+                      style={{ border: 'none', background: 'transparent', color: '#dc2626', fontWeight: 900, cursor: 'pointer' }}
+                      title={isSv ? 'Ta bort' : 'Remove'}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Tid per fråga */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -614,6 +800,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                 </div>
               )}
             </div>
+          )}
+            </>
           )}
 
           {createError && (

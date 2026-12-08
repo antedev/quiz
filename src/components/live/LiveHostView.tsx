@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Eye,
   Globe,
+  Music,
   Pause,
   Play,
   Plus,
@@ -19,7 +20,9 @@ import {
 } from 'lucide-react';
 import { loc, QUIZ_CATEGORIES, type Lang, type Person } from '../../types/person.ts';
 import type { HostActionRequest } from '../../../shared/liveRoom.ts';
+import type { MusicTrack } from '../../../shared/musicQuiz.ts';
 import {
+  fetchDefaultMusicTracks,
   generateQrDataUrl,
   getLiveHostUrl,
   getLiveJoinUrl,
@@ -29,6 +32,7 @@ import {
   sendHostAction,
 } from '../../engine/liveClient.ts';
 import { useLiveCountdown, useLiveRoom } from '../../hooks/useLiveRoom.ts';
+import { MusicHostPanel } from './MusicHostPanel.tsx';
 
 interface LiveHostViewProps {
   code: string;
@@ -88,6 +92,20 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
   const [showSharePanel, setShowSharePanel] = useState(false);
   const [hostQrUrl, setHostQrUrl] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [musicSwitchBusy, setMusicSwitchBusy] = useState(false);
+
+  const handleSwitchToMusic = async () => {
+    setMusicSwitchBusy(true);
+    setActionError(null);
+    try {
+      const tracks: MusicTrack[] = await fetchDefaultMusicTracks();
+      await runAction({ action: 'switch_to_music', tracks });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Kunde inte starta musikquiz');
+    } finally {
+      setMusicSwitchBusy(false);
+    }
+  };
   const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
 
   const screenUrl = useMemo(() => getLiveScreenUrl(code), [code]);
@@ -327,6 +345,33 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
         )}
 
         {/* Primära styrkontroller */}
+        {snapshot.mode === 'music' ? (
+          <>
+            <MusicHostPanel
+              snapshot={snapshot}
+              isSv={isSv}
+              actionBusy={actionBusy}
+              onAction={runAction}
+            />
+            {snapshot.phase === 'finished' && (
+              <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '16px', padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#166534' }}>
+                  🏆 {isSv ? 'Musikquizet är avslutat!' : 'Music Quiz finished!'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/live/control')}
+                  style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 800 }}
+                >
+                  {isSv ? 'Skapa nytt spel' : 'Host New Game'}
+                </button>
+              </section>
+            )}
+            {actionError && (
+              <div style={{ fontSize: '0.82rem', color: '#991b1b', fontWeight: 700 }}>{actionError}</div>
+            )}
+          </>
+        ) : (
         <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '16px', padding: '14px 16px', boxShadow: 'var(--shadow-sm)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {snapshot.phase === 'question' && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
@@ -471,13 +516,37 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
               <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#166534' }}>
                 🏆 {isSv ? 'Spelet är avslutat!' : 'Game finished!'}
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('/live/control')}
-                style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 800 }}
-              >
-                {isSv ? 'Skapa nytt spel' : 'Host New Game'}
-              </button>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={actionBusy || musicSwitchBusy}
+                  onClick={handleSwitchToMusic}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #7c3aed, #5b21b6)',
+                    color: '#fff',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Music size={16} />
+                  {musicSwitchBusy
+                    ? isSv ? 'Laddar låtar...' : 'Loading tracks...'
+                    : isSv ? 'Fortsätt till Musikquiz (behåll lag & poäng)' : 'Continue to Music Quiz (keep teams & scores)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/live/control')}
+                  style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 800 }}
+                >
+                  {isSv ? 'Skapa nytt spel' : 'Host New Game'}
+                </button>
+              </div>
             </div>
           )}
 
@@ -485,6 +554,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
             <div style={{ fontSize: '0.82rem', color: '#991b1b', fontWeight: 700 }}>{actionError}</div>
           )}
         </section>
+        )}
 
         {/* Quizmaster Commentary Card (visar facit för kommentering) */}
         {currentPerson && (snapshot.phase === 'question' || snapshot.phase === 'reveal') && (

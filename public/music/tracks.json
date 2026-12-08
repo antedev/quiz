@@ -1,0 +1,98 @@
+[
+  {
+    "id": "track-01",
+    "title": "Fångad av en stormvind",
+    "artist": "Carola",
+    "part1File": "1A.mp3",
+    "part2File": "1B.mp3",
+    "acceptedArtists": ["Carola Häggkvist"]
+  },
+  {
+    "id": "track-02",
+    "title": "Tusen bitar",
+    "artist": "Björn Afzelius",
+    "part1File": "2A.mp3",
+    "part2File": "2B.mp3",
+    "acceptedArtists": ["Afzelius"]
+  },
+  {
+    "id": "track-03",
+    "title": "Känn ingen sorg för mig Göteborg",
+    "artist": "Håkan Hellström",
+    "part1File": "3A.mp3",
+    "part2File": "3B.mp3",
+    "acceptedArtists": ["Hellström"]
+  },
+  {
+    "id": "track-04",
+    "title": "Under ytan",
+    "artist": "Uno Svenningsson",
+    "part1File": "4A.mp3",
+    "part2File": "4B.mp3",
+    "acceptedArtists": ["Uno Svenningson", "Svenningsson"]
+  },
+  {
+    "id": "track-05",
+    "title": "Svag",
+    "artist": "Victor Leksell",
+    "part1File": "5A.mp3",
+    "part2File": "5B.mp3",
+    "acceptedArtists": ["Viktor Leksell", "Leksell"]
+  },
+  {
+    "id": "track-06",
+    "title": "När vi gräver guld i USA",
+    "artist": "GES",
+    "part1File": "6A.mp3",
+    "part2File": "6B.mp3",
+    "acceptedArtists": ["Glenmark Eriksson Strömstedt", "Glenmark Erikson Strömstedt", "G.E.S.", "G E S"],
+    "acceptedTitles": ["När vi gräver guld i Usa", "Gräver guld i USA"]
+  },
+  {
+    "id": "track-07",
+    "title": "En säng av rosor",
+    "artist": "Darin",
+    "part1File": "7A.mp3",
+    "part2File": "7B.mp3",
+    "acceptedArtists": ["Darin Zanyar"]
+  },
+  {
+    "id": "track-08",
+    "title": "Vingar",
+    "artist": "Mikael Rickfors",
+    "part1File": "8A.mp3",
+    "part2File": "8B.mp3",
+    "acceptedArtists": ["Rickfors"]
+  },
+  {
+    "id": "track-09",
+    "title": "Vart jag mig i världen vänder",
+    "artist": "Den svenska björnstammen",
+    "part1File": "9A.mp3",
+    "part2File": "9B.mp3",
+    "acceptedArtists": ["Svenska björnstammen", "Björnstammen"]
+  },
+  {
+    "id": "track-10",
+    "title": "Eloise",
+    "artist": "Arvingarna",
+    "part1File": "10A.mp3",
+    "part2File": "10B.mp3"
+  },
+  {
+    "id": "track-11",
+    "title": "Om",
+    "artist": "Niklas Strömstedt",
+    "part1File": "11A.mp3",
+    "part2File": "11B.mp3",
+    "acceptedArtists": ["Strömstedt"]
+  },
+  {
+    "id": "track-12",
+    "title": "Vindarna viskar mitt namn",
+    "artist": "Roger Pontare",
+    "part1File": "12A.mp3",
+    "part2File": "12B.mp3",
+    "acceptedArtists": ["Pontare"]
+  }
+]

@@ -1,0 +1,271 @@
+import { describe, expect, it } from 'vitest';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { QuizStore } from '../../../server/db.ts';
+import { createApiHandler } from '../../../server/index.ts';
+import {
+  autoGradeMusicAnswer,
+  createEmptyMusicAnswer,
+  fuzzyMatchMusicAnswer,
+  scoreMusicRound,
+  type MusicTrack,
+} from '../../../shared/musicQuiz.ts';
+
+function makeRequest(
+  server: http.Server,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {}
+): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const addr = server.address() as AddressInfo;
+    const payload = body !== undefined ? JSON.stringify(body) : undefined;
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: addr.port,
+        path,
+        method,
+        headers: {
+          ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+          ...headers,
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let parsed: any = text;
+          try {
+            parsed = JSON.parse(text);
+          } catch {}
+          resolve({ status: res.statusCode ?? 0, body: parsed });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+describe('shared musicQuiz helpers', () => {
+  it('fuzzy-matches common typos and aliases', () => {
+    expect(fuzzyMatchMusicAnswer('Karola', 'Carola', ['Carola Häggkvist'])).toBe(true);
+    expect(fuzzyMatchMusicAnswer('carola haggkvist', 'Carola', ['Carola Häggkvist'])).toBe(true);
+    expect(
+      fuzzyMatchMusicAnswer('Glenmark Erikson Strömstedt', 'GES', [
+        'Glenmark Eriksson Strömstedt',
+      ])
+    ).toBe(true);
+    expect(fuzzyMatchMusicAnswer('Tusen biter', 'Tusen bitar')).toBe(true);
+    expect(fuzzyMatchMusicAnswer('ABBA', 'Carola')).toBe(false);
+    expect(fuzzyMatchMusicAnswer('', 'Carola')).toBe(false);
+  });
+
+  it('computes ranking speed bonuses and forfeits speed bonus on early wrong Part 1 guess', () => {
+    const t1 = createEmptyMusicAnswer();
+    t1.part1Artist = 'Carola';
+    t1.part1ArtistAt = 1000;
+    t1.part1Title = 'Fångad av en stormvind';
+    t1.part1TitleAt = 1500;
+    t1.artistGrade = 'part1';
+    t1.titleGrade = 'part1';
+
+    const t2 = createEmptyMusicAnswer();
+    // Team 2 guessed wrong artist in Part 1, then fixed it in Part 2 -> forfeits artist speed bonus!
+    t2.part1Artist = 'ABBA';
+    t2.part1ArtistAt = 800;
+    t2.part2Artist = 'Carola';
+    t2.part2ArtistAt = 5000;
+    t2.artistGrade = 'part2';
+    // Team 2 left title blank in Part 1, answered in Part 2 -> keeps 2nd place title speed bonus (+175)!
+    t2.part2Title = 'Fångad av en stormvind';
+    t2.part2TitleAt = 5000;
+    t2.titleGrade = 'part2';
+
+    const t3 = createEmptyMusicAnswer();
+    // Team 3 left artist blank in Part 1, answered in Part 2 -> gets 2nd place artist speed bonus (+175)!
+    t3.part2Artist = 'Carola';
+    t3.part2ArtistAt = 6000;
+    t3.artistGrade = 'part2';
+    t3.titleGrade = 'wrong';
+
+    scoreMusicRound([
+      { teamId: 't1', answer: t1 },
+      { teamId: 't2', answer: t2 },
+      { teamId: 't3', answer: t3 },
+    ]);
+
+    // Team 1: 200+200+100 = 500 base + 200 + 200 = 900
+    expect(t1.baseScore).toBe(500);
+    expect(t1.artistSpeedBonus).toBe(200);
+    expect(t1.titleSpeedBonus).toBe(200);
+    expect(t1.totalScore).toBe(900);
+
+    // Team 2: 100+100+50 = 250 base + 0 artist speed (lost!) + 175 title speed = 425
+    expect(t2.baseScore).toBe(250);
+    expect(t2.artistSpeedBonus).toBe(0);
+    expect(t2.titleSpeedBonus).toBe(175);
+    expect(t2.totalScore).toBe(425);
+
+    // Team 3: 100 base + 175 artist speed = 275
+    expect(t3.baseScore).toBe(100);
+    expect(t3.artistSpeedBonus).toBe(175);
+    expect(t3.titleSpeedBonus).toBe(0);
+    expect(t3.totalScore).toBe(275);
+  });
+
+  it('autoGradeMusicAnswer keeps Part 1 grade when Part 2 retains valid answer', () => {
+    const track: MusicTrack = {
+      id: 't1',
+      title: 'Fångad av en stormvind',
+      artist: 'Carola',
+    };
+    const ans = createEmptyMusicAnswer();
+    ans.part1Artist = 'Karola';
+    ans.part1Title = 'Fångad av en stormvind';
+    autoGradeMusicAnswer(track, ans);
+    expect(ans.artistGrade).toBe('part1');
+    expect(ans.titleGrade).toBe('part1');
+  });
+});
+
+describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
+  it('carries over Geo scores, runs Part 1 -> Part 2 -> Grading -> Reveal -> Leaderboard', async () => {
+    const store = new QuizStore(':memory:');
+    const personTiers = new Map<string, string>([['Q762', 'easy']]);
+    let fakeNow = 1_700_000_000_000;
+    const handler = createApiHandler(store, {
+      personTiers,
+      now: () => fakeNow,
+      autoEndDelayMs: 10,
+      writesPerHour: 1000,
+    });
+    const server = http.createServer(handler);
+    await new Promise<void>((res) => server.listen(0, '127.0.0.1', () => res()));
+
+    try {
+      // 1. Create Geo room & join 2 teams
+      const createRes = await makeRequest(server, 'POST', '/api/live/rooms', {
+        name: 'Quiz Night',
+        personIds: ['Q762'],
+        roundDurationSeconds: 120,
+      });
+      const { code, hostToken } = createRes.body;
+      const join1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Team Alpha' });
+      const join2 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Team Beta' });
+
+      // 2. Play 1 Geo round: Team Alpha solves at +5s (1000 + 230 = 1230), Team Beta surrenders
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start' }, { 'X-Live-Token': hostToken });
+      fakeNow += 5_000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/guess`, { personId: 'Q762' }, { 'X-Live-Token': join1.body.teamToken });
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/surrender`, {}, { 'X-Live-Token': join2.body.teamToken });
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'end_round' }, { 'X-Live-Token': hostToken });
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'show_leaderboard' }, { 'X-Live-Token': hostToken });
+
+      // 3. Switch to Music Quiz preserving teams & carryOverScores
+      const tracks: MusicTrack[] = [
+        { id: 'm1', title: 'Fångad av en stormvind', artist: 'Carola', part1File: '1A.mp3', part2File: '1B.mp3' },
+        { id: 'm2', title: 'Tusen bitar', artist: 'Björn Afzelius', part1File: '2A.mp3', part2File: '2B.mp3' },
+      ];
+      const sw = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'switch_to_music', tracks },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(sw.status).toBe(200);
+      expect(sw.body.mode).toBe('music');
+      expect(sw.body.phase).toBe('lobby');
+      expect(sw.body.teams[0].totalScore).toBe(1030);
+
+      // 4. Start Track 1 (Part 1): screen must NOT see title/artist
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start' }, { 'X-Live-Token': hostToken });
+      const screenP1 = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=screen`);
+      expect(screenP1.body.phase).toBe('music_part1');
+      expect(screenP1.body.musicCurrentTrack.title).toBeUndefined();
+
+      fakeNow += 2_000;
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/music-answer`,
+        { artist: 'Karola', title: 'Fångad av en stormvind' },
+        { 'X-Live-Token': join1.body.teamToken }
+      );
+      fakeNow += 1_000;
+      // Team Beta guesses wrong artist in Part 1
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/music-answer`,
+        { artist: 'ABBA', title: '' },
+        { 'X-Live-Token': join2.body.teamToken }
+      );
+
+      // 5. Start Part 2: Team Beta fixes artist & fills in title
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start_music_part2' }, { 'X-Live-Token': hostToken });
+      fakeNow += 4_000;
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/music-answer`,
+        { artist: 'Carola', title: 'Fångad av en stormvind' },
+        { 'X-Live-Token': join2.body.teamToken }
+      );
+
+      // 6. Lock round -> grading
+      const lockRes = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'lock_music_round' },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(lockRes.body.phase).toBe('music_grading');
+      const alphaRow = lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'Team Alpha');
+      const betaRow = lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'Team Beta');
+      expect(alphaRow.totalScore).toBe(900);
+      expect(betaRow.artistSpeedLost).toBe(true);
+      expect(betaRow.artistSpeedBonus).toBe(0);
+      expect(betaRow.titleSpeedBonus).toBe(175);
+      expect(betaRow.totalScore).toBe(425);
+
+      // 7. Manual host override test: mark Team Beta title wrong, then reveal & show leaderboard
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'grade_music_field', teamId: join2.body.teamId, field: 'title', grade: 'wrong' },
+        { 'X-Live-Token': hostToken }
+      );
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'reveal_music_round' },
+        { 'X-Live-Token': hostToken }
+      );
+      const lbRes = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'show_leaderboard' },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(lbRes.body.phase).toBe('leaderboard');
+      expect(lbRes.body.musicRoundHistory?.length).toBe(1);
+      expect(lbRes.body.musicRoundHistory?.[0]?.title).toBe('Fångad av en stormvind');
+      expect(lbRes.body.teams[0].totalScore).toBe(1030 + 900);
+      expect(lbRes.body.teams[1].totalScore).toBe(100);
+    } finally {
+      handler.dispose();
+      await new Promise<void>((res) => server.close(() => res()));
+      store.close();
+    }
+  });
+});

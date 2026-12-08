@@ -5,3 +5,5 @@ data/cache/
 .env
 .env.*
 !.env.example
+# Lokala MP3-filer för musikquiz synkas direkt till RPi5 av deploy.ps1 (tracks.json versionshanteras)
+public/music/*.mp3

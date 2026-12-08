@@ -1,0 +1,416 @@
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Lock, Music, Send } from 'lucide-react';
+import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
+import { sendTeamMusicAnswer } from '../../engine/liveClient.ts';
+
+interface MusicTeamPanelProps {
+  snapshot: LiveRoomSnapshot;
+  teamToken: string;
+  isSv: boolean;
+  onSnapshotUpdate: (snap: LiveRoomSnapshot) => void;
+  onToggleLang: () => void;
+  lang: 'sv' | 'en';
+}
+
+export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
+  snapshot,
+  teamToken,
+  isSv,
+  onSnapshotUpdate,
+  onToggleLang,
+  lang,
+}) => {
+  const self = snapshot.selfTeam!;
+  const ans = snapshot.musicSelfAnswer;
+  const track = snapshot.musicCurrentTrack;
+  const trackIdx = snapshot.musicTrackIndex ?? snapshot.roundIndex;
+  const total = snapshot.musicTotalTracks ?? snapshot.totalRounds;
+
+  const [artistInput, setArtistInput] = useState('');
+  const [titleInput, setTitleInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Synka fält när vi går in i ny låt eller växlar från Del 1 -> Del 2
+  useEffect(() => {
+    if (!ans) {
+      setArtistInput('');
+      setTitleInput('');
+      return;
+    }
+    if (snapshot.phase === 'music_part1') {
+      setArtistInput(ans.part1Artist || '');
+      setTitleInput(ans.part1Title || '');
+    } else if (snapshot.phase === 'music_part2') {
+      setArtistInput(ans.part2Artist || ans.part1Artist || '');
+      setTitleInput(ans.part2Title || ans.part1Title || '');
+    }
+    setSavedAt(null);
+    setSubmitError(null);
+  }, [trackIdx, snapshot.phase]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const updated = await sendTeamMusicAnswer(
+        snapshot.code,
+        teamToken,
+        artistInput,
+        titleInput
+      );
+      onSnapshotUpdate(updated);
+      setSavedAt(Date.now());
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Kunde inte spara svar');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const topBar = (
+    <header
+      style={{
+        background: '#0f172a',
+        color: '#fff',
+        padding: '10px 14px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '10px',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+        <span style={{ width: '10px', height: '10px', borderRadius: '999px', background: self.color, flexShrink: 0 }} />
+        <span style={{ fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {self.name}
+        </span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+        <span style={{ fontWeight: 900, color: '#fbbf24' }}>{self.totalScore} p</span>
+        <button
+          type="button"
+          onClick={onToggleLang}
+          style={{
+            padding: '4px 9px',
+            borderRadius: '7px',
+            border: '1px solid rgba(255,255,255,0.25)',
+            background: 'transparent',
+            color: '#fff',
+            fontWeight: 700,
+            fontSize: '0.78rem',
+            cursor: 'pointer',
+          }}
+        >
+          {lang.toUpperCase()}
+        </button>
+      </div>
+    </header>
+  );
+
+  // LOBBY
+  if (snapshot.phase === 'lobby') {
+    return (
+      <div style={{ minHeight: '100dvh', background: '#f5f0e6', display: 'flex', flexDirection: 'column' }}>
+        {topBar}
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+          <div
+            style={{
+              maxWidth: '420px',
+              width: '100%',
+              background: '#fff',
+              borderRadius: '18px',
+              padding: '26px',
+              textAlign: 'center',
+              border: '2px solid #ddd6fe',
+              boxShadow: '0 10px 30px rgba(0,0,0,0.06)',
+            }}
+          >
+            <div style={{ fontSize: '2.4rem', marginBottom: '8px' }}>🎵</div>
+            <h2 className="serif-font" style={{ margin: '0 0 8px', fontSize: '1.5rem' }}>
+              {isSv ? 'Redo för Musikquiz!' : 'Ready for Music Quiz!'}
+            </h2>
+            <p style={{ margin: '0 0 14px', color: '#475569', fontSize: '0.94rem' }}>
+              {isSv
+                ? `${total} låtar väntar. Ni behåller era ${self.totalScore} poäng från tidigare.`
+                : `${total} tracks ahead. You keep your ${self.totalScore} points.`}
+            </p>
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: '10px',
+                background: '#f5f3ff',
+                color: '#5b21b6',
+                fontWeight: 700,
+                fontSize: '0.88rem',
+              }}
+            >
+              {isSv ? 'Väntar på att spelledaren startar låt 1...' : 'Waiting for host to start track 1...'}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // DEL 1 ELLER DEL 2: SVARSFORMULÄR
+  if (snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') {
+    const isPart1 = snapshot.phase === 'music_part1';
+    const currentSavedArtist = isPart1 ? ans?.part1Artist : ans?.part2Artist;
+    const currentSavedTitle = isPart1 ? ans?.part1Title : ans?.part2Title;
+    const isDirty =
+      artistInput.trim() !== (currentSavedArtist ?? '').trim() ||
+      titleInput.trim() !== (currentSavedTitle ?? '').trim();
+
+    return (
+      <div style={{ minHeight: '100dvh', background: '#f5f0e6', display: 'flex', flexDirection: 'column' }}>
+        {topBar}
+        <div style={{ flex: 1, padding: '18px 16px', maxWidth: '500px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div
+            style={{
+              background: isPart1 ? '#ede9fe' : '#dbeafe',
+              border: `1.5px solid ${isPart1 ? '#c4b5fd' : '#93c5fd'}`,
+              borderRadius: '14px',
+              padding: '14px 16px',
+            }}
+          >
+            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: isPart1 ? '#6d28d9' : '#1d4ed8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <Music size={14} style={{ verticalAlign: '-2px', marginRight: '5px' }} />
+              {isPart1
+                ? isSv ? `Låt ${trackIdx + 1}/${total} · Del 1: Intro / Vers` : `Track ${trackIdx + 1}/${total} · Part 1`
+                : isSv ? `Låt ${trackIdx + 1}/${total} · Del 2: Refräng` : `Track ${trackIdx + 1}/${total} · Part 2`}
+            </div>
+            <p style={{ margin: '6px 0 0', fontSize: '0.86rem', color: '#334155' }}>
+              {isPart1
+                ? isSv
+                  ? 'Svara tidigt för högre baspoäng + snabbhetsbonus (+200/+175/+150…). Fel i Del 1 kostar snabbhetsbonusen!'
+                  : 'Answer early for higher base points + speed bonus (+200/+175/+150…).'
+                : isSv
+                  ? 'Nu spelas refrängen! Behåll dina rätta svar från Del 1 eller fyll i / ändra nedan.'
+                  : 'Chorus playing! Keep your Part 1 answers or update below.'}
+            </p>
+          </div>
+
+          {!isPart1 && (ans?.part1Artist || ans?.part1Title) && (
+            <div
+              style={{
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: '12px',
+                padding: '10px 14px',
+                fontSize: '0.84rem',
+                color: '#475569',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+              }}
+            >
+              <Lock size={15} style={{ flexShrink: 0, color: '#64748b' }} />
+              <div>
+                <strong>{isSv ? 'Låst i Del 1:' : 'Locked in Part 1:'}</strong>{' '}
+                {ans.part1Artist || '—'} / {ans.part1Title || '—'}
+              </div>
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSubmit}
+            style={{
+              background: '#fff',
+              borderRadius: '16px',
+              padding: '18px',
+              border: '1.5px solid #e2e8f0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.05)',
+            }}
+          >
+            <div>
+              <label style={{ display: 'block', fontWeight: 800, fontSize: '0.88rem', marginBottom: '6px', color: '#0f172a' }}>
+                🎤 Artist
+              </label>
+              <input
+                type="text"
+                value={artistInput}
+                onChange={(e) => setArtistInput(e.target.value)}
+                placeholder={isSv ? 'T.ex. Carola' : 'e.g. Carola'}
+                maxLength={100}
+                autoComplete="off"
+                style={{
+                  width: '100%',
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  border: '2px solid #cbd5e1',
+                  fontSize: '1.05rem',
+                  fontWeight: 600,
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontWeight: 800, fontSize: '0.88rem', marginBottom: '6px', color: '#0f172a' }}>
+                🎵 {isSv ? 'Låttitel' : 'Song Title'}
+              </label>
+              <input
+                type="text"
+                value={titleInput}
+                onChange={(e) => setTitleInput(e.target.value)}
+                placeholder={isSv ? 'T.ex. Fångad av en stormvind' : 'Song title'}
+                maxLength={100}
+                autoComplete="off"
+                style={{
+                  width: '100%',
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  border: '2px solid #cbd5e1',
+                  fontSize: '1.05rem',
+                  fontWeight: 600,
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            {submitError && (
+              <div style={{ color: '#dc2626', fontSize: '0.85rem', fontWeight: 700 }}>{submitError}</div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              style={{
+                padding: '14px',
+                borderRadius: '12px',
+                border: 'none',
+                background: isDirty ? '#16a34a' : '#2563eb',
+                color: '#fff',
+                fontWeight: 900,
+                fontSize: '1.05rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+              }}
+            >
+              <Send size={17} />
+              {submitting
+                ? isSv ? 'Sparar...' : 'Saving...'
+                : isDirty
+                  ? isSv ? 'Lås in svar' : 'Lock In Answer'
+                  : isSv ? 'Uppdatera svar' : 'Update Answer'}
+            </button>
+
+            {(savedAt || currentSavedArtist || currentSavedTitle) && !isDirty && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  color: '#15803d',
+                  fontWeight: 800,
+                  fontSize: '0.86rem',
+                }}
+              >
+                <CheckCircle2 size={16} />
+                {isSv ? 'Svar sparat och tidsstämplat!' : 'Answer saved & timestamped!'}
+              </div>
+            )}
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // RÄTTNING
+  if (snapshot.phase === 'music_grading') {
+    const finalArtist = ans?.part2Artist || ans?.part1Artist || '—';
+    const finalTitle = ans?.part2Title || ans?.part1Title || '—';
+    return (
+      <div style={{ minHeight: '100dvh', background: '#f5f0e6', display: 'flex', flexDirection: 'column' }}>
+        {topBar}
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+          <div
+            style={{
+              maxWidth: '420px',
+              width: '100%',
+              background: '#fff',
+              borderRadius: '18px',
+              padding: '24px',
+              textAlign: 'center',
+              border: '2px solid #e2e8f0',
+            }}
+          >
+            <Lock size={34} style={{ color: '#64748b', marginBottom: '10px' }} />
+            <h2 className="serif-font" style={{ margin: '0 0 8px' }}>
+              {isSv ? 'Svaren är låsta!' : 'Answers Locked!'}
+            </h2>
+            <p style={{ margin: '0 0 16px', color: '#475569', fontSize: '0.92rem' }}>
+              {isSv ? 'Spelledaren rättar era svar...' : 'Host is grading answers...'}
+            </p>
+            <div style={{ background: '#f8fafc', borderRadius: '12px', padding: '12px', textAlign: 'left', fontSize: '0.9rem' }}>
+              <div><strong>Artist:</strong> {finalArtist}</div>
+              <div style={{ marginTop: '4px' }}><strong>{isSv ? 'Titel:' : 'Title:'}</strong> {finalTitle}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // FACIT (REVEAL)
+  return (
+    <div style={{ minHeight: '100dvh', background: '#f5f0e6', display: 'flex', flexDirection: 'column' }}>
+      {topBar}
+      <div style={{ flex: 1, padding: '20px 16px', maxWidth: '480px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ background: '#fff', borderRadius: '16px', padding: '20px', border: '2px solid #c59b27', textAlign: 'center' }}>
+          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#a16207', textTransform: 'uppercase' }}>
+            {isSv ? `FACIT · LÅT ${trackIdx + 1}/${total}` : `ANSWER · TRACK ${trackIdx + 1}/${total}`}
+          </div>
+          <h2 className="serif-font" style={{ margin: '6px 0 4px', fontSize: '1.6rem' }}>
+            {track?.title ?? '—'}
+          </h2>
+          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#475569' }}>{track?.artist ?? '—'}</div>
+        </div>
+
+        {ans && (
+          <div style={{ background: '#fff', borderRadius: '16px', padding: '18px', border: '1.5px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+              <span style={{ fontWeight: 800, color: '#334155' }}>{isSv ? 'Er poäng denna låt' : 'Your round score'}</span>
+              <span style={{ fontWeight: 900, fontSize: '1.4rem', color: ans.totalScore > 0 ? '#16a34a' : '#64748b' }}>
+                +{ans.totalScore} p
+              </span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.88rem', color: '#475569' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>🎤 Artist ({ans.artistGrade === 'part1' ? 'Del 1' : ans.artistGrade === 'part2' ? 'Del 2' : 'Fel'})</span>
+                <span style={{ fontWeight: 800 }}>
+                  {ans.artistGrade === 'part1' ? '200' : ans.artistGrade === 'part2' ? '100' : '0'} p
+                  {ans.artistSpeedBonus > 0 ? ` + ${ans.artistSpeedBonus}⚡` : ''}
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>🎵 {isSv ? 'Titel' : 'Title'} ({ans.titleGrade === 'part1' ? 'Del 1' : ans.titleGrade === 'part2' ? 'Del 2' : 'Fel'})</span>
+                <span style={{ fontWeight: 800 }}>
+                  {ans.titleGrade === 'part1' ? '200' : ans.titleGrade === 'part2' ? '100' : '0'} p
+                  {ans.titleSpeedBonus > 0 ? ` + ${ans.titleSpeedBonus}⚡` : ''}
+                </span>
+              </div>
+              {ans.artistGrade !== 'wrong' && ans.titleGrade !== 'wrong' && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#7c3aed', fontWeight: 700 }}>
+                  <span>✨ {isSv ? 'Kombo-bonus (båda rätt)' : 'Combo bonus'}</span>
+                  <span>+{ans.artistGrade === 'part1' && ans.titleGrade === 'part1' ? 100 : 50} p</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -18,6 +18,7 @@ import { createLiveAudio } from '../../engine/liveAudio.ts';
 import { getPersonWikipediaSummary } from '../../engine/wikipedia.ts';
 import { useLiveCountdown, useLiveRoom } from '../../hooks/useLiveRoom.ts';
 import { JourneyMap, type TeamGhostGuessPin } from '../geoguesser/JourneyMap.tsx';
+import { MusicBigScreenPanel } from './MusicBigScreenPanel.tsx';
 
 interface LiveBigScreenViewProps {
   code: string;
@@ -493,11 +494,14 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   // LOBBY
   // ---------------------------------------------------------------------------
   if (snapshot.phase === 'lobby') {
+    const isMusic = snapshot.mode === 'music';
     return (
       <div
         style={{
           minHeight: '100dvh',
-          background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #172554 100%)',
+          background: isMusic
+            ? 'linear-gradient(145deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)'
+            : 'linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #172554 100%)',
           color: '#fff',
           padding: '28px 36px',
           display: 'flex',
@@ -507,8 +511,10 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
           <div>
-            <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-              LIVSLINJEN · {isSv ? 'LIVE LAGSPEL' : 'LIVE TEAM MODE'}
+            <div style={{ fontSize: '0.85rem', fontWeight: 800, color: isMusic ? '#c4b5fd' : '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+              {isMusic
+                ? `🎵 ${isSv ? 'MUSIKQUIZ · DEL 1 + DEL 2' : 'MUSIC QUIZ · PART 1 + PART 2'}`
+                : `LIVSLINJEN · ${isSv ? 'LIVE LAGSPEL' : 'LIVE TEAM MODE'}`}
             </div>
             <h1 className="serif-font" style={{ margin: '4px 0 0', fontSize: 'clamp(1.6rem, 3vw, 2.5rem)', fontWeight: 900 }}>
               {snapshot.name}
@@ -579,9 +585,19 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             </div>
 
             <div style={{ display: 'flex', gap: '16px', fontSize: '0.9rem', fontWeight: 700, color: '#475569' }}>
-              <span>🧭 {snapshot.totalRounds} {isSv ? 'frågor' : 'rounds'}</span>
-              <span>·</span>
-              <span>⏱️ {formatTime(snapshot.roundDurationSeconds)} / {isSv ? 'fråga' : 'round'} (+{maxTimePot}p)</span>
+              {snapshot.mode === 'music' ? (
+                <>
+                  <span>🎵 {snapshot.totalRounds} {isSv ? 'låtar' : 'tracks'}</span>
+                  <span>·</span>
+                  <span>⚡ {isSv ? 'Del 1 + Del 2' : 'Part 1 + Part 2'}</span>
+                </>
+              ) : (
+                <>
+                  <span>🧭 {snapshot.totalRounds} {isSv ? 'frågor' : 'rounds'}</span>
+                  <span>·</span>
+                  <span>⏱️ {formatTime(snapshot.roundDurationSeconds)} / {isSv ? 'fråga' : 'round'} (+{maxTimePot}p)</span>
+                </>
+              )}
             </div>
           </div>
 
@@ -630,9 +646,14 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     }}
                   >
                     <span style={{ width: '14px', height: '14px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
-                    <span style={{ fontSize: '1.15rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <span style={{ fontSize: '1.15rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
                       {t.name}
                     </span>
+                    {t.totalScore > 0 && (
+                      <span style={{ fontSize: '0.88rem', fontWeight: 800, color: '#fbbf24', flexShrink: 0 }}>
+                        {t.totalScore} p
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -641,6 +662,19 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
         </div>
       </div>
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // MUSIC QUIZ STAGE (Del 1, Del 2, Rättning, Facit)
+  // ---------------------------------------------------------------------------
+  if (
+    snapshot.mode === 'music' &&
+    (snapshot.phase === 'music_part1' ||
+      snapshot.phase === 'music_part2' ||
+      snapshot.phase === 'music_grading' ||
+      snapshot.phase === 'reveal')
+  ) {
+    return <MusicBigScreenPanel snapshot={snapshot} isSv={isSv} utilityBar={utilityBar} />;
   }
 
   // ---------------------------------------------------------------------------
@@ -1467,6 +1501,60 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 </div>
               </section>
             )}
+
+          {snapshot.mode === 'music' && snapshot.musicRoundHistory && snapshot.musicRoundHistory.length > 0 && (
+            <section
+              style={{
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                borderRadius: '16px',
+                padding: '16px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#c4b5fd', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  🎵 {isSv ? 'Låtar hittills' : 'Songs So Far'}
+                </span>
+                <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#94a3b8' }}>
+                  {snapshot.musicRoundHistory.length}/{snapshot.totalRounds}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '460px', overflowY: 'auto' }}>
+                {snapshot.musicRoundHistory.map((m) => (
+                  <div
+                    key={m.roundIndex}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      padding: '9px 11px',
+                      borderRadius: '12px',
+                      background: 'rgba(15, 23, 42, 0.55)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fbbf24' }}>#{m.roundIndex + 1}</span>
+                        <span style={{ fontWeight: 800, fontSize: '0.94rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {m.title}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.76rem', color: '#94a3b8', marginTop: '2px' }}>
+                        {m.artist} · {m.solvedAnyCount}/{m.totalTeams} {isSv ? 'poäng' : 'scored'}
+                      </div>
+                    </div>
+                    {m.topTeamName && m.topScore !== undefined && (
+                      <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#86efac', whiteSpace: 'nowrap' }}>
+                        {m.topTeamName} ({m.topScore} p)
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {snapshot.roundHistory && snapshot.roundHistory.length > 0 && (
             <section

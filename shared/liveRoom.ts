@@ -6,6 +6,15 @@
  */
 
 import { computeRoundScore, type ClueType } from './scoring.ts';
+import type {
+  MusicFieldGrade,
+  MusicGradingTeamRow,
+  MusicRoundHistorySummary,
+  MusicTeamRoundAnswer,
+  MusicTeamStatusPublic,
+  MusicTrack,
+  MusicTrackPublic,
+} from './musicQuiz.ts';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 4;
@@ -41,7 +50,16 @@ export const TEAM_COLORS: readonly string[] = [
   '#be123c',
 ];
 
-export type LivePhase = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'finished';
+export type LiveMode = 'geo' | 'music';
+export type LivePhase =
+  | 'lobby'
+  | 'question'
+  | 'music_part1'
+  | 'music_part2'
+  | 'music_grading'
+  | 'reveal'
+  | 'leaderboard'
+  | 'finished';
 export type TeamRoundStatus = 'thinking' | 'solved' | 'surrendered' | 'timeout';
 export type LiveRole = 'screen' | 'host' | 'team';
 
@@ -95,7 +113,7 @@ export interface LiveActivityEvent {
   teamId: string;
   teamName: string;
   teamColor: string;
-  type: 'joined' | 'clue' | 'wrong_guess' | 'solved' | 'surrendered' | 'kicked';
+  type: 'joined' | 'clue' | 'wrong_guess' | 'solved' | 'surrendered' | 'kicked' | 'music_locked';
   detail?: string;
 }
 
@@ -200,6 +218,16 @@ export interface LiveRoomSnapshot {
   roundHistory?: LiveRoundHistorySummary[];
   /** Fun superlatives computed across completed rounds (leaderboard / finished). */
   highlights?: LiveHighlightStats;
+  /** Active quiz mode for this room ('geo' = Livslinjen, 'music' = Musikquiz). */
+  mode?: LiveMode;
+  /** Music quiz state (populated when mode === 'music'). */
+  musicTrackIndex?: number;
+  musicTotalTracks?: number;
+  musicCurrentTrack?: MusicTrackPublic | null;
+  musicTeamStatuses?: MusicTeamStatusPublic[];
+  musicGradingTeams?: MusicGradingTeamRow[];
+  musicSelfAnswer?: MusicTeamRoundAnswer;
+  musicRoundHistory?: MusicRoundHistorySummary[];
 }
 
 export interface LiveRoomPublicInfo {
@@ -213,9 +241,11 @@ export interface LiveRoomPublicInfo {
 
 export interface CreateLiveRoomRequest {
   name?: string;
-  personIds: string[];
+  mode?: LiveMode;
+  personIds?: string[];
   livingPersonIds?: string[];
   roundDurationSeconds?: number;
+  musicTracks?: MusicTrack[];
 }
 
 export interface CreateLiveRoomResponse {
@@ -242,9 +272,18 @@ export interface HostActionRequest {
     | 'end_round'
     | 'show_leaderboard'
     | 'next_round'
-    | 'kick_team';
+    | 'kick_team'
+    | 'start_music_part2'
+    | 'lock_music_round'
+    | 'grade_music_field'
+    | 'reveal_music_round'
+    | 'switch_to_music';
   teamId?: string;
   seconds?: number;
+  field?: 'artist' | 'title';
+  grade?: MusicFieldGrade;
+  tracks?: MusicTrack[];
+  name?: string;
 }
 
 export function normalizeRoomCode(raw: unknown): string {

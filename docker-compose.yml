@@ -7,6 +7,8 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8088:80"
+    volumes:
+      - ./public/music:/usr/share/nginx/html/music:ro
     depends_on:
       - livslinjen-api
 

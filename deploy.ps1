@@ -48,6 +48,16 @@ if (-not $SkipPush) {
   Invoke-Step 'Pushar till GitHub' { git push }
 }
 
+$mp3Files = Get-ChildItem -Path 'public/music' -Filter '*.mp3' -ErrorAction SilentlyContinue
+if ($mp3Files -and $mp3Files.Count -gt 0) {
+  Invoke-Step "Synkar $($mp3Files.Count) MP3-filer till $HostName ($RemotePath/public/music)" {
+    ssh $HostName "mkdir -p '$RemotePath/public/music'"
+    if ($LASTEXITCODE -eq 0) {
+      scp public/music/*.mp3 "${HostName}:$RemotePath/public/music/"
+    }
+  }
+}
+
 $remoteCmd = "set -e; cd '$RemotePath' && git pull --ff-only && printf 'RPi5 commit: %s\n' `$(git rev-parse --short HEAD) && docker compose up -d --build && sleep 2 && curl -fsS http://127.0.0.1:8088/api/health && echo '' && curl -fsSI http://127.0.0.1:8088 | head -n 1"
 
 Invoke-Step "Deployar till $HostName ($RemotePath)" {
