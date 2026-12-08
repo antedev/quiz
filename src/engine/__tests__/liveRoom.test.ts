@@ -153,7 +153,7 @@ describe('shared liveRoom helpers', () => {
     });
 
     // Base score floors at 100, time bonus adds on top
-    expect(computeLiveRoundScore('standard', ['profile', 'occupation', 'works', 'wikiSummary', 'portrait'], 5, 10_000)).toEqual({
+    expect(computeLiveRoundScore('standard', ['profile', 'occupation', 'initials', 'wikiSummary', 'portrait'], 5, 10_000)).toEqual({
       baseScore: 100,
       timeBonus: 20,
       totalScore: 120,

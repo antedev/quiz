@@ -18,6 +18,81 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const NOBLE_PARTICLES = new Set([
+  'von',
+  'van',
+  'af',
+  'de',
+  'da',
+  'di',
+  'del',
+  'della',
+  'du',
+  'la',
+  'le',
+  'el',
+  'al',
+  'bin',
+  'ibn',
+  'den',
+  'der',
+  'ten',
+  'ter',
+  'zu',
+  'dos',
+  'das',
+]);
+
+/**
+ * Tar fram initialer (endast förnamn och efternamn, utan bokstavslängd).
+ * Rensar bort kungliga landssuffix ("av Frankrike"), epitet ("den store"),
+ * romerska siffror ("XIV") och adelspartiklar ("von", "van", "da").
+ */
+export function getPersonInitials(
+  person: Pick<Person, 'name'>,
+  lang: Lang
+): { initials: string; isSingleName: boolean } {
+  const raw = loc(person.name, lang, '').trim();
+  if (!raw) return { initials: '?', isSingleName: true };
+
+  let s = raw
+    .replace(/\s*\([^)]*\)/g, ' ')
+    .replace(/\s+(?:av|of)\s+.+$/i, '')
+    .replace(
+      /\s+(?:den\s+(?:store|stora|yngre|äldre|helige|heliga|gode|vise|förskräcklige|djärve|vackre)|the\s+(?:great|elder|younger|terrible|bold|fair|wise|good|conqueror|confessor|magnificent|pious|silent))$/i,
+      ''
+    )
+    .replace(
+      /^(?:sankt|sankta|saint|st\.?|helige|heliga|påve|pope|drottning|kung|kejsare|prins|prinsessa|king|queen|emperor|prince|princess|sir|lord|lady)\s+/i,
+      ''
+    )
+    .trim();
+
+  const rawTokens = s
+    .split(/\s+/)
+    .map((t) => t.replace(/^[.,'"«»]+|[.,'"«»]+$/g, ''))
+    .filter((t) => t.length > 0 && !/^[IVX]+$/.test(t));
+
+  const withoutParticles = rawTokens.filter((t) => !NOBLE_PARTICLES.has(t.toLowerCase()));
+  const tokens = withoutParticles.length > 0 ? withoutParticles : rawTokens;
+
+  if (tokens.length === 0) return { initials: '?', isSingleName: true };
+
+  const firstChar = (word: string) => {
+    const m = /[a-zåäöæøéèêëáàâäíìîïóòôöúùûüýÿñçčšžłńśźżA-ZÅÄÖÆØÉÈÊËÁÀÂÄÍÌÎÏÓÒÔÖÚÙÛÜÝŸÑÇČŠŽŁŃŚŹŻ0-9]/.exec(word);
+    return (m ? m[0] : word[0] ?? '?').toUpperCase();
+  };
+
+  if (tokens.length === 1) {
+    return { initials: `${firstChar(tokens[0]!)}.`, isSingleName: true };
+  }
+
+  return {
+    initials: `${firstChar(tokens[0]!)}. ${firstChar(tokens[tokens.length - 1]!)}.`,
+    isSingleName: false,
+  };
+}
+
 const SOVEREIGN_OR_COMMON_PLACES = new Set([
   'sverige',
   'sweden',

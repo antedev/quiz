@@ -227,7 +227,6 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   const distanceKm = birthCoord && deathCoord ? haversineKm(birthCoord, deathCoord) : null;
 
   const occupationsCount = currentPerson.occupations.filter((o) => loc(o.name, lang)).length;
-  const worksCount = currentPerson.notableWorks.filter((w) => loc(w.name, lang)).length;
 
   const guessFeedbacks = useMemo(
     () => wrongGuesses.map((gp) => compareGuess(gp, currentPerson, lang)),
@@ -237,11 +236,11 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   const availableClues = useMemo<ClueType[]>(() => {
     const list: ClueType[] = ['profile'];
     if (occupationsCount > 0 || desc) list.push('occupation');
-    if (worksCount > 0) list.push('works');
+    list.push('initials');
     list.push('wikiSummary');
     if (currentPerson.image?.thumb) list.push('portrait');
     return list;
-  }, [occupationsCount, desc, worksCount, currentPerson.image?.thumb]);
+  }, [occupationsCount, desc, currentPerson.image?.thumb]);
 
   const revealedCluesCount = useMemo(
     () => availableClues.filter((c) => purchasedCluesSet.has(c) || freeCluesSet.has(c)).length,

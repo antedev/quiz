@@ -5,7 +5,7 @@ import { toHistDate, bestDate } from '../../../pipeline/lib/dates.ts';
 import { loc, type PeopleDataset, type Person } from '../../types/person.ts';
 import { classifyCategories, computeKandisScore, determineTier, LOCALE_PRESETS } from '../classification.ts';
 import { computeMedianMonthlyViews } from '../../../pipeline/03b-pageviews.ts';
-import { findContemporaries, formatDate, getSafePlaceName } from '../clues.ts';
+import { findContemporaries, formatDate, getPersonInitials, getSafePlaceName } from '../clues.ts';
 import { createPersonSearchIndex, levenshtein, normalizePhonetic, searchPeopleForgiving } from '../fuzzySearch.ts';
 import { compareGuess } from '../guessFeedback.ts';
 import { extractPersonMaskNames, getWikiShardKey, sanitizeWikipediaClue, WIKI_SHARD_COUNT, type CompactWikiEntry } from '../wikipedia.ts';
@@ -516,7 +516,18 @@ describe('shared scoring rules', () => {
     expect(getFreeClues({ deathDate: { year: 1900 } })).toEqual([]);
     expect(getFreeClues({ deathDate: null })).toEqual(['profile']);
     expect(computeRoundScore('hard', ['profile', 'occupation'], 2)).toBe(1200 - 75 - 150 - 200);
-    expect(computeRoundScore('standard', ['profile', 'occupation', 'works', 'wikiSummary', 'portrait'], 5)).toBe(100);
+    expect(computeRoundScore('standard', ['profile', 'occupation', 'initials', 'wikiSummary', 'portrait'], 5)).toBe(100);
+  });
+
+  it('extracts first and last name initials cleanly without letter lengths', () => {
+    expect(getPersonInitials({ name: { sv: 'Olof Palme' } }, 'sv')).toEqual({ initials: 'O. P.', isSingleName: false });
+    expect(getPersonInitials({ name: { sv: 'Platon' } }, 'sv')).toEqual({ initials: 'P.', isSingleName: true });
+    expect(getPersonInitials({ name: { sv: 'Wolfgang Amadeus Mozart' } }, 'sv')).toEqual({ initials: 'W. M.', isSingleName: false });
+    expect(getPersonInitials({ name: { sv: 'Ludwig van Beethoven' } }, 'sv')).toEqual({ initials: 'L. B.', isSingleName: false });
+    expect(getPersonInitials({ name: { sv: 'Johann Wolfgang von Goethe' } }, 'sv')).toEqual({ initials: 'J. G.', isSingleName: false });
+    expect(getPersonInitials({ name: { sv: 'Ludvig XIV av Frankrike' } }, 'sv')).toEqual({ initials: 'L.', isSingleName: true });
+    expect(getPersonInitials({ name: { sv: 'Gustav II Adolf' } }, 'sv')).toEqual({ initials: 'G. A.', isSingleName: false });
+    expect(getPersonInitials({ name: { sv: 'Alexander den store' } }, 'sv')).toEqual({ initials: 'A.', isSingleName: true });
   });
 });
 

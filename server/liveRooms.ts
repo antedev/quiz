@@ -47,7 +47,7 @@ import {
 
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 const PERSON_ID_RE = /^Q\d{1,12}$/;
-const VALID_CLUES = new Set<ClueType>(['profile', 'occupation', 'works', 'wikiSummary', 'portrait']);
+const VALID_CLUES = new Set<ClueType>(['profile', 'occupation', 'initials', 'wikiSummary', 'portrait']);
 
 export class LiveHttpError extends Error {
   status: number;

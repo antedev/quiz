@@ -151,12 +151,12 @@ function main() {
     if (!hasText(name)) { note('uteslutna: namn saknas', id); continue; }
 
     const description: LocalizedText = {};
-    const dsv = cleanDescription(r.descriptions.sv);
-    const den = cleanDescription(r.descriptions.en);
+    const dsv = cleanDescription(r.descriptions.sv, name);
+    const den = cleanDescription(r.descriptions.en, name);
     if (dsv) description.sv = dsv;
     if (den) description.en = den;
 
-    const citizenship = refs(r.claims.P27);
+    const citizenship = refs(r.claims.P27).filter((c) => c.id !== 'Q223050'); // filtrera bort "statslöshet"
     const imageFile = pickImage(r.claims.P18);
     const genderId = ordered(r.claims.P21)[0]?.value;
     const birthPlaceObj = place(r.claims.P19, name);
@@ -187,8 +187,24 @@ function main() {
       causeOfDeath: refs(r.claims.P509, 3),
       mannerOfDeath: refs(r.claims.P1196, 2),
       notableWorks: (() => {
+        const cap = (s?: string) => {
+          if (!s) return s;
+          const t = s.trim();
+          if (!t || /^[a-z][A-Z]/.test(t)) return t;
+          const first = t[0]!;
+          return first === first.toLowerCase() && first !== first.toUpperCase()
+            ? first.toUpperCase() + t.slice(1)
+            : t;
+        };
         const direct = refs(r.claims.P800, 6);
-        return direct.length > 0 ? direct : (worksEnriched.people[id] ?? []).slice(0, 6);
+        const rawList = direct.length > 0 ? direct : (worksEnriched.people[id] ?? []).slice(0, 6);
+        return rawList.map((w) => ({
+          id: w.id,
+          name: {
+            ...(w.name.sv ? { sv: cap(w.name.sv) } : {}),
+            ...(w.name.en ? { en: cap(w.name.en) } : {}),
+          },
+        }));
       })(),
       image: imageFile ? (media[imageFile] ?? null) : null,
       wiki: { ...(r.wiki.sv ? { sv: r.wiki.sv } : {}), ...(r.wiki.en ? { en: r.wiki.en } : {}) },

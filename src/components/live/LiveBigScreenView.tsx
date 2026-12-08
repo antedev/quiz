@@ -47,8 +47,8 @@ function formatClueLabel(clue: string | undefined, isSv: boolean): string {
       return isSv ? 'Profil' : 'Profile';
     case 'occupation':
       return isSv ? 'Yrke' : 'Occupation';
-    case 'works':
-      return isSv ? 'Kända verk' : 'Works';
+    case 'initials':
+      return isSv ? 'Initialer' : 'Initials';
     case 'wikiSummary':
       return 'Wikipedia';
     case 'portrait':

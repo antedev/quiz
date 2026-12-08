@@ -58,7 +58,10 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   const deathYear = person.deathDate?.year;
   const occupations = person.occupations.map((o) => loc(o.name, lang)).filter(Boolean);
   const citizenship = person.citizenship.map((c) => loc(c.name, lang)).filter(Boolean);
-  const works = person.notableWorks.map((w) => loc(w.name, lang)).filter(Boolean);
+  const works = person.notableWorks
+    .map((w) => loc(w.name, lang))
+    .filter(Boolean)
+    .map((w) => (/^[a-z][A-Z]/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)));
 
   const cCost = deductionsAtEnd?.cluesCost ?? 0;
   const wCost = deductionsAtEnd?.wrongCost ?? 0;
@@ -335,7 +338,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
       {works.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            {isSv ? 'Kända verk & bedrifter' : 'Notable works & achievements'}
+            {isSv ? 'Kända verk' : 'Notable works'}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
             {works.map((w, i) => (

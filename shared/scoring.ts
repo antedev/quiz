@@ -7,12 +7,12 @@
 
 export type ScoringTier = 'standard' | 'hard' | 'very_hard';
 
-export type ClueType = 'profile' | 'occupation' | 'works' | 'wikiSummary' | 'portrait';
+export type ClueType = 'profile' | 'occupation' | 'initials' | 'wikiSummary' | 'portrait';
 
 export const CLUE_COSTS: Record<ClueType, number> = {
   profile: 75,
   occupation: 150,
-  works: 200,
+  initials: 200,
   wikiSummary: 300,
   portrait: 350,
 };

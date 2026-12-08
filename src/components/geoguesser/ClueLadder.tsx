@@ -1,7 +1,8 @@
 import React from 'react';
-import { Award, BookOpen, Briefcase, Eye, UserCheck } from 'lucide-react';
+import { BookOpen, Briefcase, Eye, Type, UserCheck } from 'lucide-react';
 import { loc, QUIZ_CATEGORIES, type Lang, type Person } from '../../types/person.ts';
 import { CLUE_COSTS, type ClueType } from '../../../shared/scoring.ts';
+import { getPersonInitials } from '../../engine/clues.ts';
 import { ClueCard } from './ClueCard.tsx';
 
 interface ClueLadderProps {
@@ -43,7 +44,12 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
   const desc = loc(person.description, lang);
   const occupations = person.occupations.map((o) => loc(o.name, lang)).filter(Boolean);
   const citizenship = person.citizenship.map((c) => loc(c.name, lang)).filter(Boolean);
-  const works = person.notableWorks.map((w) => loc(w.name, lang)).filter(Boolean);
+  const works = person.notableWorks
+    .map((w) => loc(w.name, lang))
+    .filter(Boolean)
+    .map((w) => (/^[a-z][A-Z]/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)));
+
+  const initialsInfo = getPersonInitials(person, lang);
 
   return (
     <>
@@ -90,7 +96,9 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
               {(person.categories && person.categories.length > 0 ? person.categories : (['other'] as const)).map(
                 (cat) => {
                   const info = QUIZ_CATEGORIES[cat] || QUIZ_CATEGORIES.other;
-                  return (
+                  const initialsInfo = getPersonInitials(person, lang);
+
+  return (
                     <span
                       key={cat}
                       style={{
@@ -213,42 +221,46 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
             </ClueCard>
           )}
 
-          {/* 3. Kända verk (-200 p) */}
-          {availableClues.includes('works') && (
+          {/* 3. Initialer (-200 p) */}
+          {availableClues.includes('initials') && (
             <ClueCard
-              title={isSv ? 'Kända verk & bedrifter' : 'Notable works & achievements'}
-              cost={CLUE_COSTS.works}
-              isPurchased={purchasedClues.has('works')}
-              isExpanded={expandedClues.has('works')}
+              title={isSv ? 'Initialer' : 'Initials'}
+              cost={CLUE_COSTS.initials}
+              isPurchased={purchasedClues.has('initials')}
+              isExpanded={expandedClues.has('initials')}
               isRoundEnded={false}
               isSv={isSv}
               borderColor="#d97706"
               iconBg="#fffbeb"
-              icon={<Award size={15} style={{ color: '#d97706' }} />}
-              onToggle={() => onToggleClue('works')}
+              icon={<Type size={15} style={{ color: '#d97706' }} />}
+              onToggle={() => onToggleClue('initials')}
             >
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                {works.map((w, i) => (
-                  <span
-                    key={i}
-                    style={{
-                      background: '#fffbeb',
-                      color: '#92400e',
-                      border: '1px solid #fde68a',
-                      padding: '4px 9px',
-                      borderRadius: '7px',
-                      fontSize: '0.84rem',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {w}
-                  </span>
-                ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                    fontSize: '1.25rem',
+                    fontWeight: 900,
+                    letterSpacing: '0.1em',
+                    padding: '5px 14px',
+                    borderRadius: '10px',
+                    background: '#fffbeb',
+                    color: '#92400e',
+                    border: '1.5px solid #fde68a',
+                  }}
+                >
+                  {initialsInfo.initials}
+                </span>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  {initialsInfo.isSingleName
+                    ? isSv ? 'Ett namn' : 'Single name'
+                    : isSv ? 'För- & efternamn' : 'First & last name'}
+                </span>
               </div>
             </ClueCard>
           )}
 
-          {/* 4. Biografi (Wikipedia) (-300 p) */}
+          {/* 4. Biografi (Wikipedia) (-300 p) + Kända verk invävda */}
           <ClueCard
             title={isSv ? 'Biografi (Wikipedia)' : 'Biography (Wikipedia)'}
             cost={CLUE_COSTS.wikiSummary}
@@ -261,7 +273,33 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
             icon={<BookOpen size={15} style={{ color: '#2563eb' }} />}
             onToggle={() => onToggleClue('wikiSummary')}
           >
-            <div style={{ fontSize: '0.88rem', color: '#1e293b', lineHeight: 1.55 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '0.88rem', color: '#1e293b', lineHeight: 1.55 }}>
+              {works.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    {isSv ? 'Kända verk' : 'Notable works'}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                    {works.map((w, i) => (
+                      <span
+                        key={i}
+                        style={{
+                          background: '#fffbeb',
+                          color: '#92400e',
+                          border: '1px solid #fde68a',
+                          padding: '3px 8px',
+                          borderRadius: '7px',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {wikiLoading ? (
                 <div style={{ fontStyle: 'italic', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
                   {isSv ? 'Hämtar sammanfattning från Wikipedia...' : 'Loading summary from Wikipedia...'}
