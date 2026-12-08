@@ -134,9 +134,13 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
               {isSv ? 'Redo för Musikquiz!' : 'Ready for Music Quiz!'}
             </h2>
             <p style={{ margin: '0 0 14px', color: '#475569', fontSize: '0.94rem' }}>
-              {isSv
-                ? `${total} låtar väntar. Ni behåller era ${self.totalScore} poäng från tidigare.`
-                : `${total} tracks ahead. You keep your ${self.totalScore} points.`}
+              {self.totalScore > 0
+                ? isSv
+                  ? `${total} låtar väntar. Ni behåller era ${self.totalScore} poäng från tidigare.`
+                  : `${total} tracks ahead. You keep your ${self.totalScore} points.`
+                : isSv
+                  ? `${total} låtar väntar. Gör er redo!`
+                  : `${total} tracks ahead. Get ready!`}
             </p>
             <div
               style={{
@@ -237,7 +241,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 type="text"
                 value={artistInput}
                 onChange={(e) => setArtistInput(e.target.value)}
-                placeholder={isSv ? 'T.ex. Carola' : 'e.g. Carola'}
+                placeholder={isSv ? 'Skriv artist eller band...' : 'Artist or band...'}
                 maxLength={100}
                 autoComplete="off"
                 style={{
@@ -260,7 +264,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 type="text"
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}
-                placeholder={isSv ? 'T.ex. Fångad av en stormvind' : 'Song title'}
+                placeholder={isSv ? 'Skriv låtens titel...' : 'Song title...'}
                 maxLength={100}
                 autoComplete="off"
                 style={{

@@ -93,6 +93,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
   const [hostQrUrl, setHostQrUrl] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [musicSwitchBusy, setMusicSwitchBusy] = useState(false);
+  const [showTeamsPanel, setShowTeamsPanel] = useState(false);
 
   const handleSwitchToMusic = async () => {
     setMusicSwitchBusy(true);
@@ -230,7 +231,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                   ? 'Lobby'
                   : snapshot.phase === 'finished'
                   ? isSv ? 'Avslutad' : 'Finished'
-                  : `${isSv ? 'Fråga' : 'Round'} ${snapshot.roundIndex + 1}/${snapshot.totalRounds}`}
+                  : `${snapshot.mode === 'music' ? (isSv ? 'Låt' : 'Track') : (isSv ? 'Fråga' : 'Round')} ${snapshot.roundIndex + 1}/${snapshot.totalRounds}`}
               </div>
             </div>
           </div>
@@ -591,16 +592,36 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
           </section>
         )}
 
-        {/* Laglista med PIN, gissningar, poäng & Kick */}
+        {/* Laglista med PIN, gissningar, poäng & Kick (hopfällbar under aktivt musikquiz) */}
         <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '16px', padding: '16px', boxShadow: 'var(--shadow-sm)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-            <Users size={17} style={{ color: 'var(--accent-blue)' }} />
-            <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 800 }}>
-              {isSv ? `Lag (${snapshot.teams.length})` : `Teams (${snapshot.teams.length})`}
-            </h2>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: (snapshot.mode === 'music' && snapshot.phase !== 'lobby' && snapshot.phase !== 'finished' && !showTeamsPanel) ? '0' : '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Users size={17} style={{ color: 'var(--accent-blue)' }} />
+              <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 800 }}>
+                {isSv ? `Lag, PIN & Poäng (${snapshot.teams.length})` : `Teams, PIN & Scores (${snapshot.teams.length})`}
+              </h2>
+            </div>
+            {snapshot.mode === 'music' && snapshot.phase !== 'lobby' && snapshot.phase !== 'finished' && (
+              <button
+                type="button"
+                onClick={() => setShowTeamsPanel((v) => !v)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-color)',
+                  background: '#f8fafc',
+                  color: '#475569',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {showTeamsPanel ? (isSv ? 'Dölj' : 'Hide') : (isSv ? 'Visa / Hantera' : 'Show / Manage')}
+              </button>
+            )}
           </div>
 
-          {snapshot.teams.length === 0 ? (
+          {(snapshot.mode !== 'music' || snapshot.phase === 'lobby' || snapshot.phase === 'finished' || showTeamsPanel) && (snapshot.teams.length === 0 ? (
             <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
               {isSv ? 'Inga lag anslutna ännu.' : 'No teams joined yet.'}
             </div>
@@ -636,13 +657,19 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                           PIN {t.pin}
                         </span>
                         <span style={{ fontSize: '0.76rem', fontWeight: 700, color: t.status === 'solved' ? '#16a34a' : '#64748b' }}>
-                          {t.status === 'solved'
-                            ? `✅ +${t.roundScore}p`
-                            : t.status === 'surrendered'
-                            ? '🏳️'
-                            : t.status === 'timeout'
-                            ? '⏰'
-                            : '🤔'}
+                          {snapshot.mode === 'music'
+                            ? (() => {
+                                const st = snapshot.musicTeamStatuses?.find((s) => s.teamId === t.teamId);
+                                const hasAny = st && (st.hasPart1Artist || st.hasPart1Title || st.hasPart2Artist || st.hasPart2Title);
+                                return hasAny ? '✅' : '—';
+                              })()
+                            : t.status === 'solved'
+                              ? `✅ +${t.roundScore}p`
+                              : t.status === 'surrendered'
+                                ? '🏳️'
+                                : t.status === 'timeout'
+                                  ? '⏰'
+                                  : '🤔'}
                         </span>
                       </div>
 
@@ -696,7 +723,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                 );
               })}
             </div>
-          )}
+          ))}
         </section>
 
         {/* Aktivitetsflöde */}
@@ -717,6 +744,16 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                 } else if (ev.type === 'solved') text = isSv ? `klarade frågan! (+${ev.detail} p)` : `solved it! (+${ev.detail} p)`;
                 else if (ev.type === 'surrendered') text = isSv ? 'gav upp' : 'gave up';
                 else if (ev.type === 'kicked') text = isSv ? 'togs bort' : 'was removed';
+                else if (ev.type === 'music_locked') {
+                  text =
+                    ev.detail === 'both'
+                      ? isSv ? 'låste in Artist & Titel' : 'locked in Artist & Title'
+                      : ev.detail === 'artist'
+                        ? isSv ? 'låste in Artist' : 'locked in Artist'
+                        : ev.detail === 'title'
+                          ? isSv ? 'låste in Titel' : 'locked in Title'
+                          : isSv ? 'rensade svar' : 'cleared answer';
+                }
 
                 return (
                   <div key={ev.id} style={{ fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
