@@ -126,7 +126,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
               {statuses.map((s) => {
                 const hasArtist = isPart1 ? s.hasPart1Artist : s.hasPart2Artist || s.hasPart1Artist;
                 const hasTitle = isPart1 ? s.hasPart1Title : s.hasPart2Title || s.hasPart1Title;
@@ -143,54 +143,58 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                       borderRight: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
                       borderBottom: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
                       borderLeft: `6px solid ${s.teamColor}`,
-                      borderRadius: '16px',
-                      padding: '16px 18px',
+                      borderRadius: '18px',
+                      padding: '20px 22px',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '10px',
+                      gap: '14px',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <span style={{ fontWeight: 900, fontSize: '1.15rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                      <span style={{ fontWeight: 900, fontSize: '1.3rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {s.teamName}
                       </span>
-                      {bothLocked && <span style={{ fontSize: '1.1rem' }}>✅</span>}
+                      {bothLocked && <span style={{ fontSize: '1.2rem', flexShrink: 0 }}>✅</span>}
                     </div>
 
-                    <div style={{ display: 'flex', gap: '8px' }}>
+                    <div style={{ display: 'flex', gap: '10px' }}>
                       <span
                         style={{
                           flex: 1,
-                          padding: '6px 10px',
-                          borderRadius: '9px',
-                          fontSize: '0.82rem',
+                          padding: '9px 12px',
+                          borderRadius: '10px',
+                          fontSize: '0.92rem',
                           fontWeight: 800,
                           background: hasArtist ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255,255,255,0.08)',
                           color: hasArtist ? '#bbf7d0' : '#94a3b8',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          gap: '8px',
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        <span>🎤 Artist</span>
-                        <span>{hasArtist ? (aRank ? `#${aRank}` : '✓') : '…'}</span>
+                        <span style={{ whiteSpace: 'nowrap' }}>🎤 Artist</span>
+                        <span style={{ whiteSpace: 'nowrap', fontWeight: 900 }}>{hasArtist ? (aRank ? `#${aRank}` : '✓') : '…'}</span>
                       </span>
                       <span
                         style={{
                           flex: 1,
-                          padding: '6px 10px',
-                          borderRadius: '9px',
-                          fontSize: '0.82rem',
+                          padding: '9px 12px',
+                          borderRadius: '10px',
+                          fontSize: '0.92rem',
                           fontWeight: 800,
                           background: hasTitle ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255,255,255,0.08)',
                           color: hasTitle ? '#bbf7d0' : '#94a3b8',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          gap: '8px',
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        <span>🎵 {isSv ? 'Låttitel' : 'Title'}</span>
-                        <span>{hasTitle ? (tRank ? `#${tRank}` : '✓') : '…'}</span>
+                        <span style={{ whiteSpace: 'nowrap' }}>🎵 {isSv ? 'Låttitel' : 'Title'}</span>
+                        <span style={{ whiteSpace: 'nowrap', fontWeight: 900 }}>{hasTitle ? (tRank ? `#${tRank}` : '✓') : '…'}</span>
                       </span>
                     </div>
                   </div>
@@ -352,7 +356,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
           </div>
 
           {snapshot.musicGradingTeams && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: '14px' }}>
               {snapshot.musicGradingTeams.map((row) => (
                 <div
                   key={row.teamId}
@@ -362,24 +366,24 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                     borderRight: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
                     borderBottom: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
                     borderLeft: `6px solid ${row.teamColor}`,
-                    borderRadius: '14px',
-                    padding: '14px 16px',
+                    borderRadius: '16px',
+                    padding: '16px 18px',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '8px',
+                    gap: '10px',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontWeight: 900, fontSize: '1.1rem' }}>{row.teamName}</span>
-                    <span style={{ fontWeight: 900, fontSize: '1.25rem', color: row.totalScore > 0 ? '#86efac' : '#94a3b8' }}>
+                    <span style={{ fontWeight: 900, fontSize: '1.2rem' }}>{row.teamName}</span>
+                    <span style={{ fontWeight: 900, fontSize: '1.3rem', color: row.totalScore > 0 ? '#86efac' : '#94a3b8' }}>
                       +{row.totalScore} p
                     </span>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.8rem' }}>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.86rem' }}>
                     <span
                       style={{
-                        padding: '4px 8px',
-                        borderRadius: '7px',
+                        padding: '5px 10px',
+                        borderRadius: '8px',
                         background:
                           row.artistGrade === 'part1'
                             ? 'rgba(22, 163, 74, 0.35)'
@@ -387,6 +391,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                               ? 'rgba(37, 99, 235, 0.35)'
                               : 'rgba(100, 116, 139, 0.3)',
                         fontWeight: 700,
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       🎤 Artist: {row.artistGrade === 'part1' ? 'Intro' : row.artistGrade === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong')}
@@ -396,8 +401,8 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                     </span>
                     <span
                       style={{
-                        padding: '4px 8px',
-                        borderRadius: '7px',
+                        padding: '5px 10px',
+                        borderRadius: '8px',
                         background:
                           row.titleGrade === 'part1'
                             ? 'rgba(22, 163, 74, 0.35)'
@@ -405,6 +410,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                               ? 'rgba(37, 99, 235, 0.35)'
                               : 'rgba(100, 116, 139, 0.3)',
                         fontWeight: 700,
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       🎵 {isSv ? 'Låttitel' : 'Title'}: {row.titleGrade === 'part1' ? 'Intro' : row.titleGrade === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong')}
