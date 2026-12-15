@@ -195,6 +195,75 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             </p>
             <div
               style={{
+                textAlign: 'left',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '12px 14px',
+                marginBottom: '14px',
+                fontSize: '0.82rem',
+                lineHeight: 1.48,
+                color: '#334155',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '7px',
+              }}
+            >
+              <div style={{ fontWeight: 900, fontSize: '0.76rem', color: '#5b21b6', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                📜 {isSv ? 'Regler' : 'Rules'}
+              </div>
+              <div>
+                {isSv ? (
+                  <>
+                    Svenska låtar har översatts till <strong>engelska</strong> och fått ny AI-musik (ny genre/röst). Gissa den{' '}
+                    <strong>ursprungliga svenska artisten</strong> och <strong>låttiteln</strong>!
+                  </>
+                ) : (
+                  <>
+                    Swedish songs were translated to <strong>English</strong> and re-imagined with AI (new genre/voice). Guess the{' '}
+                    <strong>original Swedish artist</strong> and <strong>song title</strong>!
+                  </>
+                )}
+              </div>
+              <div>
+                🎧{' '}
+                {isSv ? (
+                  <>
+                    <strong>300 p</strong> per rätt fält i Intro (bryts före refrängen) · <strong>200 p</strong> i Refräng.
+                  </>
+                ) : (
+                  <>
+                    <strong>300 p</strong> per correct field in Intro · <strong>200 p</strong> in Chorus.
+                  </>
+                )}
+              </div>
+              <div>
+                ⚡{' '}
+                {isSv ? (
+                  <>
+                    <strong>Snabbhetsbonus</strong> per fält: <strong>+200 / +175 / +150 p…</strong>
+                  </>
+                ) : (
+                  <>
+                    <strong>Speed bonus</strong> per field: <strong>+200 / +175 / +150 p…</strong>
+                  </>
+                )}
+              </div>
+              <div>
+                ⚠️{' '}
+                {isSv ? (
+                  <>
+                    Ändrar ni ett svar nollställs tiden för just det fältet. <strong>Fel i Introt</strong> tar bort snabbhetsbonusen på det fältet — lämna hellre tomt om ni är osäkra!
+                  </>
+                ) : (
+                  <>
+                    Editing resets that field’s speed time. A <strong>wrong guess in Intro</strong> forfeits that field’s speed bonus — leave blank if unsure!
+                  </>
+                )}
+              </div>
+            </div>
+            <div
+              style={{
                 padding: '10px 14px',
                 borderRadius: '10px',
                 background: '#f5f3ff',

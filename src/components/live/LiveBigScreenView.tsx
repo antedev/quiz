@@ -606,66 +606,189 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             </div>
           </div>
 
-          {/* Höger: Anslutna lag */}
-          <div
-            style={{
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: '1px solid rgba(255, 255, 255, 0.14)',
-              borderRadius: '24px',
-              padding: '28px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '1.35rem', fontWeight: 800 }}>
-                <Users size={24} style={{ color: '#fbbf24' }} />
-                <span>
-                  {isSv ? `Anslutna lag (${snapshot.teams.length})` : `Joined Teams (${snapshot.teams.length})`}
-                </span>
-              </div>
-              <span style={{ fontSize: '0.95rem', color: '#cbd5e1', fontWeight: 600 }}>
-                {isSv ? 'Väntar på att quizmastern startar...' : 'Waiting for host to start...'}
-              </span>
-            </div>
+          {/* Höger: Regler (Musikquiz) + Anslutna lag */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
+            {isMusic && (
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid rgba(196, 181, 253, 0.28)',
+                  borderRadius: '22px',
+                  padding: '20px 24px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '14px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 900, color: '#c4b5fd', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+                    📜 {isSv ? 'Så fungerar musikquizet' : 'How the Music Quiz Works'}
+                  </span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#fde68a' }}>
+                    {isSv ? 'Max 1 000 p per låt' : 'Max 1,000 pts per track'}
+                  </span>
+                </div>
 
-            {snapshot.teams.length === 0 ? (
-              <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '1.25rem', fontWeight: 600, border: '2px dashed rgba(255,255,255,0.16)', borderRadius: '18px' }}>
-                {isSv ? 'Inga lag har gått med ännu...' : 'No teams have joined yet...'}
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '14px', alignContent: 'start' }}>
-                {snapshot.teams.map((t) => (
+                <p style={{ margin: 0, fontSize: '0.98rem', lineHeight: 1.5, color: '#f1f5f9', fontWeight: 500 }}>
+                  {isSv ? (
+                    <>
+                      Varje låt är ursprungligen <strong>svensk</strong>, men texten har översatts till{' '}
+                      <strong>engelska</strong> och tonsatts på nytt med AI — det kan alltså vara en helt annan genre
+                      eller röst. Ert mål är att gissa den <strong>ursprungliga svenska artisten</strong> och{' '}
+                      <strong>låttiteln</strong>!
+                    </>
+                  ) : (
+                    <>
+                      Each song is originally <strong>Swedish</strong>, translated into <strong>English</strong> and
+                      re-imagined with AI — so the genre, tempo, or singer may be completely different. Guess the{' '}
+                      <strong>original Swedish artist</strong> and <strong>song title</strong>!
+                    </>
+                  )}
+                </p>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
                   <div
-                    key={t.id}
                     style={{
-                      background: 'rgba(255, 255, 255, 0.1)',
-                      borderTop: '1px solid rgba(255,255,255,0.12)',
-                      borderRight: '1px solid rgba(255,255,255,0.12)',
-                      borderBottom: '1px solid rgba(255,255,255,0.12)',
-                      borderLeft: `6px solid ${t.color}`,
+                      background: 'rgba(15, 23, 42, 0.48)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
                       borderRadius: '14px',
-                      padding: '14px 16px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      boxShadow: '0 6px 18px rgba(0,0,0,0.2)',
+                      padding: '12px 14px',
                     }}
                   >
-                    <span style={{ width: '14px', height: '14px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
-                    <span style={{ fontSize: '1.15rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
-                      {t.name}
-                    </span>
-                    {t.totalScore > 0 && (
-                      <span style={{ fontSize: '0.88rem', fontWeight: 800, color: '#fbbf24', flexShrink: 0 }}>
-                        {t.totalScore} p
-                      </span>
-                    )}
+                    <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#93c5fd', marginBottom: '4px' }}>
+                      🎧 {isSv ? 'Två delar (Intro → Refräng)' : 'Two Parts (Intro → Chorus)'}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
+                      {isSv ? (
+                        <>
+                          Låten bryts precis före refrängen. <strong>300 p</strong> per rätt fält i Intro och{' '}
+                          <strong>200 p</strong> i Refräng. Artist och Låttitel poängsätts var för sig.
+                        </>
+                      ) : (
+                        <>
+                          The song pauses right before the chorus. <strong>300 p</strong> per correct field in Intro,{' '}
+                          <strong>200 p</strong> in Chorus. Artist and Title are scored separately.
+                        </>
+                      )}
+                    </div>
                   </div>
-                ))}
+
+                  <div
+                    style={{
+                      background: 'rgba(15, 23, 42, 0.48)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      borderRadius: '14px',
+                      padding: '12px 14px',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#fde68a', marginBottom: '4px' }}>
+                      ⚡ {isSv ? 'Snabbhetsbonus' : 'Speed Bonus'}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
+                      {isSv ? (
+                        <>
+                          Snabbast rätt på Artist respektive Låttitel får <strong>+200 p</strong>, tvåan{' '}
+                          <strong>+175 p</strong>, trean <strong>+150 p</strong> och så vidare.
+                        </>
+                      ) : (
+                        <>
+                          Fastest correct answer for Artist and Title each gets <strong>+200 p</strong>, 2nd{' '}
+                          <strong>+175 p</strong>, 3rd <strong>+150 p</strong>, and so on.
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'rgba(15, 23, 42, 0.48)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      borderRadius: '14px',
+                      padding: '12px 14px',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#fca5a5', marginBottom: '4px' }}>
+                      ⚠️ {isSv ? 'Ändra svar & felchansning' : 'Edits & Wrong Guesses'}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
+                      {isSv ? (
+                        <>
+                          Ändrar ni ett sparat fält nollställs tiden för just det fältet. <strong>Fel i Introt</strong>{' '}
+                          kostar snabbhetsbonusen på det fältet — lämna hellre tomt om ni är osäkra!
+                        </>
+                      ) : (
+                        <>
+                          Editing a locked field resets its speed timestamp. A <strong>wrong guess in Intro</strong>{' '}
+                          forfeits that field’s speed bonus — leave it blank if unsure!
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
+
+            <div
+              style={{
+                flex: 1,
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                borderRadius: '24px',
+                padding: '24px 28px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '18px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '1.35rem', fontWeight: 800 }}>
+                  <Users size={24} style={{ color: '#fbbf24' }} />
+                  <span>
+                    {isSv ? `Anslutna lag (${snapshot.teams.length})` : `Joined Teams (${snapshot.teams.length})`}
+                  </span>
+                </div>
+                <span style={{ fontSize: '0.95rem', color: '#cbd5e1', fontWeight: 600 }}>
+                  {isSv ? 'Väntar på att quizmastern startar...' : 'Waiting for host to start...'}
+                </span>
+              </div>
+
+              {snapshot.teams.length === 0 ? (
+                <div style={{ flex: 1, minHeight: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '1.2rem', fontWeight: 600, border: '2px dashed rgba(255,255,255,0.16)', borderRadius: '18px' }}>
+                  {isSv ? 'Inga lag har gått med ännu...' : 'No teams have joined yet...'}
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '14px', alignContent: 'start' }}>
+                  {snapshot.teams.map((t) => (
+                    <div
+                      key={t.id}
+                      style={{
+                        background: 'rgba(255, 255, 255, 0.1)',
+                        borderTop: '1px solid rgba(255,255,255,0.12)',
+                        borderRight: '1px solid rgba(255,255,255,0.12)',
+                        borderBottom: '1px solid rgba(255,255,255,0.12)',
+                        borderLeft: `6px solid ${t.color}`,
+                        borderRadius: '14px',
+                        padding: '14px 16px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        boxShadow: '0 6px 18px rgba(0,0,0,0.2)',
+                      }}
+                    >
+                      <span style={{ width: '14px', height: '14px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
+                      <span style={{ fontSize: '1.15rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                        {t.name}
+                      </span>
+                      {t.totalScore > 0 && (
+                        <span style={{ fontSize: '0.88rem', fontWeight: 800, color: '#fbbf24', flexShrink: 0 }}>
+                          {t.totalScore} p
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
