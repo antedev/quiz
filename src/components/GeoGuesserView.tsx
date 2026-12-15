@@ -24,6 +24,7 @@ import { COUNTRY_FLAGS } from '../engine/filters.ts';
 import type { SavedRoundRecord, SavedMatchRecord } from '../engine/profileStore.ts';
 import type { CustomQuiz } from '../engine/customQuiz.ts';
 import { useIsMobile } from '../hooks/useMediaQuery.ts';
+import { useOverlayBackClose } from '../hooks/useOverlayBackClose.ts';
 import { useGameSession } from '../hooks/useGameSession.ts';
 import { JourneyMap, type JourneyMapHandle } from './geoguesser/JourneyMap.tsx';
 import { JourneyHud } from './geoguesser/JourneyHud.tsx';
@@ -50,6 +51,7 @@ interface GeoGuesserViewProps {
   allPeople: Person[];
   lang: 'sv' | 'en';
   initialPersonId?: string | null;
+  onInitialPersonConsumed?: () => void;
   solvedPersonIds?: Set<string>;
   onRoundComplete?: (round: Omit<SavedRoundRecord, 'id' | 'date'>) => void;
   onMatchComplete?: (match: Omit<SavedMatchRecord, 'id' | 'date'>) => void;
@@ -68,6 +70,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   allPeople,
   lang,
   initialPersonId,
+  onInitialPersonConsumed,
   solvedPersonIds,
   onRoundComplete,
   onMatchComplete,
@@ -93,6 +96,8 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
   const [confirmingSurrender, setConfirmingSurrender] = useState(false);
   const [confirmingCancelMatch, setConfirmingCancelMatch] = useState(false);
   const [setupModalMode, setSetupModalMode] = useState<SetupModalMode | null>(null);
+
+  useOverlayBackClose(isMobileSheetExpanded, () => setIsMobileSheetExpanded(false), isMobile);
 
   const handleRoundStartedUi = useCallback(() => {
     setConfirmingSurrender(false);
@@ -142,6 +147,7 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
     allPeople,
     lang,
     initialPersonId,
+    onInitialPersonConsumed,
     solvedPersonIds,
     customQuiz,
     onRoundComplete,
@@ -730,10 +736,15 @@ export const GeoGuesserView: React.FC<GeoGuesserViewProps> = ({
                 gap: '8px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
                 <Trophy size={14} style={{ color: '#fbbf24', flexShrink: 0 }} />
-                <span style={{ fontWeight: 800, fontSize: '0.82rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {activeCustomQuiz ? `${activeCustomQuiz.name} · ` : ''}
+                {activeCustomQuiz && (
+                  <span style={{ fontWeight: 800, fontSize: '0.82rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+                    {activeCustomQuiz.name}
+                  </span>
+                )}
+                <span style={{ fontWeight: 800, fontSize: '0.82rem', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  {activeCustomQuiz ? '· ' : ''}
                   {isSv ? `Rond ${currentRoundIndex + 1}/${matchLength}` : `Round ${currentRoundIndex + 1}/${matchLength}`}
                 </span>
               </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronUp, Search, Sparkles, X } from 'lucide-react';
 import { loc, QUIZ_CATEGORIES, type Person } from '../../types/person.ts';
 import type { GuessFeedback } from '../../engine/guessFeedback.ts';
+import { useOverlayBackClose } from '../../hooks/useOverlayBackClose.ts';
 
 interface GuessInputProps {
   lang: 'sv' | 'en';
@@ -316,7 +317,9 @@ export const GuessHistory: React.FC<GuessHistoryProps> = ({
             title={isSv ? 'Klicka för att visa på kartan' : 'Click to pan to person on map'}
             style={{
               background: '#fff',
-              border: '1px solid #e2e8f0',
+              borderTop: '1px solid #e2e8f0',
+              borderRight: '1px solid #e2e8f0',
+              borderBottom: '1px solid #e2e8f0',
               borderLeft: fb.positiveBadges.length > 0 ? '3px solid #16a34a' : '3px solid #cbd5e1',
               borderRadius: '8px',
               padding: '6px 9px',
@@ -468,7 +471,9 @@ export const LatestGuessChip: React.FC<LatestGuessChipProps> = ({
         borderRadius: '11px',
         background: 'rgba(255, 255, 255, 0.96)',
         backdropFilter: 'blur(10px)',
-        border: '1px solid #e2e8f0',
+        borderTop: '1px solid #e2e8f0',
+        borderRight: '1px solid #e2e8f0',
+        borderBottom: '1px solid #e2e8f0',
         borderLeft: feedback.positiveBadges.length > 0 ? '3.5px solid #16a34a' : '3.5px solid #94a3b8',
         display: 'flex',
         alignItems: 'center',
@@ -575,6 +580,8 @@ export const MobileGuessOverlay: React.FC<MobileGuessOverlayProps> = ({
   onClose,
 }) => {
   const isSv = lang === 'sv';
+
+  useOverlayBackClose(isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen) return;

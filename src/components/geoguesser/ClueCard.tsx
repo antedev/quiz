@@ -32,12 +32,13 @@ export const ClueCard: React.FC<ClueCardProps> = ({
   children,
 }) => {
   const isUnlocked = isPurchased || isRoundEnded;
+  const showBody = isExpanded && isUnlocked;
 
   return (
     <div
       role="button"
       tabIndex={0}
-      aria-expanded={isExpanded}
+      aria-expanded={showBody}
       onClick={onToggle}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -45,14 +46,16 @@ export const ClueCard: React.FC<ClueCardProps> = ({
           onToggle();
         }
       }}
-      className={`clue-row${isExpanded ? ' is-expanded' : ''}${isUnlocked ? ' is-unlocked' : ''}`}
+      className={`clue-row${showBody ? ' is-expanded' : ''}${isUnlocked ? ' is-unlocked' : ''}`}
       style={{
-        border: isExpanded ? `1.5px solid ${borderColor}` : '1px solid #e2e8f0',
-        borderLeft: isExpanded ? `3.5px solid ${borderColor}` : undefined,
+        borderTop: showBody ? `1.5px solid ${borderColor}` : '1px solid #e2e8f0',
+        borderRight: showBody ? `1.5px solid ${borderColor}` : '1px solid #e2e8f0',
+        borderBottom: showBody ? `1.5px solid ${borderColor}` : '1px solid #e2e8f0',
+        borderLeft: showBody ? `3.5px solid ${borderColor}` : '1px solid #e2e8f0',
         borderRadius: '10px',
         padding: '9px 12px',
-        background: isExpanded ? '#ffffff' : isUnlocked ? '#fcfcfd' : '#f8fafc',
-        boxShadow: isExpanded ? '0 2px 8px rgba(15, 23, 42, 0.06)' : 'none',
+        background: showBody ? '#ffffff' : isUnlocked ? '#fcfcfd' : '#f8fafc',
+        boxShadow: showBody ? '0 2px 8px rgba(15, 23, 42, 0.06)' : 'none',
         cursor: 'pointer',
         transition: 'background 0.15s ease, border-color 0.15s ease',
         minHeight: '44px',
@@ -114,12 +117,12 @@ export const ClueCard: React.FC<ClueCardProps> = ({
             borderRadius: '999px',
             fontWeight: 700,
             fontSize: '0.78rem',
-            background: isExpanded
+            background: showBody
               ? '#f1f5f9'
               : isUnlocked
               ? '#eff6ff'
               : '#eef2f6',
-            color: isExpanded ? '#475569' : isUnlocked ? '#1e40af' : '#334155',
+            color: showBody ? '#475569' : isUnlocked ? '#1e40af' : '#334155',
             border: isUnlocked ? 'none' : '1px solid #cbd5e1',
             flexShrink: 0,
             display: 'flex',
@@ -127,7 +130,7 @@ export const ClueCard: React.FC<ClueCardProps> = ({
             gap: '4px',
           }}
         >
-          {isExpanded ? (
+          {showBody ? (
             <>
               <span>{isSv ? 'Dölj' : 'Hide'}</span>
               <ChevronUp size={14} />
@@ -143,7 +146,7 @@ export const ClueCard: React.FC<ClueCardProps> = ({
         </div>
       </div>
 
-      {isExpanded && (
+      {showBody && (
         <div
           style={{ marginTop: '9px', paddingTop: '9px', borderTop: '1px solid #f1f5f9' }}
           onClick={(e) => e.stopPropagation()}

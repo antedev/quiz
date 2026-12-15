@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useOverlayBackClose } from '../../hooks/useOverlayBackClose.ts';
 
 export interface ModalShellProps {
   isOpen: boolean;
@@ -39,6 +40,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const touchStartYRef = useRef<number | null>(null);
+
+  useOverlayBackClose(isOpen, onClose, isMobile);
 
   useEffect(() => {
     if (!isOpen) {

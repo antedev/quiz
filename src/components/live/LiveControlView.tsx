@@ -12,7 +12,7 @@ import {
   Tv,
 } from 'lucide-react';
 import type { Lang, Person, Tier } from '../../types/person.ts';
-import type { MusicTrack } from '../../../shared/musicQuiz.ts';
+import { resolveMusicAudioUrl, type MusicTrack } from '../../../shared/musicQuiz.ts';
 import {
   ALLOWED_ROUND_SECONDS,
   DEFAULT_LIVE_ROUNDS,
@@ -80,6 +80,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   const [quizMode, setQuizMode] = useState<'geo' | 'music'>('geo');
   const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([]);
   const [musicLoading, setMusicLoading] = useState(false);
+  const [missingAudioUrls, setMissingAudioUrls] = useState<Record<string, boolean>>({});
   const [roomName, setRoomName] = useState('');
   const [placeholderName, setPlaceholderName] = useState(() => generateRandomQuizName());
   const [roundSeconds, setRoundSeconds] = useState<number>(DEFAULT_ROUND_SECONDS);
@@ -158,6 +159,46 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
       setLoadingQuiz(false);
     }
   };
+
+  useEffect(() => {
+    if (quizMode !== 'music' || musicTracks.length === 0) return;
+    let cancelled = false;
+    const urls = new Set<string>();
+    for (const tr of musicTracks) {
+      const u1 = resolveMusicAudioUrl(tr.part1File);
+      const u2 = resolveMusicAudioUrl(tr.part2File);
+      if (u1 && !u1.startsWith('http://') && !u1.startsWith('https://')) urls.add(u1);
+      if (u2 && !u2.startsWith('http://') && !u2.startsWith('https://')) urls.add(u2);
+    }
+    if (urls.size === 0) return;
+
+    const timer = setTimeout(() => {
+      void Promise.all(
+        [...urls].map(async (url) => {
+          try {
+            const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+            const ct = res.headers.get('content-type') ?? '';
+            const missing = !res.ok || ct.includes('text/html');
+            return [url, missing] as const;
+          } catch {
+            return [url, true] as const;
+          }
+        })
+      ).then((results) => {
+        if (cancelled) return;
+        const next: Record<string, boolean> = {};
+        for (const [url, missing] of results) {
+          if (missing) next[url] = true;
+        }
+        setMissingAudioUrls(next);
+      });
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [quizMode, musicTracks]);
 
   useEffect(() => {
     if (quizMode !== 'music' || musicTracks.length > 0) return;
@@ -474,8 +515,42 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                   {isSv ? 'Laddar /music/tracks.json...' : 'Loading /music/tracks.json...'}
                 </div>
               )}
+              {(() => {
+                const missingNames = musicTracks.flatMap((tr) => {
+                  const out: string[] = [];
+                  const u1 = resolveMusicAudioUrl(tr.part1File);
+                  const u2 = resolveMusicAudioUrl(tr.part2File);
+                  if (u1 && missingAudioUrls[u1] && tr.part1File) out.push(tr.part1File);
+                  if (u2 && missingAudioUrls[u2] && tr.part2File) out.push(tr.part2File);
+                  return out;
+                });
+                if (missingNames.length === 0) return null;
+                return (
+                  <div
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: '9px',
+                      background: '#fffbeb',
+                      border: '1px solid #fcd34d',
+                      color: '#92400e',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    ⚠️{' '}
+                    {isSv
+                      ? `Saknade ljudfiler på servern (${missingNames.join(', ')}). Ta bort låten nedan eller spela via VLC/lokal MP3.`
+                      : `Missing audio files on server (${missingNames.join(', ')}). Remove the track below or play via VLC/local MP3.`}
+                  </div>
+                );
+              })()}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '300px', overflowY: 'auto' }}>
-                {musicTracks.map((tr, idx) => (
+                {musicTracks.map((tr, idx) => {
+                  const u1 = resolveMusicAudioUrl(tr.part1File);
+                  const u2 = resolveMusicAudioUrl(tr.part2File);
+                  const miss1 = Boolean(u1 && missingAudioUrls[u1]);
+                  const miss2 = Boolean(u2 && missingAudioUrls[u2]);
+                  return (
                   <div
                     key={tr.id + idx}
                     style={{
@@ -483,10 +558,10 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                       gridTemplateColumns: '28px 1fr 1fr 80px 80px 30px',
                       gap: '6px',
                       alignItems: 'center',
-                      background: '#f8fafc',
+                      background: miss1 || miss2 ? '#fffbeb' : '#f8fafc',
                       padding: '6px 8px',
                       borderRadius: '9px',
-                      border: '1px solid #e2e8f0',
+                      border: miss1 || miss2 ? '1px solid #f59e0b' : '1px solid #e2e8f0',
                     }}
                   >
                     <span style={{ fontWeight: 800, fontSize: '0.78rem', color: '#64748b' }}>#{idx + 1}</span>
@@ -515,7 +590,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                         setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, part1File: e.target.value } : x)))
                       }
                       placeholder="1A.mp3"
-                      style={{ padding: '5px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.75rem', fontFamily: 'monospace' }}
+                      title={miss1 ? (isSv ? 'Filen saknas på servern' : 'File missing on server') : undefined}
+                      style={{ padding: '5px 6px', borderRadius: '6px', border: miss1 ? '1.5px solid #dc2626' : '1px solid #cbd5e1', background: miss1 ? '#fef2f2' : '#fff', fontSize: '0.75rem', fontFamily: 'monospace' }}
                     />
                     <input
                       type="text"
@@ -524,7 +600,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                         setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, part2File: e.target.value } : x)))
                       }
                       placeholder="1B.mp3"
-                      style={{ padding: '5px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.75rem', fontFamily: 'monospace' }}
+                      title={miss2 ? (isSv ? 'Filen saknas på servern' : 'File missing on server') : undefined}
+                      style={{ padding: '5px 6px', borderRadius: '6px', border: miss2 ? '1.5px solid #dc2626' : '1px solid #cbd5e1', background: miss2 ? '#fef2f2' : '#fff', fontSize: '0.75rem', fontFamily: 'monospace' }}
                     />
                     <button
                       type="button"
@@ -535,7 +612,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                       ×
                     </button>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : (

@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Lock, Music, Send } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, KeyRound, Lock, Music, Send } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
-import { sendTeamMusicAnswer } from '../../engine/liveClient.ts';
+import { formatLiveActionError, sendTeamMusicAnswer } from '../../engine/liveClient.ts';
 
 interface MusicTeamPanelProps {
   snapshot: LiveRoomSnapshot;
@@ -31,24 +31,37 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [showPin, setShowPin] = useState(false);
+  const prevTrackKeyRef = useRef<string>('');
+  const trackKey = `${trackIdx}:${track?.id ?? ''}`;
 
-  // Synka fält när vi går in i ny låt eller växlar från Del 1 -> Del 2
+  // Synka fält vid ny låt, men bevara osparad text när Del 1 -> Del 2 öppnas
   useEffect(() => {
-    if (!ans) {
-      setArtistInput('');
-      setTitleInput('');
+    const isNewTrack = prevTrackKeyRef.current !== trackKey;
+    prevTrackKeyRef.current = trackKey;
+
+    if (isNewTrack) {
+      if (!ans) {
+        setArtistInput('');
+        setTitleInput('');
+      } else if (snapshot.phase === 'music_part1') {
+        setArtistInput(ans.part1Artist || '');
+        setTitleInput(ans.part1Title || '');
+      } else if (snapshot.phase === 'music_part2') {
+        setArtistInput(ans.part2Artist || ans.part1Artist || '');
+        setTitleInput(ans.part2Title || ans.part1Title || '');
+      }
+      setSavedAt(null);
+      setSubmitError(null);
       return;
     }
-    if (snapshot.phase === 'music_part1') {
-      setArtistInput(ans.part1Artist || '');
-      setTitleInput(ans.part1Title || '');
-    } else if (snapshot.phase === 'music_part2') {
-      setArtistInput(ans.part2Artist || ans.part1Artist || '');
-      setTitleInput(ans.part2Title || ans.part1Title || '');
+
+    if (snapshot.phase === 'music_part2') {
+      setArtistInput((prev) => (prev.trim() ? prev : ans?.part2Artist || ans?.part1Artist || ''));
+      setTitleInput((prev) => (prev.trim() ? prev : ans?.part2Title || ans?.part1Title || ''));
+      setSubmitError(null);
     }
-    setSavedAt(null);
-    setSubmitError(null);
-  }, [trackIdx, snapshot.phase]);
+  }, [trackKey, snapshot.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,7 +78,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
       onSnapshotUpdate(updated);
       setSavedAt(Date.now());
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Kunde inte spara svar');
+      setSubmitError(formatLiveActionError(err, isSv));
     } finally {
       setSubmitting(false);
     }
@@ -88,6 +101,28 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
         <span style={{ fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {self.name}
         </span>
+        <button
+          type="button"
+          onClick={() => setShowPin((v) => !v)}
+          style={{
+            padding: '2px 7px',
+            borderRadius: '6px',
+            border: '1px solid rgba(255,255,255,0.2)',
+            background: 'rgba(255,255,255,0.08)',
+            color: '#cbd5e1',
+            fontSize: '0.7rem',
+            fontFamily: 'monospace',
+            fontWeight: 800,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '3px',
+            flexShrink: 0,
+            cursor: 'pointer',
+          }}
+        >
+          <KeyRound size={11} />
+          {showPin ? self.pin : 'PIN'}
+        </button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
         <span style={{ fontWeight: 900, color: '#fbbf24' }}>{self.totalScore} p</span>
@@ -163,11 +198,11 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
   // DEL 1 ELLER DEL 2: SVARSFORMULÄR
   if (snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') {
     const isPart1 = snapshot.phase === 'music_part1';
-    const currentSavedArtist = isPart1 ? ans?.part1Artist : ans?.part2Artist;
-    const currentSavedTitle = isPart1 ? ans?.part1Title : ans?.part2Title;
+    const currentSavedArtist = isPart1 ? (ans?.part1Artist ?? '') : (ans?.part2Artist || ans?.part1Artist || '');
+    const currentSavedTitle = isPart1 ? (ans?.part1Title ?? '') : (ans?.part2Title || ans?.part1Title || '');
     const isDirty =
-      artistInput.trim() !== (currentSavedArtist ?? '').trim() ||
-      titleInput.trim() !== (currentSavedTitle ?? '').trim();
+      artistInput.trim() !== currentSavedArtist.trim() ||
+      titleInput.trim() !== currentSavedTitle.trim();
 
     return (
       <div style={{ minHeight: '100dvh', background: '#f5f0e6', display: 'flex', flexDirection: 'column' }}>

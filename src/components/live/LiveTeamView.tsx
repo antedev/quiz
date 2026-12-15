@@ -20,6 +20,7 @@ import {
   type ClueType,
 } from '../../../shared/scoring.ts';
 import {
+  normalizeRoomCode,
   MAX_TEAM_NAME_LENGTH,
   TEAM_COLORS,
   type LiveRoomPublicInfo,
@@ -32,6 +33,7 @@ import {
   claimLiveTeam,
   clearTeamSession,
   fetchLiveRoomInfo,
+  formatLiveActionError,
   joinLiveRoom,
   loadTeamSession,
   saveTeamSession,
@@ -149,6 +151,52 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
   const [wikiLoading, setWikiLoading] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [isResultSheetExpanded, setIsResultSheetExpanded] = useState(true);
+  const [pendingClue, setPendingClue] = useState<ClueType | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionToast, setActionToast] = useState<string | null>(null);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const guardBypassRef = useRef(false);
+
+  useEffect(() => {
+    if (!actionToast) return;
+    const t = setTimeout(() => setActionToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [actionToast]);
+
+  const isGuardedGame = Boolean(session && snapshot && snapshot.phase !== 'finished');
+
+  useEffect(() => {
+    if (!isGuardedGame || typeof window === 'undefined') return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isGuardedGame]);
+
+  useEffect(() => {
+    if (!isGuardedGame || typeof window === 'undefined') return;
+    const normCode = normalizeRoomCode(code);
+    const currentState =
+      window.history.state && typeof window.history.state === 'object'
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    if (currentState.liveGuard !== normCode) {
+      window.history.pushState({ ...currentState, liveGuard: normCode }, '', window.location.href);
+    }
+
+    const onPopState = (ev: PopStateEvent) => {
+      if (guardBypassRef.current) return;
+      const st =
+        ev.state && typeof ev.state === 'object' ? (ev.state as Record<string, unknown>) : {};
+      if (st.__overlaySentinel || st.liveGuard === normCode) return;
+      setShowLeaveConfirm(true);
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isGuardedGame, code]);
 
   const searchIndex = useMemo(() => createPersonSearchIndex(allPeople), [allPeople]);
 
@@ -165,6 +213,9 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     setWikiData(null);
     setWikiLoading(false);
     setIsResultSheetExpanded(true);
+    setActionToast(null);
+    setPendingClue(null);
+    setActionBusy(false);
   }, [snapshot?.roundIndex, currentPerson?.id]);
 
   // Ladda Wikipedia-sammanfattning vid behov
@@ -273,39 +324,60 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     const isFree = freeCluesSet.has(clue);
     const alreadyOwned = purchasedCluesSet.has(clue) || isFree;
 
-    setExpandedClues((prev) => {
-      const next = new Set(prev);
-      if (alreadyOwned && next.has(clue)) next.delete(clue);
-      else next.add(clue);
-      return next;
-    });
+    if (alreadyOwned) {
+      setExpandedClues((prev) => {
+        const next = new Set(prev);
+        if (next.has(clue)) next.delete(clue);
+        else next.add(clue);
+        return next;
+      });
+      return;
+    }
 
-    if (!alreadyOwned) {
-      try {
-        const nextSnap = await sendTeamClue(code, session.teamToken, clue);
-        setSnapshot(nextSnap);
-      } catch {}
+    if (pendingClue || actionBusy) return;
+    setPendingClue(clue);
+    setActionToast(null);
+    try {
+      const nextSnap = await sendTeamClue(code, session.teamToken, clue);
+      setSnapshot(nextSnap);
+      setExpandedClues((prev) => new Set(prev).add(clue));
+    } catch (err) {
+      setActionToast(formatLiveActionError(err, isSv));
+    } finally {
+      setPendingClue(null);
     }
   };
 
   const handleSelectGuess = async (person: Person) => {
-    if (!session) return;
-    setSearchQuery('');
-    setShowSuggestions(false);
-    setIsGuessOverlayOpen(false);
+    if (!session || actionBusy) return;
+    setActionBusy(true);
+    setActionToast(null);
     try {
       const nextSnap = await sendTeamGuess(code, session.teamToken, person.id);
       setSnapshot(nextSnap);
-    } catch {}
+      setSearchQuery('');
+      setShowSuggestions(false);
+      setIsGuessOverlayOpen(false);
+    } catch (err) {
+      setActionToast(formatLiveActionError(err, isSv));
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   const handleSurrender = async () => {
-    if (!session) return;
-    setConfirmingSurrender(false);
+    if (!session || actionBusy) return;
+    setActionBusy(true);
+    setActionToast(null);
     try {
       const nextSnap = await sendTeamSurrender(code, session.teamToken);
       setSnapshot(nextSnap);
-    } catch {}
+      setConfirmingSurrender(false);
+    } catch (err) {
+      setActionToast(formatLiveActionError(err, isSv));
+    } finally {
+      setActionBusy(false);
+    }
   };
 
   // ---------------------------------------------------------------------------
@@ -365,7 +437,9 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
             <div>
               <h1 className="serif-font" style={{ margin: 0, fontSize: '1.35rem', fontWeight: 900 }}>{publicInfo.name}</h1>
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
-                {publicInfo.totalRounds} {isSv ? 'frågor' : 'rounds'} · {publicInfo.roundDurationSeconds}s / {isSv ? 'fråga' : 'round'}
+                {publicInfo.mode === 'music'
+                  ? `🎵 ${publicInfo.totalRounds} ${isSv ? 'låtar · Intro + Refräng' : 'tracks · Intro + Chorus'}`
+                  : `${publicInfo.totalRounds} ${isSv ? 'frågor' : 'rounds'} · ${publicInfo.roundDurationSeconds}s / ${isSv ? 'fråga' : 'round'}`}
               </div>
             </div>
 
@@ -577,16 +651,134 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     );
   }
 
+  const leaveConfirmModal = showLeaveConfirm && (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={isSv ? 'Lämna spelet?' : 'Leave game?'}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 2500,
+        background: 'rgba(15, 23, 42, 0.72)',
+        backdropFilter: 'blur(4px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px',
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: '380px',
+          background: '#fff',
+          borderRadius: '18px',
+          padding: '22px',
+          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)',
+          textAlign: 'center',
+        }}
+      >
+        <h2 className="serif-font" style={{ margin: '0 0 8px', fontSize: '1.25rem', color: '#0f172a' }}>
+          {isSv ? 'Vill du lämna spelet?' : 'Leave the game?'}
+        </h2>
+        <p style={{ margin: '0 0 18px', fontSize: '0.88rem', color: '#475569', lineHeight: 1.45 }}>
+          {isSv
+            ? 'Ert lag finns kvar i rummet och ni kan ansluta igen när som helst.'
+            : 'Your team stays in the room and you can rejoin anytime.'}
+        </p>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setShowLeaveConfirm(false);
+              if (typeof window !== 'undefined') {
+                const normCode = normalizeRoomCode(code);
+                const cur =
+                  window.history.state && typeof window.history.state === 'object'
+                    ? (window.history.state as Record<string, unknown>)
+                    : {};
+                window.history.pushState(
+                  { ...cur, liveGuard: normCode },
+                  '',
+                  `/live/${encodeURIComponent(normCode)}`
+                );
+              }
+            }}
+            style={{
+              flex: 1,
+              minHeight: '44px',
+              borderRadius: '10px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
+              color: '#fff',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            {isSv ? 'Stanna kvar' : 'Stay'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              guardBypassRef.current = true;
+              setShowLeaveConfirm(false);
+              onNavigate('/live');
+            }}
+            style={{
+              flex: 1,
+              minHeight: '44px',
+              borderRadius: '10px',
+              border: '1px solid var(--border-color)',
+              background: '#fff',
+              color: '#dc2626',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {isSv ? 'Lämna' : 'Leave'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const actionToastBanner = actionToast && (
+    <div
+      role="status"
+      style={{
+        position: 'fixed',
+        top: '56px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 2400,
+        maxWidth: 'calc(100vw - 24px)',
+        padding: '9px 14px',
+        borderRadius: '10px',
+        background: '#991b1b',
+        color: '#fff',
+        fontWeight: 800,
+        fontSize: '0.84rem',
+        boxShadow: '0 10px 24px rgba(0, 0, 0, 0.28)',
+      }}
+    >
+      ⚠️ {actionToast}
+    </div>
+  );
+
   if (snapshot.mode === 'music' && snapshot.phase !== 'leaderboard' && snapshot.phase !== 'finished' && session) {
     return (
-      <MusicTeamPanel
-        snapshot={snapshot}
-        teamToken={session.teamToken}
-        isSv={isSv}
-        onSnapshotUpdate={setSnapshot}
-        onToggleLang={onToggleLang}
-        lang={lang}
-      />
+      <>
+        {leaveConfirmModal}
+        <MusicTeamPanel
+          snapshot={snapshot}
+          teamToken={session.teamToken}
+          isSv={isSv}
+          onSnapshotUpdate={setSnapshot}
+          onToggleLang={onToggleLang}
+          lang={lang}
+        />
+      </>
     );
   }
 
@@ -699,6 +891,8 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     return (
       <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
         {teamHeader}
+        {leaveConfirmModal}
+        {actionToastBanner}
         <main style={{ flex: 1, padding: '20px 16px', maxWidth: '520px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px', justifyContent: 'center' }}>
           <div style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '18px', padding: '22px', textAlign: 'center', boxShadow: 'var(--shadow-md)' }}>
             <div style={{ fontSize: '2.2rem', marginBottom: '6px' }}>🧭</div>
@@ -789,6 +983,8 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
       return (
         <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
           {teamHeader}
+          {leaveConfirmModal}
+          {actionToastBanner}
           {pauseOverlay}
           <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
             <JourneyMap
@@ -1059,6 +1255,8 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
       return (
         <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
           {teamHeader}
+          {leaveConfirmModal}
+          {actionToastBanner}
           <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
             <JourneyMap
               ref={mapHandleRef}
@@ -1137,6 +1335,8 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     return (
       <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {teamHeader}
+        {leaveConfirmModal}
+        {actionToastBanner}
         <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr 390px' }}>
           <div style={{ position: 'relative', minHeight: 0 }}>
             <JourneyMap
@@ -1177,6 +1377,8 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
   return (
     <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
       {teamHeader}
+      {leaveConfirmModal}
+      {actionToastBanner}
       <main style={{ flex: 1, padding: '20px 16px', maxWidth: '540px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <div style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '18px', padding: '20px', textAlign: 'center', boxShadow: 'var(--shadow-md)' }}>
           <Trophy size={32} style={{ color: 'var(--accent-gold)', marginBottom: '6px' }} />

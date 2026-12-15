@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useMemo, useRef } from 'react';
 import { loc, type PeopleDataset, type Person, type Tier } from './types/person.ts';
 import { PersonCard } from './components/PersonCard.tsx';
 import { GeoGuesserView } from './components/GeoGuesserView.tsx';
@@ -57,6 +57,8 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lang, setLang] = useState<'sv' | 'en'>(() => initialApp.lang ?? 'sv');
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const [viewMode, setViewMode] = useState<'geoguesser' | 'timeline' | 'cards'>(() => initialApp.viewMode ?? 'geoguesser');
   const [geoGuesserPersonId, setGeoGuesserPersonId] = useState<string | null>(null);
 
@@ -101,17 +103,19 @@ export const App: React.FC = () => {
             setCustomQuizError(null);
           })
           .catch(() => {
-            setCustomQuizError(lang === 'sv' ? 'Kunde inte hitta quizet.' : 'Could not find the quiz.');
+            setCustomQuizError(langRef.current === 'sv' ? 'Kunde inte hitta quizet.' : 'Could not find the quiz.');
             if (window.location.pathname.startsWith('/q/')) {
               window.history.replaceState(null, '', '/');
             }
           });
+      } else {
+        setCustomQuizToPlay(null);
       }
     };
     handleUrl();
     window.addEventListener('popstate', handleUrl);
     return () => window.removeEventListener('popstate', handleUrl);
-  }, [lang]);
+  }, []);
 
   const handlePlayCustomQuiz = async (quizId: string) => {
     try {
@@ -577,6 +581,7 @@ export const App: React.FC = () => {
             allPeople={people}
             lang={lang}
             initialPersonId={geoGuesserPersonId}
+            onInitialPersonConsumed={() => setGeoGuesserPersonId(null)}
             solvedPersonIds={solvedPersonIdsSet}
             onRoundComplete={(round) => setProfileState((prev) => recordRoundInState(prev, round))}
             onMatchComplete={(match) => setProfileState((prev) => recordMatchInState(prev, match))}

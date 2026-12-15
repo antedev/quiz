@@ -106,6 +106,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
   const [audioError, setAudioError] = useState<string | null>(null);
 
   const [boardView, setBoardView] = useState<BoardViewMode>('grouped');
+  const [confirmSkipTrack, setConfirmSkipTrack] = useState(false);
 
   const part1Src =
     (track?.part1File && localAudioUrls[track.part1File]) ||
@@ -123,7 +124,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
     setAudioCurrentSec(0);
     setAudioDurationSec(0);
     setAudioError(null);
-  }, [trackIdx, snapshot.phase]);
+    setConfirmSkipTrack(false);
+  }, [trackIdx, track?.id, snapshot.phase]);
 
   const handleLocalFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -699,25 +701,71 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
             </div>
           </div>
 
-          {snapshot.phase === 'music_part1' && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onAction({ action: 'lock_music_round' })}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#64748b',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                  padding: '2px 4px',
-                }}
-              >
-                {isSv ? 'Hoppa direkt till Rättning (skippa Refräng)' : 'Skip Chorus & go to Grading'}
-              </button>
+          {(snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              {confirmSkipTrack ? (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 8px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca' }}>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#991b1b' }}>
+                    {isSv ? 'Ta bort denna låt ur quizet?' : 'Remove this track from quiz?'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => {
+                      setConfirmSkipTrack(false);
+                      void onAction({ action: 'skip_music_track' });
+                    }}
+                    style={{ border: 'none', background: '#dc2626', color: '#fff', borderRadius: '6px', padding: '3px 9px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    {isSv ? 'Ja, hoppa över' : 'Yes, skip'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmSkipTrack(false)}
+                    style={{ border: '1px solid #cbd5e1', background: '#fff', color: '#475569', borderRadius: '6px', padding: '3px 8px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {isSv ? 'Avbryt' : 'Cancel'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => setConfirmSkipTrack(true)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#94a3b8',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    padding: '2px 4px',
+                  }}
+                >
+                  {isSv ? 'Hoppa över låt (trasig/saknad fil)' : 'Skip track (broken/missing audio)'}
+                </button>
+              )}
+
+              {snapshot.phase === 'music_part1' && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => onAction({ action: 'lock_music_round' })}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#64748b',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    padding: '2px 4px',
+                  }}
+                >
+                  {isSv ? 'Hoppa direkt till Rättning (skippa Refräng)' : 'Skip Chorus & go to Grading'}
+                </button>
+              )}
             </div>
           )}
         </div>

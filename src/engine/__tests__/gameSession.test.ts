@@ -138,4 +138,47 @@ describe('gameSessionReducer & round completion', () => {
     expect(r2.roundRecord.isSolved).toBe(true);
     expect(r2.matchRecord).toBeNull();
   });
+
+  it('restores a persisted 5-round match when initialPersonId is cleared to null', () => {
+    const restored = createInitialGameSessionState({
+      allPeople: people,
+      initialPersonId: null,
+      initialSession: {
+        version: 3,
+        savedAt: Date.now(),
+        selectedTiers: ['easy', 'standard'],
+        selectedCenturies: [],
+        lifeStatuses: ['historical'],
+        selectedCountries: [],
+        countryMatchMode: 'any',
+        requireBothCoords: true,
+        showGhostPins: true,
+        currentPersonId: 'Q1',
+        purchasedClues: ['profile'],
+        expandedClues: ['profile'],
+        isSolved: false,
+        isSurrendered: false,
+        earnedRoundScore: null,
+        deductionsAtEnd: null,
+        wrongGuessIds: [],
+        isMatchActive: true,
+        matchRoundIds: ['Q0', 'Q1', 'Q2', 'Q4', 'Q5'],
+        currentRoundIndex: 1,
+        matchResults: [
+          {
+            personId: 'Q0',
+            score: 800,
+            isSolved: true,
+            cluesUsed: [],
+            wrongGuessesCount: 0,
+          },
+        ],
+        isMatchSummaryOpen: false,
+      },
+    });
+    expect(restored.mode).toBe('match');
+    expect(restored.currentPerson.id).toBe('Q1');
+    expect(restored.currentRoundIndex).toBe(1);
+    expect(restored.matchResults).toHaveLength(1);
+  });
 });

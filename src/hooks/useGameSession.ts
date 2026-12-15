@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { type Lang, type Person } from '../types/person.ts';
 import { computeRoundScore, getFreeClues, type ClueType } from '../../shared/scoring.ts';
 import type { CustomQuiz, SubmitScoreResponse } from '../engine/customQuiz.ts';
@@ -18,6 +18,7 @@ interface UseGameSessionParams {
   allPeople: Person[];
   lang: Lang;
   initialPersonId?: string | null;
+  onInitialPersonConsumed?: () => void;
   solvedPersonIds?: Set<string>;
   customQuiz?: { quiz: CustomQuiz; startNonce: number } | null;
   onRoundComplete?: (round: Omit<SavedRoundRecord, 'id' | 'date'>) => void;
@@ -31,6 +32,7 @@ export function useGameSession({
   allPeople,
   lang,
   initialPersonId,
+  onInitialPersonConsumed,
   solvedPersonIds,
   customQuiz,
   onRoundComplete,
@@ -124,7 +126,7 @@ export function useGameSession({
     [eligiblePeople, state.currentPerson.id, allPeople, solvedPersonIds, onRoundStartedUi]
   );
 
-  // Starta person vald via "Spela som gåta i GeoGuesser"
+  // Starta person vald via "Spela som gåta i GeoGuesser" (konsumeras en gång så tab-byten inte raderar matcher)
   useEffect(() => {
     if (!initialPersonId) return;
     const found = allPeople.find((p) => p.id === initialPersonId);
@@ -134,7 +136,17 @@ export function useGameSession({
       }
       nextPerson(found);
     }
+    onInitialPersonConsumed?.();
   }, [initialPersonId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const prevCustomQuizRef = useRef(customQuiz);
+  useEffect(() => {
+    const prev = prevCustomQuizRef.current;
+    prevCustomQuizRef.current = customQuiz;
+    if (prev && !customQuiz && state.mode === 'custom') {
+      dispatch({ type: 'CANCEL_MATCH' });
+    }
+  }, [customQuiz, state.mode]);
 
   const startCustomQuiz = useCallback(
     (quiz: { id: string; name: string }, persons: Person[]) => {

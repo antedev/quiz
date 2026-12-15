@@ -103,6 +103,7 @@ interface StoredRoom {
   name: string;
   hostToken: string;
   mode?: LiveMode;
+  revision?: number;
   personIds: string[];
   livingPersonIds: string[];
   roundDurationSeconds: number;
@@ -218,6 +219,7 @@ export class LiveRoomManager {
   }
 
   private persist(room: StoredRoom): void {
+    room.revision = (room.revision ?? 0) + 1;
     room.updatedAt = this.now();
     this.store.saveLiveRoom(room.code, JSON.stringify(room), room.updatedAt);
   }
@@ -566,6 +568,7 @@ export class LiveRoomManager {
       name,
       hostToken: randomBytes(18).toString('hex'),
       mode,
+      revision: 0,
       personIds,
       livingPersonIds,
       roundDurationSeconds,
@@ -604,6 +607,7 @@ export class LiveRoomManager {
     return {
       code: room.code,
       name: room.name,
+      mode: room.mode ?? 'geo',
       phase: room.phase,
       totalRounds: (room.mode ?? 'geo') === 'music' ? (room.musicTracks?.length ?? 0) : room.personIds.length,
       roundDurationSeconds: room.roundDurationSeconds,
@@ -870,12 +874,14 @@ export class LiveRoomManager {
         changed = true;
       }
     } else {
-      if (artist !== ans.part2Artist) {
+      const unchangedArtistFromPart1 = Boolean(ans.part1Artist) && !ans.part2Artist && artist === ans.part1Artist;
+      if (!unchangedArtistFromPart1 && artist !== ans.part2Artist) {
         ans.part2Artist = artist;
         ans.part2ArtistAt = artist ? nowMs : null;
         changed = true;
       }
-      if (title !== ans.part2Title) {
+      const unchangedTitleFromPart1 = Boolean(ans.part1Title) && !ans.part2Title && title === ans.part1Title;
+      if (!unchangedTitleFromPart1 && title !== ans.part2Title) {
         ans.part2Title = title;
         ans.part2TitleAt = title ? nowMs : null;
         changed = true;
@@ -1199,6 +1205,61 @@ export class LiveRoomManager {
         break;
       }
 
+      case 'skip_music_track': {
+        if (
+          (room.mode ?? 'geo') !== 'music' ||
+          (room.phase !== 'music_part1' && room.phase !== 'music_part2' && room.phase !== 'music_grading')
+        ) {
+          throw new LiveHttpError(409, 'Can only skip an active music track');
+        }
+        const mIdx = room.musicRoundIndex ?? 0;
+        const tracks = room.musicTracks ?? [];
+        if (!tracks[mIdx]) {
+          throw new LiveHttpError(409, 'Missing music track');
+        }
+        if (room.musicRounds) {
+          delete room.musicRounds[mIdx];
+          const reindexedRounds: Record<number, Record<string, MusicTeamRoundAnswer>> = {};
+          for (const [k, v] of Object.entries(room.musicRounds)) {
+            const idx = Number(k);
+            if (idx < mIdx) reindexedRounds[idx] = v;
+            else if (idx > mIdx) reindexedRounds[idx - 1] = v;
+          }
+          room.musicRounds = reindexedRounds;
+        }
+        if (room.musicOverrides) {
+          delete room.musicOverrides[mIdx];
+          const reindexedOverrides: Record<number, MusicTextOverrides> = {};
+          for (const [k, v] of Object.entries(room.musicOverrides)) {
+            const idx = Number(k);
+            if (idx < mIdx) reindexedOverrides[idx] = v;
+            else if (idx > mIdx) reindexedOverrides[idx - 1] = v;
+          }
+          room.musicOverrides = reindexedOverrides;
+        }
+        tracks.splice(mIdx, 1);
+        room.musicTracks = tracks;
+
+        if (mIdx >= tracks.length) {
+          this.clearRoomTimers(room.code);
+          const finalIdx = Math.max(0, tracks.length - 1);
+          room.musicRoundIndex = finalIdx;
+          room.roundIndex = finalIdx;
+          room.phase = 'finished';
+          room.roundStartedAt = null;
+          room.roundEndsAt = null;
+          room.pausedAt = null;
+          room.remainingMsAtPause = null;
+          room.autoEndAt = null;
+          room.activityFeed = [];
+          this.persist(room);
+          this.broadcast(room);
+        } else {
+          this.beginMusicRound(room, mIdx, nowMs);
+        }
+        break;
+      }
+
       case 'switch_to_music': {
         const tracks = this.validateMusicTracks(body.tracks);
         // Spara alla lags befintliga poäng som carryOverScores så slutställningen bygger vidare!
@@ -1474,6 +1535,7 @@ export class LiveRoomManager {
       mode,
       phase: room.phase,
       role,
+      revision: room.revision ?? 0,
       serverNow: nowMs,
       roundIndex: effectiveRoundIndex,
       totalRounds: effectiveTotalRounds,

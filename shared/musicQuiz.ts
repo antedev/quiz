@@ -139,15 +139,33 @@ export function sanitizeMusicInput(raw: unknown): string {
 
 /** Normaliserar text för stavningstolerant jämförelse (gemener, inga accenter/skiljetecken). */
 export function normalizeMusicText(raw: string): string {
-  return raw
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const base = trimmed
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const stripped = base
     .replace(/&/g, ' och ')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\b(the|a|an|en|ett)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  if (stripped) return stripped;
+
+  const alnum = base.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (alnum) return alnum;
+
+  return trimmed.toLowerCase().replace(/\s+/g, ' ');
+}
+
+function compactAlnumMusicText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
 }
 
 export function levenshteinDistance(a: string, b: string): number {
@@ -184,12 +202,15 @@ export function fuzzyMatchMusicAnswer(
 ): boolean {
   const g = normalizeMusicText(guess);
   if (!g) return false;
+  const gCompact = compactAlnumMusicText(guess);
 
-  const candidates = [target, ...aliases]
-    .map((c) => normalizeMusicText(c))
-    .filter((c) => c.length > 0);
+  const rawCandidates = [target, ...aliases];
+  for (const rawCandidate of rawCandidates) {
+    const tCompact = compactAlnumMusicText(rawCandidate);
+    if (gCompact.length >= 2 && gCompact === tCompact) return true;
 
-  for (const t of candidates) {
+    const t = normalizeMusicText(rawCandidate);
+    if (!t) continue;
     if (g === t) return true;
     const maxLen = Math.max(g.length, t.length);
     const minLen = Math.min(g.length, t.length);

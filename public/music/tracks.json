@@ -6,7 +6,8 @@
     "part1File": "1A.mp3",
     "part2File": "1B.mp3",
     "imageUrl": "/music/artists/carola.jpg",
-    "acceptedArtists": ["Carola Häggkvist"]
+    "acceptedArtists": ["Carola Häggkvist"],
+    "acceptedTitles": ["Stormvind"]
   },
   {
     "id": "track-02",
@@ -24,7 +25,8 @@
     "part1File": "3A.mp3",
     "part2File": "3B.mp3",
     "imageUrl": "/music/artists/hakan-hellstrom.jpg",
-    "acceptedArtists": ["Hellström"]
+    "acceptedArtists": ["Hellström"],
+    "acceptedTitles": ["Känn ingen sorg"]
   },
   {
     "id": "track-04",
@@ -79,7 +81,8 @@
     "part1File": "9A.mp3",
     "part2File": "9B.mp3",
     "imageUrl": "/music/artists/den-svenska-bjornstammen.jpg",
-    "acceptedArtists": ["Svenska björnstammen", "Björnstammen"]
+    "acceptedArtists": ["Svenska björnstammen", "Björnstammen"],
+    "acceptedTitles": ["Vart jag mig i världen"]
   },
   {
     "id": "track-10",
@@ -105,6 +108,7 @@
     "part1File": "12A.mp3",
     "part2File": "12B.mp3",
     "imageUrl": "/music/artists/roger-pontare.jpg",
-    "acceptedArtists": ["Pontare"]
+    "acceptedArtists": ["Pontare"],
+    "acceptedTitles": ["Vindarna viskar"]
   }
 ]

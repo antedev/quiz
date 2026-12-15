@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, Briefcase, Eye, Type, UserCheck } from 'lucide-react';
 import { loc, QUIZ_CATEGORIES, type Lang, type Person } from '../../types/person.ts';
 import { CLUE_COSTS, type ClueType } from '../../../shared/scoring.ts';
@@ -41,6 +41,12 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
   onSurrender,
 }) => {
   const isSv = lang === 'sv';
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [person.id]);
+
   const desc = loc(person.description, lang);
   const occupations = person.occupations.map((o) => loc(o.name, lang)).filter(Boolean);
   const citizenship = person.citizenship.map((c) => loc(c.name, lang)).filter(Boolean);
@@ -96,7 +102,6 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
               {(person.categories && person.categories.length > 0 ? person.categories : (['other'] as const)).map(
                 (cat) => {
                   const info = QUIZ_CATEGORIES[cat] || QUIZ_CATEGORIES.other;
-                  const initialsInfo = getPersonInitials(person, lang);
 
   return (
                     <span
@@ -309,15 +314,9 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
                   <p style={{ margin: 0, fontStyle: 'italic' }}>“{sanitizedWikiSummary}”</p>
                   {wikiUrl && (
                     <div style={{ marginTop: '6px', fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                      {isSv ? 'Källa:' : 'Source:'}{' '}
-                      <a
-                        href={wikiUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{ color: 'var(--accent-blue)', textDecoration: 'underline', fontWeight: 600 }}
-                      >
-                        Wikipedia (CC BY-SA 4.0)
-                      </a>
+                      {isSv
+                        ? 'Källa: Wikipedia (CC BY-SA 4.0) – direktlänk visas efter ronden'
+                        : 'Source: Wikipedia (CC BY-SA 4.0) – article link shown after round'}
                     </div>
                   )}
                 </>
@@ -344,18 +343,25 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
               onToggle={() => onToggleClue('portrait')}
             >
               <div style={{ textAlign: 'center' }}>
-                <img
-                  src={person.image.thumb}
-                  alt="Portrait"
-                  style={{
-                    width: '100px',
-                    height: '100px',
-                    borderRadius: '50%',
-                    objectFit: 'cover',
-                    border: '3px solid var(--accent-gold)',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-                  }}
-                />
+                {imgFailed ? (
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontStyle: 'italic', padding: '12px' }}>
+                    {isSv ? 'Kunde inte ladda porträttbild.' : 'Could not load portrait image.'}
+                  </div>
+                ) : (
+                  <img
+                    src={person.image.thumb}
+                    alt="Portrait"
+                    onError={() => setImgFailed(true)}
+                    style={{
+                      width: '100px',
+                      height: '100px',
+                      borderRadius: '50%',
+                      objectFit: 'cover',
+                      border: '3px solid var(--accent-gold)',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                    }}
+                  />
+                )}
               </div>
             </ClueCard>
           )}

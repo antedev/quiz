@@ -196,6 +196,7 @@ export interface LiveRoomSnapshot {
   name: string;
   phase: LivePhase;
   role: LiveRole;
+  revision?: number;
   serverNow: number;
   roundIndex: number;
   totalRounds: number;
@@ -233,6 +234,7 @@ export interface LiveRoomSnapshot {
 export interface LiveRoomPublicInfo {
   code: string;
   name: string;
+  mode?: LiveMode;
   phase: LivePhase;
   totalRounds: number;
   roundDurationSeconds: number;
@@ -278,6 +280,7 @@ export interface HostActionRequest {
     | 'grade_music_field'
     | 'grade_music_text'
     | 'reveal_music_round'
+    | 'skip_music_track'
     | 'switch_to_music';
   teamId?: string;
   seconds?: number;

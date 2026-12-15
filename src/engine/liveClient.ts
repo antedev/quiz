@@ -23,7 +23,8 @@ export type LiveRoute =
   | { view: 'control'; presetQuizId: string | null }
   | { view: 'team'; code: string }
   | { view: 'screen'; code: string }
-  | { view: 'host'; code: string; tokenFromUrl: string | null };
+  | { view: 'host'; code: string; tokenFromUrl: string | null }
+  | { view: 'invalid'; rawCode: string };
 
 const API_BASE = '/api/live/rooms';
 const HOST_SESSIONS_KEY = 'livslinjen_live_hosts_v1';
@@ -43,10 +44,25 @@ export function parseLiveRoute(pathname: string, search = ''): LiveRoute | null 
   }
 
   const m = /^\/live\/([^/?#]+)(?:\/(screen|host))?$/i.exec(cleanPath);
-  if (!m) return null;
+  if (!m) {
+    if (cleanPath.startsWith('/live/')) {
+      let rawCode = cleanPath.slice(6).split('/')[0] ?? '';
+      try {
+        rawCode = decodeURIComponent(rawCode);
+      } catch {}
+      return { view: 'invalid', rawCode };
+    }
+    return null;
+  }
 
-  const code = normalizeRoomCode(decodeURIComponent(m[1]!));
-  if (!isValidRoomCode(code)) return null;
+  let decodedSegment = m[1]!;
+  try {
+    decodedSegment = decodeURIComponent(decodedSegment);
+  } catch {}
+  const code = normalizeRoomCode(decodedSegment);
+  if (!isValidRoomCode(code)) {
+    return { view: 'invalid', rawCode: decodedSegment };
+  }
 
   const sub = m[2]?.toLowerCase();
   if (sub === 'screen') {
@@ -123,6 +139,28 @@ async function liveRequest<T>(path: string, init?: RequestInit, token?: string):
     throw err;
   }
   return body as T;
+}
+
+export function formatLiveActionError(err: unknown, isSv: boolean): string {
+  const msg = err instanceof Error ? err.message : '';
+  switch (msg) {
+    case 'network':
+      return isSv
+        ? 'Anslutningsfel – kontrollera nätverket och försök igen.'
+        : 'Connection error – check your network and try again.';
+    case 'Game is paused':
+      return isSv ? 'Spelet är pausat.' : 'Game is paused.';
+    case 'Time is up':
+      return isSv ? 'Tiden gick precis ut!' : 'Time is up!';
+    case 'Round is not active':
+      return isSv ? 'Frågan är redan avslutad.' : 'Round has already ended.';
+    case 'Round already finished for your team':
+      return isSv ? 'Ert lag är redan klara med frågan.' : 'Round already finished for your team.';
+    case 'Music answers are currently locked':
+      return isSv ? 'Svaren är redan låsta!' : 'Answers are already locked!';
+    default:
+      return msg || (isSv ? 'Åtgärden misslyckades.' : 'Action failed.');
+  }
 }
 
 export function createLiveRoom(req: CreateLiveRoomRequest): Promise<CreateLiveRoomResponse> {

@@ -99,6 +99,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   const [qrUrl, setQrUrl] = useState<string>('');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wikiBlurb, setWikiBlurb] = useState<string | null>(null);
+  const [failedImgId, setFailedImgId] = useState<string | null>(null);
 
   const audioRef = useRef<ReturnType<typeof createLiveAudio> | null>(null);
   if (!audioRef.current) {
@@ -636,6 +637,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     key={t.id}
                     style={{
                       background: 'rgba(255, 255, 255, 0.1)',
+                      borderTop: '1px solid rgba(255,255,255,0.12)',
+                      borderRight: '1px solid rgba(255,255,255,0.12)',
+                      borderBottom: '1px solid rgba(255,255,255,0.12)',
                       borderLeft: `6px solid ${t.color}`,
                       borderRadius: '14px',
                       padding: '14px 16px',
@@ -909,7 +913,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                         : gaveUp
                         ? 'rgba(100, 116, 139, 0.24)'
                         : 'rgba(255,255,255,0.07)',
-                      border: `1.5px solid ${solved ? '#22c55e' : popout ? '#fbbf24' : 'rgba(255,255,255,0.12)'}`,
+                      borderTop: `1.5px solid ${solved ? '#22c55e' : popout ? '#fbbf24' : 'rgba(255,255,255,0.12)'}`,
+                      borderRight: `1.5px solid ${solved ? '#22c55e' : popout ? '#fbbf24' : 'rgba(255,255,255,0.12)'}`,
+                      borderBottom: `1.5px solid ${solved ? '#22c55e' : popout ? '#fbbf24' : 'rgba(255,255,255,0.12)'}`,
                       borderLeft: `5px solid ${t.color}`,
                     }}
                   >
@@ -1086,10 +1092,11 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             }}
           >
             <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
-              {currentPerson.image?.thumb ? (
+              {currentPerson.image?.thumb && failedImgId !== currentPerson.id ? (
                 <img
                   src={currentPerson.image.thumb}
                   alt={pName}
+                  onError={() => setFailedImgId(currentPerson.id)}
                   style={{ width: '82px', height: '82px', borderRadius: '50%', objectFit: 'cover', objectPosition: 'center 20%', border: '3px solid var(--accent-gold)', flexShrink: 0 }}
                 />
               ) : (
@@ -1128,7 +1135,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                       key={d.teamId}
                       style={{
                         background: '#fff',
-                        border: `1.5px solid ${solved ? '#86efac' : 'var(--border-color)'}`,
+                        borderTop: `1.5px solid ${solved ? '#86efac' : 'var(--border-color)'}`,
+                        borderRight: `1.5px solid ${solved ? '#86efac' : 'var(--border-color)'}`,
+                        borderBottom: `1.5px solid ${solved ? '#86efac' : 'var(--border-color)'}`,
                         borderLeft: `5px solid ${d.teamColor}`,
                         borderRadius: '11px',
                         padding: '9px 12px',

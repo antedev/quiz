@@ -193,6 +193,9 @@ describe('liveClient route parsing', () => {
       code: 'K7M4',
       tokenFromUrl: 'tok123',
     });
+    expect(parseLiveRoute('/live/1010')).toEqual({ view: 'invalid', rawCode: '1010' });
+    expect(parseLiveRoute('/live/TOOLONG99')).toEqual({ view: 'invalid', rawCode: 'TOOLONG99' });
+    expect(parseLiveRoute('/live/K7M4/badsub')).toEqual({ view: 'invalid', rawCode: 'K7M4' });
     expect(parseLiveRoute('/')).toBeNull();
     expect(parseLiveRoute('/q/abc12345')).toBeNull();
   });
@@ -258,6 +261,7 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       const infoRes = await makeRequest(server, 'GET', `/api/live/rooms/${code}`);
       expect(infoRes.status).toBe(200);
       expect(infoRes.body.name).toBe('Friday Quiz Night');
+      expect(infoRes.body.mode).toBe('geo');
 
       // 3. Join two teams
       const join1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Team Alpha' });
@@ -286,6 +290,7 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': hostToken }
       );
       expect(startRes.status).toBe(200);
+      expect(startRes.body.revision).toBeGreaterThan(infoRes.body.revision ?? 0);
 
       const qScreen = await screenStream.waitFor((s) => s.phase === 'question' && s.roundIndex === 0);
       expect(qScreen.currentPersonId).toBe('Q762');

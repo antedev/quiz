@@ -113,7 +113,9 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                   key={s.teamId}
                   style={{
                     background: bothLocked ? 'rgba(34, 197, 94, 0.16)' : 'rgba(255,255,255,0.07)',
-                    border: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
+                    borderTop: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
+                    borderRight: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
+                    borderBottom: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
                     borderLeft: `6px solid ${s.teamColor}`,
                     borderRadius: '16px',
                     padding: '16px 18px',
@@ -252,7 +254,9 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                   key={row.teamId}
                   style={{
                     background: 'rgba(255,255,255,0.08)',
-                    border: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
+                    borderTop: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
+                    borderRight: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
+                    borderBottom: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
                     borderLeft: `6px solid ${row.teamColor}`,
                     borderRadius: '14px',
                     padding: '14px 16px',

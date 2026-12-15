@@ -94,6 +94,17 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [musicSwitchBusy, setMusicSwitchBusy] = useState(false);
   const [showTeamsPanel, setShowTeamsPanel] = useState(false);
+  const [failedImgId, setFailedImgId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!snapshot || snapshot.phase === 'lobby' || snapshot.phase === 'finished' || typeof window === 'undefined') return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [snapshot?.phase]);
 
   const handleSwitchToMusic = async () => {
     setMusicSwitchBusy(true);
@@ -560,10 +571,11 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
         {/* Quizmaster Commentary Card (visar facit för kommentering) */}
         {currentPerson && (snapshot.phase === 'question' || snapshot.phase === 'reveal') && (
           <section style={{ background: '#fffbeb', border: '1.5px solid #fcd34d', borderRadius: '16px', padding: '16px', display: 'flex', gap: '14px', alignItems: 'center' }}>
-            {currentPerson.image?.thumb ? (
+            {currentPerson.image?.thumb && failedImgId !== currentPerson.id ? (
               <img
                 src={currentPerson.image.thumb}
                 alt={loc(currentPerson.name, lang)}
+                onError={() => setFailedImgId(currentPerson.id)}
                 style={{ width: '64px', height: '64px', borderRadius: '50%', objectFit: 'cover', objectPosition: 'center 20%', border: '2px solid #f59e0b', flexShrink: 0 }}
               />
             ) : (
@@ -636,7 +648,9 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                   <div
                     key={t.teamId}
                     style={{
-                      border: '1px solid var(--border-color)',
+                      borderTop: '1px solid var(--border-color)',
+                      borderRight: '1px solid var(--border-color)',
+                      borderBottom: '1px solid var(--border-color)',
                       borderLeft: `5px solid ${t.teamColor}`,
                       borderRadius: '12px',
                       padding: '10px 12px',

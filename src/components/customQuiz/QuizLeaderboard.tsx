@@ -119,7 +119,17 @@ export const QuizLeaderboard: React.FC<QuizLeaderboardProps> = ({ quizId, lang, 
                     <span style={{ marginLeft: '6px', fontSize: '0.7rem', fontWeight: 800, color: '#1d4ed8' }}>{isSv ? '(du)' : '(you)'}</span>
                   )}
                 </span>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    color: 'var(--text-muted)',
+                    background: '#f1f5f9',
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
                   ✓ {e.solvedCount}
                 </span>
                 <span style={{ fontWeight: 900, color: 'var(--accent-blue)', minWidth: '62px', textAlign: 'right' }}>{e.totalScore} p</span>

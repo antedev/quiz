@@ -7,6 +7,7 @@ import {
   autoGradeMusicAnswer,
   createEmptyMusicAnswer,
   fuzzyMatchMusicAnswer,
+  normalizeMusicText,
   scoreMusicRound,
   type MusicTrack,
 } from '../../../shared/musicQuiz.ts';
@@ -130,6 +131,15 @@ describe('shared musicQuiz helpers', () => {
     autoGradeMusicAnswer(track, ans);
     expect(ans.artistGrade).toBe('part1');
     expect(ans.titleGrade).toBe('part1');
+  });
+
+  it('preserves stopword-only and punctuation-only answers in normalizeMusicText and matches compact hyphenated names', () => {
+    expect(normalizeMusicText('The The')).toBe('the the');
+    expect(normalizeMusicText('En')).toBe('en');
+    expect(normalizeMusicText('!!!')).toBe('!!!');
+    expect(normalizeMusicText('   ')).toBe('');
+    expect(fuzzyMatchMusicAnswer('Aha', 'a-ha')).toBe(true);
+    expect(fuzzyMatchMusicAnswer('GES', 'G.E.S.')).toBe(true);
   });
 });
 
@@ -327,6 +337,106 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'B').totalScore).toBe(300 + 175);
       expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'C').titleGrade).toBe('part2');
       expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'C').totalScore).toBe(200 + 150);
+    } finally {
+      handler.dispose();
+      await new Promise<void>((res) => server.close(() => res()));
+      store.close();
+    }
+  });
+
+  it('preserves Part 1 artistLockedAt when Part 2 only updates Title, grades stopword/punctuation answers, and supports skip_music_track', async () => {
+    const store = new QuizStore(':memory:');
+    let fakeNow = 1_700_000_000_000;
+    const handler = createApiHandler(store, {
+      now: () => fakeNow,
+      autoEndDelayMs: 10,
+      writesPerHour: 1000,
+    });
+    const server = http.createServer(handler);
+    await new Promise<void>((res) => server.listen(0, '127.0.0.1', () => res()));
+
+    try {
+      const tracks: MusicTrack[] = [
+        { id: 'm1', title: 'Fångad av en stormvind', artist: 'Carola' },
+        { id: 'm2', title: 'Tusen bitar', artist: 'Björn Afzelius' },
+      ];
+      const createRes = await makeRequest(server, 'POST', '/api/live/rooms', {
+        mode: 'music',
+        name: 'Regression Music Room',
+        musicTracks: tracks,
+      });
+      const { code, hostToken } = createRes.body;
+      const j1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Alpha' });
+      const j2 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Beta' });
+
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start' }, { 'X-Live-Token': hostToken });
+
+      // Alpha locks Carola at +1s, Beta locks Carola at +2s
+      fakeNow += 1000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: 'Carola', title: '' }, { 'X-Live-Token': j1.body.teamToken });
+      fakeNow += 1000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: 'Carola', title: '' }, { 'X-Live-Token': j2.body.teamToken });
+
+      // Part 2: Alpha submits Title while keeping prefilled Artist "Carola"
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start_music_part2' }, { 'X-Live-Token': hostToken });
+      fakeNow += 3000;
+      const p2Res = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/music-answer`,
+        { artist: 'Carola', title: 'Fångad av en stormvind' },
+        { 'X-Live-Token': j1.body.teamToken }
+      );
+      expect(p2Res.body.musicSelfAnswer.part2Artist).toBe('');
+      expect(p2Res.body.musicSelfAnswer.part2ArtistAt).toBeNull();
+
+      const screenSnap = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=screen`);
+      const alphaStatus = screenSnap.body.musicTeamStatuses.find((s: any) => s.teamName === 'Alpha');
+      const betaStatus = screenSnap.body.musicTeamStatuses.find((s: any) => s.teamName === 'Beta');
+      expect(alphaStatus.artistLockedAt).toBeLessThan(betaStatus.artistLockedAt);
+
+      // Stopword & punctuation-only answers can be graded via grade_music_text
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: 'The The', title: '!!!' }, { 'X-Live-Token': j2.body.teamToken });
+      const g1 = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'grade_music_text', field: 'artist', text: 'The The', approved: true },
+        { 'X-Live-Token': hostToken }
+      );
+      const g2 = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'grade_music_text', field: 'title', text: '!!!', approved: true },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(g1.status).toBe(200);
+      expect(g2.status).toBe(200);
+
+      // Skip Track 1 -> advances cleanly to Track 2 (totalRounds drops from 2 to 1)
+      const skip1 = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'skip_music_track' },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(skip1.status).toBe(200);
+      expect(skip1.body.phase).toBe('music_part1');
+      expect(skip1.body.musicTotalTracks).toBe(1);
+      expect(skip1.body.musicCurrentTrack.title).toBe('Tusen bitar');
+
+      // Skip final remaining track -> transitions cleanly to finished
+      const skip2 = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'skip_music_track' },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(skip2.status).toBe(200);
+      expect(skip2.body.phase).toBe('finished');
     } finally {
       handler.dispose();
       await new Promise<void>((res) => server.close(() => res()));

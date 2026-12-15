@@ -3,7 +3,7 @@
  * och server-synkad nedräkning i Live Team Mode.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   computeTimeBonus,
   normalizeRoomCode,
@@ -17,20 +17,40 @@ const SSE_WATCHDOG_MS = 2000;
 const POLL_INTERVAL_MS = 1200;
 
 export function useLiveRoom(code: string, role: LiveRole, token?: string | null) {
-  const [snapshot, setSnapshot] = useState<LiveRoomSnapshot | null>(null);
+  const [snapshot, setSnapshotState] = useState<LiveRoomSnapshot | null>(null);
   const [status, setStatus] = useState<LiveConnectionStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
 
   const lastServerNowRef = useRef(0);
+  const lastRevisionRef = useRef(-1);
+  const activeCodeRef = useRef('');
   const needsToken = role === 'host' || role === 'team';
+
+  const applySnapshot = useCallback((parsed: LiveRoomSnapshot) => {
+    if (!parsed || normalizeRoomCode(parsed.code) !== activeCodeRef.current) return;
+    if (typeof parsed.revision === 'number' && parsed.revision > 0) {
+      if (parsed.revision < lastRevisionRef.current) return;
+      lastRevisionRef.current = parsed.revision;
+    } else if (parsed.serverNow < lastServerNowRef.current) {
+      return;
+    }
+    lastServerNowRef.current = Math.max(lastServerNowRef.current, parsed.serverNow);
+    setSnapshotState(parsed);
+    setClockOffsetMs(parsed.serverNow - Date.now());
+    setStatus('connected');
+    setError(null);
+  }, []);
 
   useEffect(() => {
     const normCode = normalizeRoomCode(code);
+    activeCodeRef.current = normCode;
+    lastServerNowRef.current = 0;
+    lastRevisionRef.current = -1;
+
     if (!normCode || (needsToken && !token)) {
       setStatus('idle');
-      setSnapshot(null);
-      lastServerNowRef.current = 0;
+      setSnapshotState(null);
       return;
     }
 
@@ -40,7 +60,6 @@ export function useLiveRoom(code: string, role: LiveRole, token?: string | null)
     let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
     let es: EventSource | null = null;
 
-    lastServerNowRef.current = 0;
     setStatus('connecting');
     setError(null);
 
@@ -51,14 +70,9 @@ export function useLiveRoom(code: string, role: LiveRole, token?: string | null)
       }
     };
 
-    const applySnapshot = (parsed: LiveRoomSnapshot) => {
+    const safeApply = (parsed: LiveRoomSnapshot) => {
       if (cancelled) return;
-      if (parsed.serverNow < lastServerNowRef.current) return;
-      lastServerNowRef.current = parsed.serverNow;
-      setSnapshot(parsed);
-      setClockOffsetMs(parsed.serverNow - Date.now());
-      setStatus('connected');
-      setError(null);
+      applySnapshot(parsed);
     };
 
     const fetchState = async () => {
@@ -87,7 +101,7 @@ export function useLiveRoom(code: string, role: LiveRole, token?: string | null)
         }
         if (!res.ok) return;
         const parsed = (await res.json()) as LiveRoomSnapshot;
-        applySnapshot(parsed);
+        safeApply(parsed);
       } catch {
         if (!cancelled && !sseReceiving) {
           setStatus((prev) => (prev === 'connected' ? 'reconnecting' : prev));
@@ -117,7 +131,7 @@ export function useLiveRoom(code: string, role: LiveRole, token?: string | null)
         const parsed = JSON.parse((ev as MessageEvent<string>).data) as LiveRoomSnapshot;
         sseReceiving = true;
         stopPolling();
-        applySnapshot(parsed);
+        safeApply(parsed);
       } catch {
         // Ignorera trasig frame
       }
@@ -144,11 +158,11 @@ export function useLiveRoom(code: string, role: LiveRole, token?: string | null)
       stopPolling();
       es?.close();
     };
-  }, [code, role, token, needsToken]);
+  }, [code, role, token, needsToken, applySnapshot]);
 
   return {
     snapshot,
-    setSnapshot,
+    setSnapshot: applySnapshot,
     status,
     error,
     clockOffsetMs,

@@ -191,7 +191,7 @@ export const MatchSummaryModal: React.FC<MatchSummaryModalProps> = ({
                   {r.isSolved ? `+${r.score} p` : '0 p'}
                 </div>
                 <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  {r.cluesUsed.length} {isSv ? 'ledtrådar' : 'clues'}
+                  {r.cluesUsed.length} {r.cluesUsed.length === 1 ? (isSv ? 'ledtråd' : 'clue') : isSv ? 'ledtrådar' : 'clues'}
                 </div>
               </div>
             </div>
