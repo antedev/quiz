@@ -109,5 +109,14 @@
     "imageUrl": "/music/artists/roger-pontare.jpg",
     "acceptedArtists": ["Pontare"],
     "acceptedTitles": ["Vindarna viskar"]
+  },
+  {
+    "id": "track-13",
+    "title": "Mer jul",
+    "artist": "Adolphson & Falk",
+    "part1File": "13A.mp3",
+    "part2File": "13B.mp3",
+    "imageUrl": "/music/artists/adolphson-falk.jpg",
+    "acceptedArtists": ["Adolphson och Falk", "Adolfson & Falk", "Adolfson och Falk", "Adolphson-Falk"]
   }
 ]

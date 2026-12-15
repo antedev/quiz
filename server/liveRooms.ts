@@ -1258,39 +1258,67 @@ export class LiveRoomManager {
       }
 
       case 'skip_music_track': {
-        if (
-          (room.mode ?? 'geo') !== 'music' ||
-          (room.phase !== 'music_part1' && room.phase !== 'music_part2' && room.phase !== 'music_grading')
-        ) {
-          throw new LiveHttpError(409, 'Can only skip an active music track');
+        if ((room.mode ?? 'geo') !== 'music' || room.phase === 'finished') {
+          throw new LiveHttpError(409, 'Can only skip tracks during an active music quiz');
         }
         const mIdx = room.musicRoundIndex ?? 0;
         const tracks = room.musicTracks ?? [];
-        if (!tracks[mIdx]) {
+        const hasExplicitIdx = typeof body.trackIndex === 'number';
+        if (hasExplicitIdx && (!Number.isInteger(body.trackIndex) || body.trackIndex! < 0 || body.trackIndex! >= tracks.length)) {
+          throw new LiveHttpError(400, 'Invalid trackIndex');
+        }
+        const targetIdx = hasExplicitIdx ? body.trackIndex! : mIdx;
+        if (!tracks[targetIdx]) {
           throw new LiveHttpError(409, 'Missing music track');
         }
+        if (room.phase !== 'lobby' && targetIdx < mIdx) {
+          throw new LiveHttpError(409, 'Cannot skip an already completed track');
+        }
+
+        const isActiveSkip = room.phase !== 'lobby' && targetIdx === mIdx;
+        if (
+          isActiveSkip &&
+          room.phase !== 'music_part1' &&
+          room.phase !== 'music_part2' &&
+          room.phase !== 'music_grading'
+        ) {
+          throw new LiveHttpError(409, 'Can only skip current track during Intro, Chorus, or Grading');
+        }
+        if (room.phase === 'lobby' && tracks.length <= 1) {
+          throw new LiveHttpError(409, 'Cannot remove the last remaining track in lobby');
+        }
+
         if (room.musicRounds) {
-          delete room.musicRounds[mIdx];
+          delete room.musicRounds[targetIdx];
           const reindexedRounds: Record<number, Record<string, MusicTeamRoundAnswer>> = {};
           for (const [k, v] of Object.entries(room.musicRounds)) {
             const idx = Number(k);
-            if (idx < mIdx) reindexedRounds[idx] = v;
-            else if (idx > mIdx) reindexedRounds[idx - 1] = v;
+            if (idx < targetIdx) reindexedRounds[idx] = v;
+            else if (idx > targetIdx) reindexedRounds[idx - 1] = v;
           }
           room.musicRounds = reindexedRounds;
         }
         if (room.musicOverrides) {
-          delete room.musicOverrides[mIdx];
+          delete room.musicOverrides[targetIdx];
           const reindexedOverrides: Record<number, MusicTextOverrides> = {};
           for (const [k, v] of Object.entries(room.musicOverrides)) {
             const idx = Number(k);
-            if (idx < mIdx) reindexedOverrides[idx] = v;
-            else if (idx > mIdx) reindexedOverrides[idx - 1] = v;
+            if (idx < targetIdx) reindexedOverrides[idx] = v;
+            else if (idx > targetIdx) reindexedOverrides[idx - 1] = v;
           }
           room.musicOverrides = reindexedOverrides;
         }
-        tracks.splice(mIdx, 1);
+        tracks.splice(targetIdx, 1);
         room.musicTracks = tracks;
+
+        if (!isActiveSkip) {
+          if (room.phase === 'leaderboard' && mIdx + 1 >= tracks.length) {
+            room.phase = 'finished';
+          }
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
 
         if (mIdx >= tracks.length) {
           this.clearRoomTimers(room.code);
@@ -1309,6 +1337,45 @@ export class LiveRoomManager {
         } else {
           this.beginMusicRound(room, mIdx, nowMs);
         }
+        break;
+      }
+
+      case 'finish_music_quiz': {
+        if ((room.mode ?? 'geo') !== 'music' || room.phase === 'lobby' || room.phase === 'finished') {
+          throw new LiveHttpError(409, 'Can only finish an active music quiz');
+        }
+        const mIdx = room.musicRoundIndex ?? 0;
+        const tracks = room.musicTracks ?? [];
+        const isCurrentCompleted = room.phase === 'reveal' || room.phase === 'leaderboard';
+        if (!isCurrentCompleted && mIdx <= 0) {
+          throw new LiveHttpError(409, 'Complete at least one track before finishing early');
+        }
+
+        this.clearRoomTimers(room.code);
+        const keepCount = isCurrentCompleted ? Math.min(tracks.length, mIdx + 1) : mIdx;
+        if (room.musicRounds) {
+          for (const k of Object.keys(room.musicRounds)) {
+            if (Number(k) >= keepCount) delete room.musicRounds[Number(k)];
+          }
+        }
+        if (room.musicOverrides) {
+          for (const k of Object.keys(room.musicOverrides)) {
+            if (Number(k) >= keepCount) delete room.musicOverrides[Number(k)];
+          }
+        }
+        tracks.length = keepCount;
+        room.musicTracks = tracks;
+        const finalIdx = Math.max(0, keepCount - 1);
+        room.musicRoundIndex = finalIdx;
+        room.roundIndex = finalIdx;
+        room.phase = 'finished';
+        room.roundStartedAt = null;
+        room.roundEndsAt = null;
+        room.pausedAt = null;
+        room.remainingMsAtPause = null;
+        room.autoEndAt = null;
+        this.persist(room);
+        this.broadcast(room);
         break;
       }
 
@@ -1762,6 +1829,19 @@ export class LiveRoomManager {
         snapshot.musicCurrentTrack = publicTrack;
       } else {
         snapshot.musicCurrentTrack = null;
+      }
+
+      if (role === 'host') {
+        snapshot.musicHostTracks = tracks.map((tr, idx) => ({
+          id: tr.id,
+          index: idx,
+          title: tr.title,
+          artist: tr.artist,
+          part1File: tr.part1File,
+          part2File: tr.part2File,
+          ...(tr.note ? { note: tr.note } : {}),
+          ...(tr.imageUrl ? { imageUrl: tr.imageUrl } : {}),
+        }));
       }
 
       if (

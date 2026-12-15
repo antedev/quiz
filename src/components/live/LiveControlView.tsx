@@ -1,12 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  Check,
   Clock,
   Dices,
   ExternalLink,
   Globe,
   ListChecks,
   Music,
+  Pencil,
+  Shuffle,
   SlidersHorizontal,
   Sparkles,
   Tv,
@@ -58,6 +63,7 @@ interface LiveControlViewProps {
 }
 
 type QuestionSource = 'filters' | 'custom';
+type LibraryMusicTrack = MusicTrack & { enabled: boolean; isCustom?: boolean };
 
 const ROUND_COUNT_OPTIONS = [5, 8, 10, 12, 15] as const;
 
@@ -78,7 +84,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
 
   // Skapa nytt live-rum
   const [quizMode, setQuizMode] = useState<'geo' | 'music'>('geo');
-  const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([]);
+  const [musicTracks, setMusicTracks] = useState<LibraryMusicTrack[]>([]);
+  const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [musicLoading, setMusicLoading] = useState(false);
   const [missingAudioUrls, setMissingAudioUrls] = useState<Record<string, boolean>>({});
   const [roomName, setRoomName] = useState('');
@@ -204,7 +211,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
     if (quizMode !== 'music' || musicTracks.length > 0) return;
     setMusicLoading(true);
     fetchDefaultMusicTracks()
-      .then((tracks) => setMusicTracks(tracks))
+      .then((tracks) => setMusicTracks(tracks.map((t) => ({ ...t, enabled: true }))))
       .catch(() => {})
       .finally(() => setMusicLoading(false));
   }, [quizMode, musicTracks.length]);
@@ -212,9 +219,15 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   const handleCreateRoom = async () => {
     setCreateError(null);
     if (quizMode === 'music') {
-      const validTracks = musicTracks.filter((t) => t.title.trim() && t.artist.trim());
+      const validTracks: MusicTrack[] = musicTracks
+        .filter((t) => t.enabled && t.title.trim() && t.artist.trim())
+        .map(({ enabled: _enabled, isCustom: _isCustom, ...rest }) => rest);
       if (validTracks.length === 0) {
-        setCreateError(isSv ? 'Lägg till minst en låt med titel och artist.' : 'Add at least one track with title and artist.');
+        setCreateError(
+          isSv
+            ? 'Välj minst en låt (med titel och artist) i låtbiblioteket.'
+            : 'Select at least one track (with title and artist) from the library.'
+        );
         return;
       }
       setCreating(true);
@@ -479,36 +492,108 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
           {quizMode === 'music' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                  {isSv ? `Låtlista (${musicTracks.length} låtar)` : `Tracklist (${musicTracks.length} tracks)`}
+                <label style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
+                  {(() => {
+                    const selectedCount = musicTracks.filter((t) => t.enabled).length;
+                    return isSv
+                      ? `Låtbibliotek · ${selectedCount} av ${musicTracks.length} valda`
+                      : `Song Library · ${selectedCount} of ${musicTracks.length} selected`;
+                  })()}
                 </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setMusicTracks((prev) => [
-                      ...prev,
-                      {
-                        id: `track-${String(prev.length + 1).padStart(2, '0')}`,
-                        title: '',
-                        artist: '',
-                        part1File: `${prev.length + 1}A.mp3`,
-                        part2File: `${prev.length + 1}B.mp3`,
-                      },
-                    ])
-                  }
-                  style={{
-                    padding: '5px 10px',
-                    borderRadius: '8px',
-                    border: '1px solid #c4b5fd',
-                    background: '#f5f3ff',
-                    color: '#5b21b6',
-                    fontWeight: 800,
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  + {isSv ? 'Lägg till låt' : 'Add Track'}
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setMusicTracks((prev) => prev.map((t) => ({ ...t, enabled: true })))}
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: '7px',
+                      border: '1px solid #cbd5e1',
+                      background: '#fff',
+                      color: '#334155',
+                      fontWeight: 700,
+                      fontSize: '0.74rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isSv ? 'Välj alla' : 'Select all'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMusicTracks((prev) => prev.map((t) => ({ ...t, enabled: false })))}
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: '7px',
+                      border: '1px solid #cbd5e1',
+                      background: '#fff',
+                      color: '#64748b',
+                      fontWeight: 700,
+                      fontSize: '0.74rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isSv ? 'Avmarkera' : 'Clear'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMusicTracks((prev) => {
+                        const copy = [...prev];
+                        for (let i = copy.length - 1; i > 0; i--) {
+                          const j = Math.floor(Math.random() * (i + 1));
+                          [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+                        }
+                        return copy;
+                      })
+                    }
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: '7px',
+                      border: '1px solid #cbd5e1',
+                      background: '#fff',
+                      color: '#334155',
+                      fontWeight: 700,
+                      fontSize: '0.74rem',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <Shuffle size={12} />
+                    {isSv ? 'Slumpa' : 'Shuffle'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newId = `custom-${Date.now()}`;
+                      setMusicTracks((prev) => [
+                        ...prev,
+                        {
+                          id: newId,
+                          title: '',
+                          artist: '',
+                          part1File: '',
+                          part2File: '',
+                          enabled: true,
+                          isCustom: true,
+                        },
+                      ]);
+                      setEditingTrackId(newId);
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '7px',
+                      border: '1px solid #c4b5fd',
+                      background: '#f5f3ff',
+                      color: '#5b21b6',
+                      fontWeight: 800,
+                      fontSize: '0.74rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    + {isSv ? 'Lägg till egen låt' : 'Add Custom Track'}
+                  </button>
+                </div>
               </div>
               {musicLoading && (
                 <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
@@ -516,14 +601,16 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                 </div>
               )}
               {(() => {
-                const missingNames = musicTracks.flatMap((tr) => {
-                  const out: string[] = [];
-                  const u1 = resolveMusicAudioUrl(tr.part1File);
-                  const u2 = resolveMusicAudioUrl(tr.part2File);
-                  if (u1 && missingAudioUrls[u1] && tr.part1File) out.push(tr.part1File);
-                  if (u2 && missingAudioUrls[u2] && tr.part2File) out.push(tr.part2File);
-                  return out;
-                });
+                const missingNames = musicTracks
+                  .filter((tr) => tr.enabled)
+                  .flatMap((tr) => {
+                    const out: string[] = [];
+                    const u1 = resolveMusicAudioUrl(tr.part1File);
+                    const u2 = resolveMusicAudioUrl(tr.part2File);
+                    if (u1 && missingAudioUrls[u1] && tr.part1File) out.push(tr.part1File);
+                    if (u2 && missingAudioUrls[u2] && tr.part2File) out.push(tr.part2File);
+                    return out;
+                  });
                 if (missingNames.length === 0) return null;
                 return (
                   <div
@@ -539,81 +626,217 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                   >
                     ⚠️{' '}
                     {isSv
-                      ? `Saknade ljudfiler på servern (${missingNames.join(', ')}). Ta bort låten nedan eller spela via VLC/lokal MP3.`
-                      : `Missing audio files on server (${missingNames.join(', ')}). Remove the track below or play via VLC/local MP3.`}
+                      ? `Valda låtar saknar ljudfil på servern (${missingNames.join(', ')}). Avmarkera låten eller ladda via Lokal MP3.`
+                      : `Selected tracks missing audio on server (${missingNames.join(', ')}). Uncheck the track or load via Local MP3.`}
                   </div>
                 );
               })()}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '300px', overflowY: 'auto' }}>
-                {musicTracks.map((tr, idx) => {
-                  const u1 = resolveMusicAudioUrl(tr.part1File);
-                  const u2 = resolveMusicAudioUrl(tr.part2File);
-                  const miss1 = Boolean(u1 && missingAudioUrls[u1]);
-                  const miss2 = Boolean(u2 && missingAudioUrls[u2]);
-                  return (
-                  <div
-                    key={tr.id + idx}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '28px 1fr 1fr 80px 80px 30px',
-                      gap: '6px',
-                      alignItems: 'center',
-                      background: miss1 || miss2 ? '#fffbeb' : '#f8fafc',
-                      padding: '6px 8px',
-                      borderRadius: '9px',
-                      border: miss1 || miss2 ? '1px solid #f59e0b' : '1px solid #e2e8f0',
-                    }}
-                  >
-                    <span style={{ fontWeight: 800, fontSize: '0.78rem', color: '#64748b' }}>#{idx + 1}</span>
-                    <input
-                      type="text"
-                      value={tr.title}
-                      onChange={(e) =>
-                        setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
-                      }
-                      placeholder={isSv ? 'Låttitel' : 'Title'}
-                      style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                    />
-                    <input
-                      type="text"
-                      value={tr.artist}
-                      onChange={(e) =>
-                        setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, artist: e.target.value } : x)))
-                      }
-                      placeholder="Artist"
-                      style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                    />
-                    <input
-                      type="text"
-                      value={tr.part1File ?? ''}
-                      onChange={(e) =>
-                        setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, part1File: e.target.value } : x)))
-                      }
-                      placeholder="1A.mp3"
-                      title={miss1 ? (isSv ? 'Filen saknas på servern' : 'File missing on server') : undefined}
-                      style={{ padding: '5px 6px', borderRadius: '6px', border: miss1 ? '1.5px solid #dc2626' : '1px solid #cbd5e1', background: miss1 ? '#fef2f2' : '#fff', fontSize: '0.75rem', fontFamily: 'monospace' }}
-                    />
-                    <input
-                      type="text"
-                      value={tr.part2File ?? ''}
-                      onChange={(e) =>
-                        setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, part2File: e.target.value } : x)))
-                      }
-                      placeholder="1B.mp3"
-                      title={miss2 ? (isSv ? 'Filen saknas på servern' : 'File missing on server') : undefined}
-                      style={{ padding: '5px 6px', borderRadius: '6px', border: miss2 ? '1.5px solid #dc2626' : '1px solid #cbd5e1', background: miss2 ? '#fef2f2' : '#fff', fontSize: '0.75rem', fontFamily: 'monospace' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setMusicTracks((prev) => prev.filter((_, i) => i !== idx))}
-                      style={{ border: 'none', background: 'transparent', color: '#dc2626', fontWeight: 900, cursor: 'pointer' }}
-                      title={isSv ? 'Ta bort' : 'Remove'}
-                    >
-                      ×
-                    </button>
-                  </div>
-                  );
-                })}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '360px', overflowY: 'auto' }}>
+                {(() => {
+                  let selectedSeq = 0;
+                  return musicTracks.map((tr, idx) => {
+                    if (tr.enabled) selectedSeq++;
+                    const u1 = resolveMusicAudioUrl(tr.part1File);
+                    const u2 = resolveMusicAudioUrl(tr.part2File);
+                    const miss1 = Boolean(u1 && missingAudioUrls[u1]);
+                    const miss2 = Boolean(u2 && missingAudioUrls[u2]);
+                    const hasAudioIssue = miss1 || miss2 || !tr.part1File || !tr.part2File;
+                    const isEditing = Boolean(tr.isCustom && (!tr.title.trim() || !tr.artist.trim())) || editingTrackId === tr.id;
+
+                    return (
+                      <div
+                        key={tr.id + idx}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          background: !tr.enabled ? '#f1f5f9' : miss1 || miss2 ? '#fffbeb' : '#ffffff',
+                          opacity: tr.enabled ? 1 : 0.65,
+                          padding: '7px 10px',
+                          borderRadius: '10px',
+                          border: !tr.enabled
+                            ? '1px solid #e2e8f0'
+                            : miss1 || miss2
+                              ? '1px solid #f59e0b'
+                              : '1px solid #cbd5e1',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={tr.enabled}
+                          onChange={(e) =>
+                            setMusicTracks((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, enabled: e.target.checked } : x))
+                            )
+                          }
+                          style={{ width: '16px', height: '16px', accentColor: '#7c3aed', cursor: 'pointer', flexShrink: 0 }}
+                        />
+
+                        <span style={{ width: '24px', fontWeight: 800, fontSize: '0.76rem', color: tr.enabled ? '#5b21b6' : '#94a3b8', textAlign: 'center', flexShrink: 0 }}>
+                          {tr.enabled ? `#${selectedSeq}` : '—'}
+                        </span>
+
+                        {tr.imageUrl ? (
+                          <img
+                            src={tr.imageUrl}
+                            alt={tr.artist}
+                            style={{
+                              width: '30px',
+                              height: '30px',
+                              borderRadius: '50%',
+                              objectFit: 'cover',
+                              objectPosition: 'center 20%',
+                              border: '1px solid #cbd5e1',
+                              flexShrink: 0,
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: '30px',
+                              height: '30px',
+                              borderRadius: '50%',
+                              background: '#f5f3ff',
+                              color: '#7c3aed',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <Music size={14} />
+                          </div>
+                        )}
+
+                        {isEditing ? (
+                          <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr 78px 78px auto', gap: '5px', alignItems: 'center', minWidth: 0 }}>
+                            <input
+                              type="text"
+                              value={tr.title}
+                              onChange={(e) =>
+                                setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
+                              }
+                              placeholder={isSv ? 'Låttitel' : 'Title'}
+                              style={{ padding: '4px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem', minWidth: 0 }}
+                            />
+                            <input
+                              type="text"
+                              value={tr.artist}
+                              onChange={(e) =>
+                                setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, artist: e.target.value } : x)))
+                              }
+                              placeholder="Artist"
+                              style={{ padding: '4px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem', minWidth: 0 }}
+                            />
+                            <input
+                              type="text"
+                              value={tr.part1File ?? ''}
+                              onChange={(e) =>
+                                setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, part1File: e.target.value } : x)))
+                              }
+                              placeholder="1A.mp3"
+                              style={{ padding: '4px 6px', borderRadius: '6px', border: miss1 ? '1.5px solid #dc2626' : '1px solid #cbd5e1', background: miss1 ? '#fef2f2' : '#fff', fontSize: '0.74rem', fontFamily: 'monospace', minWidth: 0 }}
+                            />
+                            <input
+                              type="text"
+                              value={tr.part2File ?? ''}
+                              onChange={(e) =>
+                                setMusicTracks((prev) => prev.map((x, i) => (i === idx ? { ...x, part2File: e.target.value } : x)))
+                              }
+                              placeholder="1B.mp3"
+                              style={{ padding: '4px 6px', borderRadius: '6px', border: miss2 ? '1.5px solid #dc2626' : '1px solid #cbd5e1', background: miss2 ? '#fef2f2' : '#fff', fontSize: '0.74rem', fontFamily: 'monospace', minWidth: 0 }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEditingTrackId(null)}
+                              title={isSv ? 'Klar' : 'Done'}
+                              style={{ border: '1px solid #86efac', background: '#dcfce7', color: '#166534', borderRadius: '6px', padding: '4px 7px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                            >
+                              <Check size={13} />
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                            <div style={{ minWidth: 0 }}>
+                              <span style={{ fontWeight: 800, fontSize: '0.86rem', color: '#0f172a' }}>{tr.title}</span>
+                              <span style={{ color: '#64748b', fontSize: '0.82rem', fontWeight: 600 }}> — {tr.artist}</span>
+                            </div>
+                            <span
+                              style={{
+                                fontSize: '0.7rem',
+                                fontWeight: 800,
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: hasAudioIssue ? '#fef3c7' : '#dcfce7',
+                                color: hasAudioIssue ? '#92400e' : '#166534',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {hasAudioIssue
+                                ? isSv
+                                  ? `⚠️ Saknar ${[miss1 || !tr.part1File ? tr.part1File || 'Intro' : '', miss2 || !tr.part2File ? tr.part2File || 'Refräng' : ''].filter(Boolean).join('/')}`
+                                  : '⚠️ Missing MP3'
+                                : `✓ ${tr.part1File} / ${tr.part2File}`}
+                            </span>
+                          </div>
+                        )}
+
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() =>
+                              setMusicTracks((prev) => {
+                                if (idx === 0) return prev;
+                                const copy = [...prev];
+                                [copy[idx - 1], copy[idx]] = [copy[idx]!, copy[idx - 1]!];
+                                return copy;
+                              })
+                            }
+                            title={isSv ? 'Flytta upp' : 'Move up'}
+                            style={{ border: '1px solid #e2e8f0', background: '#fff', color: idx === 0 ? '#cbd5e1' : '#475569', borderRadius: '6px', padding: '3px', cursor: idx === 0 ? 'default' : 'pointer', display: 'inline-flex' }}
+                          >
+                            <ArrowUp size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === musicTracks.length - 1}
+                            onClick={() =>
+                              setMusicTracks((prev) => {
+                                if (idx === prev.length - 1) return prev;
+                                const copy = [...prev];
+                                [copy[idx], copy[idx + 1]] = [copy[idx + 1]!, copy[idx]!];
+                                return copy;
+                              })
+                            }
+                            title={isSv ? 'Flytta ner' : 'Move down'}
+                            style={{ border: '1px solid #e2e8f0', background: '#fff', color: idx === musicTracks.length - 1 ? '#cbd5e1' : '#475569', borderRadius: '6px', padding: '3px', cursor: idx === musicTracks.length - 1 ? 'default' : 'pointer', display: 'inline-flex' }}
+                          >
+                            <ArrowDown size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingTrackId((cur) => (cur === tr.id ? null : tr.id))}
+                            title={isSv ? 'Redigera' : 'Edit'}
+                            style={{ border: '1px solid #e2e8f0', background: isEditing ? '#eff6ff' : '#fff', color: isEditing ? '#2563eb' : '#64748b', borderRadius: '6px', padding: '3px', cursor: 'pointer', display: 'inline-flex' }}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          {tr.isCustom && (
+                            <button
+                              type="button"
+                              onClick={() => setMusicTracks((prev) => prev.filter((_, i) => i !== idx))}
+                              style={{ border: 'none', background: 'transparent', color: '#dc2626', fontWeight: 900, cursor: 'pointer', padding: '2px 4px' }}
+                              title={isSv ? 'Ta bort' : 'Remove'}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
               </div>
             </div>
           ) : (

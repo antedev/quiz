@@ -542,4 +542,84 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       store.close();
     }
   });
+
+  it('exposes musicHostTracks only to host, supports skipping upcoming tracks, and supports finish_music_quiz early', async () => {
+    const store = new QuizStore(':memory:');
+    const handler = createApiHandler(store, {
+      autoEndDelayMs: 10,
+      writesPerHour: 1000,
+    });
+    const server = http.createServer(handler);
+    await new Promise<void>((res) => server.listen(0, '127.0.0.1', () => res()));
+
+    try {
+      const tracks: MusicTrack[] = [
+        { id: 'm1', title: 'Track 1', artist: 'Artist 1' },
+        { id: 'm2', title: 'Track 2', artist: 'Artist 2' },
+        { id: 'm3', title: 'Track 3', artist: 'Artist 3' },
+      ];
+      const createRes = await makeRequest(server, 'POST', '/api/live/rooms', {
+        mode: 'music',
+        name: 'Queue & Finish Test',
+        musicTracks: tracks,
+      });
+      const { code, hostToken } = createRes.body;
+      const j1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Alpha' });
+
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start' }, { 'X-Live-Token': hostToken });
+
+      // musicHostTracks is host-only
+      const hostSnap = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=host`, undefined, { 'X-Live-Token': hostToken });
+      const screenSnap = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=screen`);
+      const teamSnap = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=team`, undefined, { 'X-Live-Token': j1.body.teamToken });
+      expect(hostSnap.body.musicHostTracks).toHaveLength(3);
+      expect(screenSnap.body.musicHostTracks).toBeUndefined();
+      expect(teamSnap.body.musicHostTracks).toBeUndefined();
+
+      // Skip upcoming Track 2 (index 1) while on Track 1 (index 0)
+      const skipUpcoming = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'skip_music_track', trackIndex: 1 },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(skipUpcoming.status).toBe(200);
+      expect(skipUpcoming.body.phase).toBe('music_part1');
+      expect(skipUpcoming.body.musicTotalTracks).toBe(2);
+      expect(skipUpcoming.body.musicHostTracks.map((t: any) => t.id)).toEqual(['m1', 'm3']);
+
+      // Complete Track 1 -> leaderboard, then finish_music_quiz early before Track 3
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: 'Artist 1', title: 'Track 1' }, { 'X-Live-Token': j1.body.teamToken });
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'lock_music_round' }, { 'X-Live-Token': hostToken });
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'reveal_music_round' }, { 'X-Live-Token': hostToken });
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'show_leaderboard' }, { 'X-Live-Token': hostToken });
+
+      // Cannot skip completed track 0
+      const skipCompleted = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'skip_music_track', trackIndex: -1 },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(skipCompleted.status).toBe(400);
+
+      const finishEarly = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'finish_music_quiz' },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(finishEarly.status).toBe(200);
+      expect(finishEarly.body.phase).toBe('finished');
+      expect(finishEarly.body.musicTotalTracks).toBe(1);
+      expect(finishEarly.body.teams[0].totalScore).toBe(1000);
+    } finally {
+      handler.dispose();
+      await new Promise<void>((res) => server.close(() => res()));
+      store.close();
+    }
+  });
 });

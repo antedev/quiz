@@ -3,6 +3,10 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
+  ChevronUp,
+  Flag,
+  ListMusic,
   Lock,
   Music,
   Play,
@@ -146,6 +150,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
 
   const [boardView, setBoardView] = useState<BoardViewMode>('grouped');
   const [confirmSkipTrack, setConfirmSkipTrack] = useState(false);
+  const [showTrackQueue, setShowTrackQueue] = useState(false);
+  const [confirmFinishEarly, setConfirmFinishEarly] = useState(false);
   const prevPhaseRef = useRef(snapshot.phase);
   const [forwardGuardActive, setForwardGuardActive] = useState(false);
 
@@ -960,53 +966,215 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
             </div>
           </div>
 
-          {(snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && (
+          {(snapshot.phase === 'music_part1' ||
+            snapshot.phase === 'music_part2' ||
+            snapshot.phase === 'music_grading' ||
+            ((snapshot.phase === 'reveal' || snapshot.phase === 'leaderboard') && trackIdx + 1 < total)) && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              {confirmSkipTrack ? (
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 8px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca' }}>
-                  <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#991b1b' }}>
-                    {isSv ? 'Ta bort denna låt ur quizet?' : 'Remove this track from quiz?'}
-                  </span>
+              {(snapshot.phase === 'music_part1' ||
+                snapshot.phase === 'music_part2' ||
+                snapshot.phase === 'music_grading') &&
+                (confirmSkipTrack ? (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 10px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#991b1b' }}>
+                      {isSv
+                        ? `Hoppa över "${track?.title ?? 'denna låt'}" och gå vidare?`
+                        : `Skip "${track?.title ?? 'this track'}" and move on?`}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => {
+                        setConfirmSkipTrack(false);
+                        void onAction({ action: 'skip_music_track' });
+                      }}
+                      style={{ border: 'none', background: '#dc2626', color: '#fff', borderRadius: '6px', padding: '4px 10px', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}
+                    >
+                      {isSv ? 'Ja, hoppa över' : 'Yes, skip'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSkipTrack(false)}
+                      style={{ border: '1px solid #cbd5e1', background: '#fff', color: '#475569', borderRadius: '6px', padding: '4px 9px', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {isSv ? 'Avbryt' : 'Cancel'}
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
                     disabled={actionBusy}
-                    onClick={() => {
-                      setConfirmSkipTrack(false);
-                      void onAction({ action: 'skip_music_track' });
+                    onClick={() => setConfirmSkipTrack(true)}
+                    style={{
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#475569',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      padding: '5px 11px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
                     }}
-                    style={{ border: 'none', background: '#dc2626', color: '#fff', borderRadius: '6px', padding: '3px 9px', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer' }}
                   >
-                    {isSv ? 'Ja, hoppa över' : 'Yes, skip'}
+                    <SkipForward size={13} />
+                    {isSv ? 'Hoppa över denna låt' : 'Skip this track'}
                   </button>
+                ))}
+
+              {(snapshot.phase === 'reveal' || snapshot.phase === 'leaderboard' || trackIdx > 0) &&
+                trackIdx + 1 < total &&
+                (confirmFinishEarly ? (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 10px', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fde68a', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#92400e' }}>
+                      {isSv ? 'Avsluta efter spelade låtar och visa slutresultat?' : 'End quiz now and show final results?'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => {
+                        setConfirmFinishEarly(false);
+                        void onAction({ action: 'finish_music_quiz' });
+                      }}
+                      style={{ border: 'none', background: '#b45309', color: '#fff', borderRadius: '6px', padding: '4px 10px', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}
+                    >
+                      {isSv ? 'Ja, visa slutresultat' : 'Yes, finish now'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmFinishEarly(false)}
+                      style={{ border: '1px solid #cbd5e1', background: '#fff', color: '#475569', borderRadius: '6px', padding: '4px 9px', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {isSv ? 'Avbryt' : 'Cancel'}
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirmSkipTrack(false)}
-                    style={{ border: '1px solid #cbd5e1', background: '#fff', color: '#475569', borderRadius: '6px', padding: '3px 8px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                    disabled={actionBusy}
+                    onClick={() => setConfirmFinishEarly(true)}
+                    style={{
+                      border: '1px solid #fde68a',
+                      background: '#fffbeb',
+                      color: '#92400e',
+                      borderRadius: '8px',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      padding: '5px 11px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      marginLeft: 'auto',
+                    }}
                   >
-                    {isSv ? 'Avbryt' : 'Cancel'}
+                    <Flag size={13} />
+                    {isSv ? 'Avsluta quiz nu (Slutresultat)' : 'End quiz early (Final Results)'}
                   </button>
-                </div>
-              ) : (
+                ))}
+            </div>
+          )}
+
+          {snapshot.musicHostTracks && snapshot.musicHostTracks.length > 0 && snapshot.phase !== 'finished' && (() => {
+            const queueTracks = snapshot.musicHostTracks.filter((tr) => tr.index > trackIdx);
+            return (
+              <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '8px' }}>
                 <button
                   type="button"
-                  disabled={actionBusy}
-                  onClick={() => setConfirmSkipTrack(true)}
+                  onClick={() => setShowTrackQueue((v) => !v)}
                   style={{
                     border: 'none',
                     background: 'transparent',
-                    color: '#94a3b8',
-                    fontSize: '0.76rem',
-                    fontWeight: 700,
-                    textDecoration: 'underline',
+                    color: '#475569',
+                    fontSize: '0.78rem',
+                    fontWeight: 800,
                     cursor: 'pointer',
-                    padding: '2px 4px',
+                    padding: '2px 0',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
                   }}
                 >
-                  {isSv ? 'Hoppa över låt (trasig/saknad fil)' : 'Skip track (broken/missing audio)'}
+                  <ListMusic size={14} style={{ color: '#7c3aed' }} />
+                  <span>
+                    {isSv
+                      ? `Kommande låtar (${queueTracks.length} kvar i kön)`
+                      : `Upcoming tracks (${queueTracks.length} remaining)`}
+                  </span>
+                  {showTrackQueue ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
-              )}
-            </div>
-          )}
+
+                {showTrackQueue && (
+                  <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '220px', overflowY: 'auto' }}>
+                    {queueTracks.length === 0 ? (
+                      <div style={{ fontSize: '0.78rem', color: '#94a3b8', fontStyle: 'italic' }}>
+                        {isSv ? 'Inga fler låtar i kön efter denna.' : 'No more tracks in queue after this one.'}
+                      </div>
+                    ) : (
+                      queueTracks.map((tr) => (
+                        <div
+                          key={tr.id + tr.index}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '6px 10px',
+                            borderRadius: '9px',
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#7c3aed', width: '24px', flexShrink: 0 }}>
+                              #{tr.index + 1}
+                            </span>
+                            {tr.imageUrl && (
+                              <img
+                                src={tr.imageUrl}
+                                alt={tr.artist ?? ''}
+                                style={{
+                                  width: '26px',
+                                  height: '26px',
+                                  borderRadius: '50%',
+                                  objectFit: 'cover',
+                                  objectPosition: 'center 20%',
+                                  flexShrink: 0,
+                                }}
+                              />
+                            )}
+                            <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {tr.title} <span style={{ color: '#64748b', fontWeight: 600 }}>— {tr.artist}</span>
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => void onAction({ action: 'skip_music_track', trackIndex: tr.index })}
+                            style={{
+                              padding: '3px 9px',
+                              borderRadius: '6px',
+                              border: '1px solid #fca5a5',
+                              background: '#fef2f2',
+                              color: '#b91c1c',
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              cursor: actionBusy ? 'not-allowed' : 'pointer',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {isSv ? 'Hoppa över' : 'Skip'}
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 

@@ -239,6 +239,7 @@ export interface LiveRoomSnapshot {
   musicTrackIndex?: number;
   musicTotalTracks?: number;
   musicCurrentTrack?: MusicTrackPublic | null;
+  musicHostTracks?: MusicTrackPublic[];
   musicTeamStatuses?: MusicTeamStatusPublic[];
   musicGradingTeams?: MusicGradingTeamRow[];
   musicSelfAnswer?: MusicTeamRoundAnswer;
@@ -295,10 +296,12 @@ export interface HostActionRequest {
     | 'grade_music_text'
     | 'reveal_music_round'
     | 'skip_music_track'
+    | 'finish_music_quiz'
     | 'set_music_phase'
     | 'switch_to_music';
   teamId?: string;
   seconds?: number;
+  trackIndex?: number;
   field?: 'artist' | 'title';
   grade?: MusicFieldGrade;
   phase?: 'music_part1' | 'music_part2' | 'music_grading' | 'reveal' | 'leaderboard';
