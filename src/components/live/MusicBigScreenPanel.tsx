@@ -356,71 +356,125 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
           </div>
 
           {snapshot.musicGradingTeams && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: '14px' }}>
-              {snapshot.musicGradingTeams.map((row) => (
-                <div
-                  key={row.teamId}
-                  style={{
-                    background: 'rgba(255,255,255,0.08)',
-                    borderTop: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
-                    borderRight: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
-                    borderBottom: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
-                    borderLeft: `6px solid ${row.teamColor}`,
-                    borderRadius: '16px',
-                    padding: '16px 18px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontWeight: 900, fontSize: '1.2rem' }}>{row.teamName}</span>
-                    <span style={{ fontWeight: 900, fontSize: '1.3rem', color: row.totalScore > 0 ? '#86efac' : '#94a3b8' }}>
-                      +{row.totalScore} p
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.86rem' }}>
-                    <span
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: '8px',
-                        background:
-                          row.artistGrade === 'part1'
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '14px' }}>
+              {snapshot.musicGradingTeams.map((row) => {
+                const artistText =
+                  row.part1Artist && row.part2Artist && row.part1Artist !== row.part2Artist
+                    ? `${row.part1Artist} → ${row.part2Artist}`
+                    : row.part2Artist || row.part1Artist || '';
+                const titleText =
+                  row.part1Title && row.part2Title && row.part1Title !== row.part2Title
+                    ? `${row.part1Title} → ${row.part2Title}`
+                    : row.part2Title || row.part1Title || '';
+
+                const fields = [
+                  {
+                    key: 'artist',
+                    icon: '🎤',
+                    label: 'Artist',
+                    text: artistText,
+                    grade: row.artistGrade,
+                    speedBonus: row.artistSpeedBonus,
+                    speedRank: row.artistSpeedRank ?? null,
+                  },
+                  {
+                    key: 'title',
+                    icon: '🎵',
+                    label: isSv ? 'Låttitel' : 'Title',
+                    text: titleText,
+                    grade: row.titleGrade,
+                    speedBonus: row.titleSpeedBonus,
+                    speedRank: row.titleSpeedRank ?? null,
+                  },
+                ] as const;
+
+                return (
+                  <div
+                    key={row.teamId}
+                    style={{
+                      background: 'rgba(255,255,255,0.08)',
+                      borderTop: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
+                      borderRight: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
+                      borderBottom: row.totalScore > 0 ? '1.5px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(255,255,255,0.14)',
+                      borderLeft: `6px solid ${row.teamColor}`,
+                      borderRadius: '16px',
+                      padding: '16px 18px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                      <span style={{ fontWeight: 900, fontSize: '1.22rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {row.teamName}
+                      </span>
+                      <span style={{ fontWeight: 900, fontSize: '1.3rem', color: row.totalScore > 0 ? '#86efac' : '#94a3b8', whiteSpace: 'nowrap' }}>
+                        +{row.totalScore} p
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                      {fields.map((f) => {
+                        const isRight = f.grade !== 'wrong';
+                        const badgeBg =
+                          f.grade === 'part1'
                             ? 'rgba(22, 163, 74, 0.35)'
-                            : row.artistGrade === 'part2'
+                            : f.grade === 'part2'
                               ? 'rgba(37, 99, 235, 0.35)'
-                              : 'rgba(100, 116, 139, 0.3)',
-                        fontWeight: 700,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      🎤 Artist: {row.artistGrade === 'part1' ? 'Intro' : row.artistGrade === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong')}
-                      {row.artistSpeedBonus > 0
-                        ? ` (${row.artistSpeedRank ? `#${row.artistSpeedRank} ` : ''}+${row.artistSpeedBonus}⚡)`
-                        : ''}
-                    </span>
-                    <span
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: '8px',
-                        background:
-                          row.titleGrade === 'part1'
-                            ? 'rgba(22, 163, 74, 0.35)'
-                            : row.titleGrade === 'part2'
-                              ? 'rgba(37, 99, 235, 0.35)'
-                              : 'rgba(100, 116, 139, 0.3)',
-                        fontWeight: 700,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      🎵 {isSv ? 'Låttitel' : 'Title'}: {row.titleGrade === 'part1' ? 'Intro' : row.titleGrade === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong')}
-                      {row.titleSpeedBonus > 0
-                        ? ` (${row.titleSpeedRank ? `#${row.titleSpeedRank} ` : ''}+${row.titleSpeedBonus}⚡)`
-                        : ''}
-                    </span>
+                              : 'rgba(100, 116, 139, 0.3)';
+                        return (
+                          <div
+                            key={f.key}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '10px',
+                              padding: '7px 10px',
+                              borderRadius: '10px',
+                              background: 'rgba(15, 23, 42, 0.45)',
+                              border: `1px solid ${isRight ? 'rgba(134, 239, 172, 0.25)' : 'rgba(255, 255, 255, 0.08)'}`,
+                            }}
+                          >
+                            <div style={{ minWidth: 0, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <span style={{ color: '#94a3b8', fontWeight: 700 }}>
+                                {f.icon} {f.label}:{' '}
+                              </span>
+                              <span
+                                style={{
+                                  fontWeight: 800,
+                                  color: f.text ? (isRight ? '#ffffff' : '#fca5a5') : '#64748b',
+                                  fontStyle: f.text ? 'normal' : 'italic',
+                                }}
+                                title={f.text || undefined}
+                              >
+                                {f.text || (isSv ? 'Ej svarat' : 'No answer')}
+                              </span>
+                            </div>
+                            <span
+                              style={{
+                                padding: '3px 8px',
+                                borderRadius: '7px',
+                                background: badgeBg,
+                                color: isRight ? '#dcfce7' : '#cbd5e1',
+                                fontSize: '0.78rem',
+                                fontWeight: 800,
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {f.grade === 'part1' ? 'Intro' : f.grade === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong')}
+                              {f.speedBonus > 0
+                                ? ` (${f.speedRank ? `#${f.speedRank} ` : ''}+${f.speedBonus}⚡)`
+                                : ''}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
