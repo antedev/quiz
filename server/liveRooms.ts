@@ -35,6 +35,7 @@ import {
   type LiveHighlightStats,
   type LiveHostTeamDetail,
   type LiveMode,
+  type LiveMusicActivityMeta,
   type LivePhase,
   type LiveRole,
   type LiveRoomPublicInfo,
@@ -466,11 +467,13 @@ export class LiveRoomManager {
     room: StoredRoom,
     team: StoredTeam,
     type: LiveActivityEvent['type'],
-    detail?: string
+    detail?: string,
+    hostMusicMeta?: LiveMusicActivityMeta
   ): void {
     const nowMs = this.now();
     const elapsedMs =
-      room.phase === 'question' && room.roundStartedAt !== null
+      (room.phase === 'question' || room.phase === 'music_part1' || room.phase === 'music_part2') &&
+      room.roundStartedAt !== null
         ? Math.max(0, nowMs - room.roundStartedAt - room.totalPausedMs)
         : undefined;
     const event: LiveActivityEvent = {
@@ -482,6 +485,7 @@ export class LiveRoomManager {
       teamColor: team.color,
       type,
       ...(detail !== undefined ? { detail } : {}),
+      ...(hostMusicMeta !== undefined ? { hostMusicMeta } : {}),
     };
     room.activityFeed.unshift(event);
     if (room.activityFeed.length > 40) {
@@ -860,34 +864,38 @@ export class LiveRoomManager {
     const artist = sanitizeMusicInput(body.artist);
     const title = sanitizeMusicInput(body.title);
     const nowMs = this.now();
-    let changed = false;
+    const prevArtist = room.phase === 'music_part1' ? ans.part1Artist : ans.part2Artist || ans.part1Artist;
+    const prevTitle = room.phase === 'music_part1' ? ans.part1Title : ans.part2Title || ans.part1Title;
+    let artistChanged = false;
+    let titleChanged = false;
 
     if (room.phase === 'music_part1') {
       if (artist !== ans.part1Artist) {
         ans.part1Artist = artist;
         ans.part1ArtistAt = artist ? nowMs : null;
-        changed = true;
+        artistChanged = true;
       }
       if (title !== ans.part1Title) {
         ans.part1Title = title;
         ans.part1TitleAt = title ? nowMs : null;
-        changed = true;
+        titleChanged = true;
       }
     } else {
       const unchangedArtistFromPart1 = Boolean(ans.part1Artist) && !ans.part2Artist && artist === ans.part1Artist;
       if (!unchangedArtistFromPart1 && artist !== ans.part2Artist) {
         ans.part2Artist = artist;
         ans.part2ArtistAt = artist ? nowMs : null;
-        changed = true;
+        artistChanged = true;
       }
       const unchangedTitleFromPart1 = Boolean(ans.part1Title) && !ans.part2Title && title === ans.part1Title;
       if (!unchangedTitleFromPart1 && title !== ans.part2Title) {
         ans.part2Title = title;
         ans.part2TitleAt = title ? nowMs : null;
-        changed = true;
+        titleChanged = true;
       }
     }
 
+    const changed = artistChanged || titleChanged;
     room.musicRounds[mIdx][team.id] = ans;
 
     if (changed) {
@@ -895,7 +903,25 @@ export class LiveRoomManager {
       const hasArtist = Boolean(room.phase === 'music_part1' ? ans.part1Artist : ans.part2Artist || ans.part1Artist);
       const hasTitle = Boolean(room.phase === 'music_part1' ? ans.part1Title : ans.part2Title || ans.part1Title);
       const detail = hasArtist && hasTitle ? 'both' : hasArtist ? 'artist' : hasTitle ? 'title' : 'cleared';
-      this.pushActivity(room, team, 'music_locked', detail);
+      const hostMusicMeta: LiveMusicActivityMeta = {
+        phase: room.phase === 'music_part1' ? 'intro' : 'chorus',
+        trackNumber: mIdx + 1,
+        ...(artistChanged
+          ? {
+              artistAction: !prevArtist && artist ? 'locked' : prevArtist && !artist ? 'cleared' : 'updated',
+              ...(artist ? { artistText: artist } : {}),
+              resetArtistTime: Boolean(prevArtist && artist),
+            }
+          : {}),
+        ...(titleChanged
+          ? {
+              titleAction: !prevTitle && title ? 'locked' : prevTitle && !title ? 'cleared' : 'updated',
+              ...(title ? { titleText: title } : {}),
+              resetTitleTime: Boolean(prevTitle && title),
+            }
+          : {}),
+      };
+      this.pushActivity(room, team, 'music_locked', detail, hostMusicMeta);
       this.persist(room);
       this.broadcast(room);
     }
@@ -1205,6 +1231,32 @@ export class LiveRoomManager {
         break;
       }
 
+      case 'set_music_phase': {
+        if ((room.mode ?? 'geo') !== 'music' || room.phase === 'lobby') {
+          throw new LiveHttpError(409, 'Room is not in an active music quiz');
+        }
+        const allowedTargets = ['music_part1', 'music_part2', 'music_grading', 'reveal', 'leaderboard'] as const;
+        if (!body.phase || !allowedTargets.includes(body.phase)) {
+          throw new LiveHttpError(400, 'Invalid target music phase');
+        }
+        const total = room.musicTracks?.length ?? 0;
+        const mIdx = room.musicRoundIndex ?? 0;
+        const nextPhase: LivePhase =
+          body.phase === 'leaderboard' && mIdx + 1 >= total ? 'finished' : body.phase;
+        if (
+          nextPhase === 'music_grading' ||
+          nextPhase === 'reveal' ||
+          nextPhase === 'leaderboard' ||
+          nextPhase === 'finished'
+        ) {
+          this.evaluateAndScoreCurrentMusicRound(room);
+        }
+        room.phase = nextPhase;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
       case 'skip_music_track': {
         if (
           (room.mode ?? 'geo') !== 'music' ||
@@ -1412,6 +1464,8 @@ export class LiveRoomManager {
       let summaryFields: Partial<LiveTeamPublic> = {};
       if (showSummaryStats) {
         const roundOutcomes: Array<'solved' | 'missed'> = [];
+        const musicRoundOutcomes: Array<{ artist: MusicFieldGrade; title: MusicFieldGrade }> = [];
+        let musicHitsCount = 0;
         let runningStreak = 0;
         let bestStreak = 0;
         let totalCluesUsed = 0;
@@ -1422,6 +1476,11 @@ export class LiveRoomManager {
         for (let i = 0; i < completedCount; i++) {
           if (mode === 'music') {
             const mr = room.musicRounds?.[i]?.[team.id];
+            const artistGrade: MusicFieldGrade = mr?.artistGrade ?? 'wrong';
+            const titleGrade: MusicFieldGrade = mr?.titleGrade ?? 'wrong';
+            musicRoundOutcomes.push({ artist: artistGrade, title: titleGrade });
+            if (artistGrade !== 'wrong') musicHitsCount++;
+            if (titleGrade !== 'wrong') musicHitsCount++;
             const isSolved = (mr?.totalScore ?? 0) > 0;
             roundOutcomes.push(isSolved ? 'solved' : 'missed');
             if (isSolved) {
@@ -1451,6 +1510,7 @@ export class LiveRoomManager {
 
         summaryFields = {
           roundOutcomes,
+          ...(mode === 'music' ? { musicRoundOutcomes, musicHitsCount } : {}),
           currentStreak: runningStreak,
           bestStreak,
           totalCluesUsed,
@@ -1600,9 +1660,12 @@ export class LiveRoomManager {
         .filter((ev) => ev.type !== 'joined' && ev.type !== 'kicked')
         .slice(0, 30)
         .map((ev) => {
-          if (ev.type === 'clue' || ev.type === 'music_locked') return ev;
+          const { hostMusicMeta: _hostOnly, ...withoutHostMeta } = ev;
+          if (withoutHostMeta.type === 'clue' || withoutHostMeta.type === 'music_locked') {
+            return withoutHostMeta;
+          }
           // Dölj gissad person och exakt poäng i skärmens flöde för att undvika spoilers
-          const { detail: _omitted, ...safe } = ev;
+          const { detail: _omitted, ...safe } = withoutHostMeta;
           return safe;
         });
     }
@@ -1749,6 +1812,8 @@ export class LiveRoomManager {
             titleSpeedLost: isMusicSpeedBonusLost(ans.part1Title, ans.titleGrade),
             artistSpeedBonus: ans.artistSpeedBonus,
             titleSpeedBonus: ans.titleSpeedBonus,
+            artistSpeedRank: ans.artistSpeedRank ?? null,
+            titleSpeedRank: ans.titleSpeedRank ?? null,
             baseScore: ans.baseScore,
             totalScore: ans.totalScore,
           };

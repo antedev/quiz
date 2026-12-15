@@ -41,6 +41,8 @@ export interface MusicTeamRoundAnswer {
   manualTitleGrade?: MusicFieldGrade;
   artistSpeedBonus: number;
   titleSpeedBonus: number;
+  artistSpeedRank?: number | null;
+  titleSpeedRank?: number | null;
   baseScore: number;
   totalScore: number;
 }
@@ -86,6 +88,8 @@ export interface MusicGradingTeamRow {
   titleSpeedLost: boolean;
   artistSpeedBonus: number;
   titleSpeedBonus: number;
+  artistSpeedRank?: number | null;
+  titleSpeedRank?: number | null;
   baseScore: number;
   totalScore: number;
 }
@@ -127,6 +131,8 @@ export function createEmptyMusicAnswer(): MusicTeamRoundAnswer {
     titleGrade: 'wrong',
     artistSpeedBonus: 0,
     titleSpeedBonus: 0,
+    artistSpeedRank: null,
+    titleSpeedRank: null,
     baseScore: 0,
     totalScore: 0,
   };
@@ -338,6 +344,8 @@ export function scoreMusicRound(
   for (const { answer } of entries) {
     answer.artistSpeedBonus = 0;
     answer.titleSpeedBonus = 0;
+    answer.artistSpeedRank = null;
+    answer.titleSpeedRank = null;
   }
 
   // Ranking-snabbhetsbonus för Artist
@@ -359,6 +367,7 @@ export function scoreMusicRound(
     .sort((a, b) => a.ts - b.ts || a.idx - b.idx);
 
   eligibleArtists.forEach((item, rankIdx) => {
+    item.answer.artistSpeedRank = rankIdx + 1;
     item.answer.artistSpeedBonus = Math.max(
       0,
       MUSIC_SPEED_BONUS_START - rankIdx * MUSIC_SPEED_BONUS_STEP
@@ -384,6 +393,7 @@ export function scoreMusicRound(
     .sort((a, b) => a.ts - b.ts || a.idx - b.idx);
 
   eligibleTitles.forEach((item, rankIdx) => {
+    item.answer.titleSpeedRank = rankIdx + 1;
     item.answer.titleSpeedBonus = Math.max(
       0,
       MUSIC_SPEED_BONUS_START - rankIdx * MUSIC_SPEED_BONUS_STEP
@@ -409,6 +419,24 @@ export function scoreMusicRound(
     answer.baseScore = artistBase + titleBase + combo;
     answer.totalScore = answer.baseScore + answer.artistSpeedBonus + answer.titleSpeedBonus;
   }
+}
+
+export function formatMusicOrdinal(rank: number, isSv: boolean): string {
+  const n = Math.max(1, Math.floor(rank));
+  if (isSv) {
+    const mod100 = n % 100;
+    const mod10 = n % 10;
+    return (mod10 === 1 || mod10 === 2) && mod100 !== 11 && mod100 !== 12
+      ? `${n}:a`
+      : `${n}:e`;
+  }
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const mod10 = n % 10;
+  if (mod10 === 1) return `${n}st`;
+  if (mod10 === 2) return `${n}nd`;
+  if (mod10 === 3) return `${n}rd`;
+  return `${n}th`;
 }
 
 export function resolveMusicAudioUrl(file: string | undefined): string | null {

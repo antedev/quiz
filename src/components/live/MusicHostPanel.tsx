@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   Lock,
   Music,
   Play,
-  RotateCcw,
   SkipForward,
   Square,
   Trophy,
@@ -28,12 +28,28 @@ interface MusicHostPanelProps {
 
 type BoardViewMode = 'grouped' | 'teams';
 
+interface AnswerGroupTeam {
+  name: string;
+  color: string;
+  part: 'Intro' | 'Refräng';
+  speedRank: number | null;
+  speedBonus: number;
+  speedLost: boolean;
+  lockedAt: number | null;
+}
+
 interface AnswerGroupItem {
   norm: string;
   displayText: string;
   approved: boolean;
   isFuzzy: boolean;
-  teams: Array<{ name: string; part: 'Intro' | 'Refräng' }>;
+  teams: AnswerGroupTeam[];
+}
+
+function formatRelativeLockTime(lockedAt: number | null, roundStartedAt: number | null): string | null {
+  if (!lockedAt || !roundStartedAt) return null;
+  const sec = Math.max(0, Math.round((lockedAt - roundStartedAt) / 1000));
+  return formatAudioTime(sec);
 }
 
 function formatAudioTime(sec: number): string {
@@ -62,10 +78,27 @@ function buildAnswerGroups(
     const grade = field === 'artist' ? r.artistGrade : r.titleGrade;
     const isApproved = grade !== 'wrong';
     const part: 'Intro' | 'Refräng' = grade === 'part1' || (!p2 && Boolean(p1)) ? 'Intro' : 'Refräng';
+    const speedRank = (field === 'artist' ? r.artistSpeedRank : r.titleSpeedRank) ?? null;
+    const speedBonus = field === 'artist' ? r.artistSpeedBonus : r.titleSpeedBonus;
+    const speedLost = field === 'artist' ? r.artistSpeedLost : r.titleSpeedLost;
+    const lockedAt =
+      part === 'Intro'
+        ? (field === 'artist' ? r.part1ArtistAt : r.part1TitleAt)
+        : (field === 'artist' ? r.part2ArtistAt ?? r.part1ArtistAt : r.part2TitleAt ?? r.part1TitleAt);
+
+    const teamInfo: AnswerGroupTeam = {
+      name: r.teamName,
+      color: r.teamColor,
+      part,
+      speedRank,
+      speedBonus,
+      speedLost,
+      lockedAt,
+    };
 
     const existing = map.get(norm);
     if (existing) {
-      existing.teams.push({ name: r.teamName, part });
+      existing.teams.push(teamInfo);
       if (isApproved) existing.approved = true;
     } else {
       map.set(norm, {
@@ -73,12 +106,18 @@ function buildAnswerGroups(
         displayText: effective,
         approved: isApproved,
         isFuzzy: isApproved && norm !== targetNorm,
-        teams: [{ name: r.teamName, part }],
+        teams: [teamInfo],
       });
     }
   }
 
-  // Sortera: 1) Fel/ogodkända överst, 2) Fuzzy-matchade, 3) Exakta längst ner
+  for (const item of map.values()) {
+    item.teams.sort(
+      (a, b) => (a.lockedAt ?? Number.MAX_SAFE_INTEGER) - (b.lockedAt ?? Number.MAX_SAFE_INTEGER)
+    );
+  }
+
+  // Sortera: 1) Fel/ogodkända överst, 2) Nära-matchade, 3) Exakta längst ner
   return [...map.values()].sort((a, b) => {
     const rank = (x: AnswerGroupItem) => (!x.approved ? 0 : x.isFuzzy ? 1 : 2);
     const diff = rank(a) - rank(b);
@@ -107,6 +146,21 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
 
   const [boardView, setBoardView] = useState<BoardViewMode>('grouped');
   const [confirmSkipTrack, setConfirmSkipTrack] = useState(false);
+  const prevPhaseRef = useRef(snapshot.phase);
+  const [forwardGuardActive, setForwardGuardActive] = useState(false);
+
+  useEffect(() => {
+    const order = ['music_part1', 'music_part2', 'music_grading', 'reveal', 'leaderboard', 'finished'];
+    const prevIdx = order.indexOf(prevPhaseRef.current);
+    const nextIdx = order.indexOf(snapshot.phase);
+    prevPhaseRef.current = snapshot.phase;
+    if (prevIdx !== -1 && nextIdx > prevIdx) {
+      setForwardGuardActive(true);
+      const timer = setTimeout(() => setForwardGuardActive(false), 1200);
+      return () => clearTimeout(timer);
+    }
+    setForwardGuardActive(false);
+  }, [snapshot.phase]);
 
   const part1Src =
     (track?.part1File && localAudioUrls[track.part1File]) ||
@@ -196,14 +250,36 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
   };
 
   const steps = [
-    { key: 'music_part1', label: isSv ? '1. Intro' : '1. Intro' },
-    { key: 'music_part2', label: isSv ? '2. Refräng' : '2. Chorus' },
-    { key: 'music_grading', label: isSv ? '3. Rätta' : '3. Grade' },
-    { key: 'reveal', label: isSv ? '4. Facit' : '4. Reveal' },
-    { key: 'leaderboard', label: isSv ? '5. Ställning' : '5. Standings' },
-  ] as const;
+    { key: 'music_part1' as const, label: isSv ? '1. Intro' : '1. Intro' },
+    { key: 'music_part2' as const, label: isSv ? '2. Refräng' : '2. Chorus' },
+    { key: 'music_grading' as const, label: isSv ? '3. Rätta' : '3. Grade' },
+    { key: 'reveal' as const, label: isSv ? '4. Facit' : '4. Reveal' },
+    {
+      key: 'leaderboard' as const,
+      label:
+        trackIdx + 1 >= total
+          ? isSv ? '5. Slutresultat' : '5. Final'
+          : isSv ? '5. Ställning' : '5. Standings',
+    },
+  ];
 
-  const activeStepIdx = steps.findIndex((s) => s.key === snapshot.phase);
+  const activeStepIdx =
+    snapshot.phase === 'finished' ? 4 : steps.findIndex((s) => s.key === snapshot.phase);
+  const prevPhaseMap: Partial<Record<typeof snapshot.phase, 'music_part1' | 'music_part2' | 'music_grading' | 'reveal'>> = {
+    music_part2: 'music_part1',
+    music_grading: 'music_part2',
+    reveal: 'music_grading',
+    leaderboard: 'reveal',
+    finished: 'reveal',
+  };
+  const prevStepTarget = prevPhaseMap[snapshot.phase];
+  const isFlowPhase =
+    snapshot.phase === 'music_part1' ||
+    snapshot.phase === 'music_part2' ||
+    snapshot.phase === 'music_grading' ||
+    snapshot.phase === 'reveal' ||
+    snapshot.phase === 'leaderboard' ||
+    snapshot.phase === 'finished';
   const showLiveBoard =
     snapshot.phase === 'music_part1' ||
     snapshot.phase === 'music_part2' ||
@@ -275,15 +351,19 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
         boxShadow: 'var(--shadow-sm)',
       }}
     >
-      {/* 5-stegs förloppsindikator */}
-      {snapshot.phase !== 'lobby' && snapshot.phase !== 'finished' && (
+      {/* 5-stegs förloppsindikator (klickbar för att hoppa fram/tillbaka) */}
+      {snapshot.phase !== 'lobby' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '6px' }}>
           {steps.map((st, idx) => {
             const isDone = activeStepIdx > idx;
             const isActive = activeStepIdx === idx;
             return (
-              <div
+              <button
                 key={st.key}
+                type="button"
+                disabled={actionBusy || isActive}
+                onClick={() => onAction({ action: 'set_music_phase', phase: st.key })}
+                title={isActive ? undefined : isSv ? `Gå till ${st.label}` : `Go to ${st.label}`}
                 style={{
                   padding: '7px 8px',
                   borderRadius: '9px',
@@ -291,19 +371,20 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   fontSize: '0.74rem',
                   fontWeight: 800,
                   background: isActive ? '#7c3aed' : isDone ? '#dcfce7' : '#f1f5f9',
-                  color: isActive ? '#ffffff' : isDone ? '#166534' : '#64748b',
+                  color: isActive ? '#ffffff' : isDone ? '#166534' : '#475569',
                   border: isActive
                     ? '1.5px solid #5b21b6'
                     : isDone
                       ? '1px solid #86efac'
-                      : '1px solid #e2e8f0',
+                      : '1px solid #cbd5e1',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
+                  cursor: actionBusy || isActive ? 'default' : 'pointer',
                 }}
               >
                 {isDone ? `✓ ${st.label.replace(/^\d+\.\s*/, '')}` : st.label}
-              </div>
+              </button>
             );
           })}
         </div>
@@ -371,77 +452,6 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
             )}
           </div>
         </div>
-
-        {/* Kompakt ljudreplay + primärknapp i rättningsvyn */}
-        {snapshot.phase === 'music_grading' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {track && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => (playingPart === 1 ? stopClip() : playClip(1))}
-                  style={{
-                    padding: '7px 10px',
-                    borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    background: playingPart === 1 ? '#7c3aed' : '#f8fafc',
-                    color: playingPart === 1 ? '#fff' : '#334155',
-                    fontWeight: 700,
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  {playingPart === 1 ? <Square size={12} /> : <Play size={12} />}
-                  Intro
-                </button>
-                <button
-                  type="button"
-                  onClick={() => (playingPart === 2 ? stopClip() : playClip(2))}
-                  style={{
-                    padding: '7px 10px',
-                    borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    background: playingPart === 2 ? '#7c3aed' : '#f8fafc',
-                    color: playingPart === 2 ? '#fff' : '#334155',
-                    fontWeight: 700,
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  {playingPart === 2 ? <Square size={12} /> : <Play size={12} />}
-                  {isSv ? 'Refräng' : 'Chorus'}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              disabled={actionBusy}
-              onClick={() => onAction({ action: 'reveal_music_round' })}
-              style={{
-                padding: '10px 18px',
-                borderRadius: '10px',
-                border: 'none',
-                background: '#16a34a',
-                color: '#fff',
-                fontWeight: 900,
-                fontSize: '0.9rem',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              <Check size={16} />
-              {isSv ? 'Godkänn & Visa Facit →' : 'Approve & Reveal →'}
-            </button>
-          </div>
-        )}
       </div>
 
       {/* LOBBY */}
@@ -470,154 +480,262 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
               gap: '7px',
             }}
           >
-            <Play size={17} />
-            {isSv ? 'Starta Låt 1 (Intro)' : 'Start Track 1 (Intro)'}
+            <span>{isSv ? 'Gå till Låt 1' : 'Go to Track 1'}</span>
+            <ArrowRight size={17} />
           </button>
         </div>
       )}
 
-      {/* DEL 1 & DEL 2: Steg 1 Spela -> Steg 2 Gå vidare */}
-      {(snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && track && (
+      {/* ENABLAD 2-KOLUMNS SCEN: Samma fasta plats för nästa steg genom alla 5 steg */}
+      {isFlowPhase && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px', alignItems: 'stretch' }}>
+            {/* VÄNSTER KORT: Ljud / Status */}
             <div
               style={{
                 background: '#f8fafc',
                 border: '1.5px solid #cbd5e1',
                 borderRadius: '12px',
                 padding: '14px',
+                minHeight: '148px',
                 display: 'flex',
                 flexDirection: 'column',
+                justifyContent: 'space-between',
                 gap: '10px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 900, color: '#5b21b6', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  {snapshot.phase === 'music_part1'
-                    ? isSv ? 'Steg 1 · Spela Intro / Vers' : 'Step 1 · Play Intro / Verse'
-                    : isSv ? 'Steg 1 · Spela Refräng' : 'Step 1 · Play Chorus'}
-                </span>
-                <label
-                  style={{
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    color: '#64748b',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  <Upload size={12} />
-                  {isSv ? 'Lokal MP3' : 'Local MP3'}
-                  <input
-                    type="file"
-                    accept="audio/*"
-                    multiple
-                    style={{ display: 'none' }}
-                    onChange={(e) => handleLocalFiles(e.target.files)}
-                  />
-                </label>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => playClip(snapshot.phase === 'music_part1' ? 1 : 2)}
-                  style={{
-                    flex: 1,
-                    minWidth: '180px',
-                    padding: '11px 14px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: playingPart === (snapshot.phase === 'music_part1' ? 1 : 2) ? '#7c3aed' : '#1e293b',
-                    color: '#fff',
-                    fontWeight: 800,
-                    fontSize: '0.92rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '7px',
-                  }}
-                >
-                  <Play size={16} />
-                  {snapshot.phase === 'music_part1'
-                    ? playingPart === 1
-                      ? isSv ? 'Spelar Intro...' : 'Playing Intro...'
-                      : isSv ? `Spela Intro (${track.part1File || 'Intro'})` : `Play Intro`
-                    : playingPart === 2
-                      ? isSv ? 'Spelar Refräng...' : 'Playing Chorus...'
-                      : isSv ? `Spela Refräng (${track.part2File || 'Refräng'})` : `Play Chorus`}
-                </button>
-
-                {playingPart !== null && (
-                  <button
-                    type="button"
-                    onClick={stopClip}
-                    style={{
-                      padding: '11px 13px',
-                      borderRadius: '10px',
-                      border: '1.5px solid #dc2626',
-                      background: '#fef2f2',
-                      color: '#b91c1c',
-                      fontWeight: 800,
-                      fontSize: '0.86rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                    }}
-                  >
-                    <Square size={14} />
-                    {isSv ? 'Stopp' : 'Stop'}
-                  </button>
-                )}
-              </div>
-
-              {(playingPart !== null || audioDurationSec > 0) && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ flex: 1, height: '6px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
-                    <div style={{ width: `${audioProgressPct}%`, height: '100%', background: '#7c3aed', transition: 'width 0.2s linear' }} />
+              {(snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && track ? (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ fontSize: '0.74rem', fontWeight: 900, color: '#5b21b6', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      {snapshot.phase === 'music_part1'
+                        ? isSv ? 'Steg 1 · Spela Intro / Vers' : 'Step 1 · Play Intro / Verse'
+                        : isSv ? 'Steg 1 · Spela Refräng' : 'Step 1 · Play Chorus'}
+                    </span>
+                    <label
+                      style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        color: '#64748b',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <Upload size={12} />
+                      {isSv ? 'Lokal MP3' : 'Local MP3'}
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        multiple
+                        style={{ display: 'none' }}
+                        onChange={(e) => handleLocalFiles(e.target.files)}
+                      />
+                    </label>
                   </div>
-                  <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.74rem', fontWeight: 700, color: '#475569' }}>
-                    {formatAudioTime(audioCurrentSec)} / {formatAudioTime(audioDurationSec)}
-                  </span>
-                </div>
-              )}
 
-              {snapshot.phase === 'music_part2' && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => playClip(1)}
-                    style={{
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      background: '#fff',
-                      color: '#64748b',
-                      fontSize: '0.74rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                    }}
-                  >
-                    <RotateCcw size={11} />
-                    {isSv ? 'Spela Intro igen' : 'Replay Intro'}
-                  </button>
-                </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => playClip(snapshot.phase === 'music_part1' ? 1 : 2)}
+                      style={{
+                        flex: 1,
+                        minWidth: '180px',
+                        padding: '11px 14px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: playingPart === (snapshot.phase === 'music_part1' ? 1 : 2) ? '#7c3aed' : '#1e293b',
+                        color: '#fff',
+                        fontWeight: 800,
+                        fontSize: '0.92rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '7px',
+                      }}
+                    >
+                      <Play size={16} />
+                      {snapshot.phase === 'music_part1'
+                        ? playingPart === 1
+                          ? isSv ? 'Spelar Intro...' : 'Playing Intro...'
+                          : isSv ? `Spela Intro (${track.part1File || 'Intro'})` : 'Play Intro'
+                        : playingPart === 2
+                          ? isSv ? 'Spelar Refräng...' : 'Playing Chorus...'
+                          : isSv ? `Spela Refräng (${track.part2File || 'Refräng'})` : 'Play Chorus'}
+                    </button>
+
+                    {playingPart !== null && (
+                      <button
+                        type="button"
+                        onClick={stopClip}
+                        style={{
+                          padding: '11px 13px',
+                          borderRadius: '10px',
+                          border: '1.5px solid #dc2626',
+                          background: '#fef2f2',
+                          color: '#b91c1c',
+                          fontWeight: 800,
+                          fontSize: '0.86rem',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                        }}
+                      >
+                        <Square size={14} />
+                        {isSv ? 'Stopp' : 'Stop'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: '20px' }}>
+                    <div style={{ flex: 1, height: '6px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                      <div style={{ width: `${audioProgressPct}%`, height: '100%', background: '#7c3aed', transition: 'width 0.2s linear' }} />
+                    </div>
+                    <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.74rem', fontWeight: 700, color: '#64748b', minWidth: '72px', textAlign: 'right' }}>
+                      {formatAudioTime(audioCurrentSec)} / {formatAudioTime(audioDurationSec)}
+                    </span>
+                  </div>
+                </>
+              ) : snapshot.phase === 'music_grading' ? (
+                <>
+                  <div style={{ fontSize: '0.74rem', fontWeight: 900, color: '#5b21b6', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    {isSv ? 'Rättning · Ljudkontroll' : 'Grading · Audio Replay'}
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: '#475569' }}>
+                    {isSv
+                      ? 'Granska och justera svaren nedan, klicka sedan Godkänn & Visa Facit.'
+                      : 'Review and adjust answers below, then approve to reveal.'}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    {track && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => (playingPart === 1 ? stopClip() : playClip(1))}
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1',
+                            background: playingPart === 1 ? '#7c3aed' : '#fff',
+                            color: playingPart === 1 ? '#fff' : '#334155',
+                            fontWeight: 700,
+                            fontSize: '0.8rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          {playingPart === 1 ? <Square size={12} /> : <Play size={12} />}
+                          Intro
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => (playingPart === 2 ? stopClip() : playClip(2))}
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1',
+                            background: playingPart === 2 ? '#7c3aed' : '#fff',
+                            color: playingPart === 2 ? '#fff' : '#334155',
+                            fontWeight: 700,
+                            fontSize: '0.8rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          {playingPart === 2 ? <Square size={12} /> : <Play size={12} />}
+                          {isSv ? 'Refräng' : 'Chorus'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              ) : snapshot.phase === 'reveal' ? (
+                <>
+                  <div style={{ fontSize: '0.74rem', fontWeight: 900, color: '#a16207', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    {isSv ? 'Facit visas' : 'Reveal Shown'}
+                  </div>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#334155' }}>
+                    {isSv
+                      ? 'Facit, artistporträtt och lagens poäng visas på storskärmen.'
+                      : 'Answer, portrait, and team scores are shown on the big screen.'}
+                  </div>
+                  <div>
+                    {trackIdx + 1 < total && (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => onAction({ action: 'next_round' })}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#64748b',
+                          fontWeight: 700,
+                          fontSize: '0.78rem',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: 0,
+                        }}
+                      >
+                        <SkipForward size={13} />
+                        {isSv ? 'Hoppa direkt till nästa låt' : 'Skip to next track'}
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: '0.74rem', fontWeight: 900, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    {snapshot.phase === 'finished'
+                      ? isSv ? 'Slutresultat' : 'Final Results'
+                      : isSv ? 'Ställning' : 'Standings'}
+                  </div>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#334155' }}>
+                    {snapshot.phase === 'finished'
+                      ? isSv
+                        ? 'Slutresultatet visas på storskärmen.'
+                        : 'Final standings are shown on the big screen.'
+                      : isSv
+                        ? `Totalställningen visas på storskärmen. Redo för låt ${trackIdx + 2} av ${total}?`
+                        : `Standings shown. Ready for track ${trackIdx + 2} of ${total}?`}
+                  </div>
+                  <div style={{ minHeight: '20px' }} />
+                </>
               )}
             </div>
 
+            {/* HÖGER KORT: Fast primärknapp på samma plats + Tillbaka */}
             <div
               style={{
-                background: snapshot.phase === 'music_part1' ? '#eff6ff' : '#fef2f2',
-                border: `1.5px solid ${snapshot.phase === 'music_part1' ? '#93c5fd' : '#fca5a5'}`,
+                background:
+                  snapshot.phase === 'music_part1'
+                    ? '#eff6ff'
+                    : snapshot.phase === 'music_part2'
+                      ? '#fef2f2'
+                      : snapshot.phase === 'reveal'
+                        ? '#fefce8'
+                        : '#f0fdf4',
+                border: `1.5px solid ${
+                  snapshot.phase === 'music_part1'
+                    ? '#93c5fd'
+                    : snapshot.phase === 'music_part2'
+                      ? '#fca5a5'
+                      : snapshot.phase === 'reveal'
+                        ? '#fde047'
+                        : '#86efac'
+                }`,
                 borderRadius: '12px',
                 padding: '14px',
+                minHeight: '148px',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
@@ -625,34 +743,86 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
               }}
             >
               <div>
-                <div
-                  style={{
-                    fontSize: '0.74rem',
-                    fontWeight: 900,
-                    color: snapshot.phase === 'music_part1' ? '#1d4ed8' : '#b91c1c',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                  }}
-                >
-                  {snapshot.phase === 'music_part1'
-                    ? isSv ? 'Steg 2 · När introt är klart' : 'Step 2 · After intro'
-                    : isSv ? 'Steg 2 · När alla skrivit klart' : 'Step 2 · When done writing'}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <div
+                    style={{
+                      fontSize: '0.74rem',
+                      fontWeight: 900,
+                      color:
+                        snapshot.phase === 'music_part1'
+                          ? '#1d4ed8'
+                          : snapshot.phase === 'music_part2'
+                            ? '#b91c1c'
+                            : snapshot.phase === 'reveal'
+                              ? '#a16207'
+                              : '#15803d',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
+                    {snapshot.phase === 'music_part1'
+                      ? isSv ? 'Steg 2 · När introt är klart' : 'Step 2 · After intro'
+                      : snapshot.phase === 'music_part2'
+                        ? isSv ? 'Steg 2 · När alla skrivit klart' : 'Step 2 · When done writing'
+                        : snapshot.phase === 'music_grading'
+                          ? isSv ? 'Steg 3 · Visa facit' : 'Step 3 · Reveal'
+                          : snapshot.phase === 'reveal'
+                            ? isSv ? 'Steg 4 · Nästa steg' : 'Step 4 · Next step'
+                            : isSv ? 'Steg 5 · Nästa låt' : 'Step 5 · Next track'}
+                  </div>
+
+                  {prevStepTarget && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => onAction({ action: 'set_music_phase', phase: prevStepTarget })}
+                      style={{
+                        padding: '3px 9px',
+                        borderRadius: '7px',
+                        border: '1px solid #cbd5e1',
+                        background: '#ffffff',
+                        color: '#475569',
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        cursor: actionBusy ? 'not-allowed' : 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <ArrowLeft size={12} />
+                      {isSv ? 'Tillbaka' : 'Back'}
+                    </button>
+                  )}
                 </div>
-                <div style={{ fontSize: '0.82rem', color: '#334155', marginTop: '3px' }}>
+
+                <div style={{ fontSize: '0.82rem', color: '#334155', marginTop: '4px' }}>
                   {snapshot.phase === 'music_part1'
                     ? isSv
                       ? 'Fryser Intro-svaren med tidsstämpel och öppnar för refrängen.'
                       : 'Freezes Intro answers and opens Chorus.'
-                    : isSv
-                      ? 'Låser alla inmatningsfält inför rättning & facit.'
-                      : 'Locks all inputs before grading & reveal.'}
+                    : snapshot.phase === 'music_part2'
+                      ? isSv
+                        ? 'Låser alla inmatningsfält inför rättning & facit.'
+                        : 'Locks all inputs before grading & reveal.'
+                      : snapshot.phase === 'music_grading'
+                        ? isSv
+                          ? 'Visar rätt svar, porträtt och rundpoäng på storskärmen.'
+                          : 'Shows correct answer, portrait, and round points.'
+                        : snapshot.phase === 'reveal'
+                          ? trackIdx + 1 >= total
+                            ? isSv ? 'Gå vidare till slutresultatet för hela quizet.' : 'Proceed to final quiz standings.'
+                            : isSv ? 'Visar totalställningen efter denna låt.' : 'Shows overall standings after this track.'
+                          : snapshot.phase === 'leaderboard'
+                            ? isSv ? `Öppnar låt ${trackIdx + 2} (spelar inte upp ljud automatiskt).` : `Opens track ${trackIdx + 2} (does not auto-play).`
+                            : isSv ? 'Quizet är avslutat. Du kan gå tillbaka till Facit vid behov.' : 'Quiz finished. You can step back to Reveal if needed.'}
                 </div>
               </div>
 
-              {snapshot.phase === 'music_part1' ? (
+              {snapshot.phase === 'music_part1' && (
                 <button
                   type="button"
-                  disabled={actionBusy}
+                  disabled={actionBusy || forwardGuardActive}
                   onClick={() => onAction({ action: 'start_music_part2' })}
                   style={{
                     width: '100%',
@@ -663,7 +833,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                     color: '#fff',
                     fontWeight: 900,
                     fontSize: '0.94rem',
-                    cursor: 'pointer',
+                    cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                    opacity: forwardGuardActive ? 0.65 : 1,
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -673,10 +844,12 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   <span>{isSv ? 'Lås Intro & Starta Refräng' : 'Lock Intro & Start Chorus'}</span>
                   <ArrowRight size={16} />
                 </button>
-              ) : (
+              )}
+
+              {snapshot.phase === 'music_part2' && (
                 <button
                   type="button"
-                  disabled={actionBusy}
+                  disabled={actionBusy || forwardGuardActive}
                   onClick={() => onAction({ action: 'lock_music_round' })}
                   style={{
                     width: '100%',
@@ -687,7 +860,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                     color: '#fff',
                     fontWeight: 900,
                     fontSize: '0.94rem',
-                    cursor: 'pointer',
+                    cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                    opacity: forwardGuardActive ? 0.65 : 1,
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -696,6 +870,91 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                 >
                   <Lock size={15} />
                   <span>{isSv ? 'Lås alla svar & Gå till Rättning →' : 'Lock All Answers & Grade →'}</span>
+                </button>
+              )}
+
+              {snapshot.phase === 'music_grading' && (
+                <button
+                  type="button"
+                  disabled={actionBusy || forwardGuardActive}
+                  onClick={() => onAction({ action: 'reveal_music_round' })}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#16a34a',
+                    color: '#fff',
+                    fontWeight: 900,
+                    fontSize: '0.94rem',
+                    cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                    opacity: forwardGuardActive ? 0.65 : 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                  }}
+                >
+                  <Check size={16} />
+                  <span>{isSv ? 'Godkänn & Visa Facit →' : 'Approve & Reveal →'}</span>
+                </button>
+              )}
+
+              {snapshot.phase === 'reveal' && (
+                <button
+                  type="button"
+                  disabled={actionBusy || forwardGuardActive}
+                  onClick={() => onAction({ action: 'show_leaderboard' })}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #c59b27, #9a7618)',
+                    color: '#fff',
+                    fontWeight: 900,
+                    fontSize: '0.94rem',
+                    cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                    opacity: forwardGuardActive ? 0.65 : 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                  }}
+                >
+                  <Trophy size={16} />
+                  <span>
+                    {trackIdx + 1 >= total
+                      ? isSv ? 'Visa Slutresultat →' : 'Show Final Results →'
+                      : isSv ? 'Visa Ställning →' : 'Show Standings →'}
+                  </span>
+                </button>
+              )}
+
+              {snapshot.phase === 'leaderboard' && (
+                <button
+                  type="button"
+                  disabled={actionBusy || forwardGuardActive}
+                  onClick={() => onAction({ action: 'next_round' })}
+                  style={{
+                    width: '100%',
+                    padding: '12px 16px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: '#16a34a',
+                    color: '#fff',
+                    fontWeight: 900,
+                    fontSize: '0.94rem',
+                    cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                    opacity: forwardGuardActive ? 0.65 : 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                  }}
+                >
+                  <span>{isSv ? `Gå till Låt ${trackIdx + 2}` : `Go to Track ${trackIdx + 2}`}</span>
+                  <ArrowRight size={16} />
                 </button>
               )}
             </div>
@@ -746,117 +1005,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   {isSv ? 'Hoppa över låt (trasig/saknad fil)' : 'Skip track (broken/missing audio)'}
                 </button>
               )}
-
-              {snapshot.phase === 'music_part1' && (
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => onAction({ action: 'lock_music_round' })}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#64748b',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    textDecoration: 'underline',
-                    cursor: 'pointer',
-                    padding: '2px 4px',
-                  }}
-                >
-                  {isSv ? 'Hoppa direkt till Rättning (skippa Refräng)' : 'Skip Chorus & go to Grading'}
-                </button>
-              )}
             </div>
           )}
-        </div>
-      )}
-
-      {/* FACIT & STÄLLNING */}
-      {snapshot.phase === 'reveal' && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#475569' }}>
-            {isSv
-              ? 'Facit, artistporträtt och lagens poäng visas på storskärmen.'
-              : 'Answer, portrait, and team scores are shown on the big screen.'}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              disabled={actionBusy}
-              onClick={() => onAction({ action: 'show_leaderboard' })}
-              style={{
-                padding: '12px 20px',
-                borderRadius: '11px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #c59b27, #9a7618)',
-                color: '#fff',
-                fontWeight: 900,
-                fontSize: '0.96rem',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-              }}
-            >
-              <Trophy size={16} />
-              {trackIdx + 1 >= total
-                ? isSv ? 'Visa Slutresultat →' : 'Show Final Results →'
-                : isSv ? 'Visa Ställning →' : 'Show Standings →'}
-            </button>
-            {trackIdx + 1 < total && (
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onAction({ action: 'next_round' })}
-                style={{
-                  border: 'none',
-                  background: 'transparent',
-                  color: '#64748b',
-                  fontWeight: 700,
-                  fontSize: '0.8rem',
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <SkipForward size={13} />
-                {isSv ? 'Hoppa direkt till nästa låt' : 'Skip to next track'}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {snapshot.phase === 'leaderboard' && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#475569' }}>
-            {isSv
-              ? `Totalställningen visas på storskärmen. Redo för låt ${trackIdx + 2} av ${total}?`
-              : `Standings shown. Ready for track ${trackIdx + 2} of ${total}?`}
-          </div>
-          <button
-            type="button"
-            disabled={actionBusy}
-            onClick={() => onAction({ action: 'next_round' })}
-            style={{
-              padding: '12px 22px',
-              borderRadius: '11px',
-              border: 'none',
-              background: '#16a34a',
-              color: '#fff',
-              fontWeight: 900,
-              fontSize: '0.98rem',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px',
-            }}
-          >
-            <Play size={16} />
-            {isSv ? `Starta Låt ${trackIdx + 2} (Intro) →` : `Start Track ${trackIdx + 2} (Intro) →`}
-          </button>
         </div>
       )}
 
@@ -884,8 +1034,8 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
             <div>
               <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#0f172a' }}>
                 {isSv
-                  ? `Live-rättning · ${boardData.answeredCount}/${boardData.rows.length} lag svarat (🎤 ${boardData.artistRightCount} rätt · 🎵 ${boardData.titleRightCount} rätt)`
-                  : `Live Grading · ${boardData.answeredCount}/${boardData.rows.length} answered (🎤 ${boardData.artistRightCount} · 🎵 ${boardData.titleRightCount})`}
+                  ? `Live-rättning · ${boardData.answeredCount}/${boardData.rows.length} lag svarat (Artist: ${boardData.artistRightCount} rätt · Låttitel: ${boardData.titleRightCount} rätt)`
+                  : `Live Grading · ${boardData.answeredCount}/${boardData.rows.length} answered (Artist: ${boardData.artistRightCount} · Title: ${boardData.titleRightCount})`}
               </div>
               <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
                 {isSv
@@ -910,7 +1060,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   boxShadow: boardView === 'grouped' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
                 }}
               >
-                {isSv ? 'Grupperad (snabbast)' : 'Grouped (fastest)'}
+                {isSv ? 'Grupperad' : 'Grouped'}
               </button>
               <button
                 type="button"
@@ -934,11 +1084,16 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
 
           {boardView === 'grouped' ? (
             <>
+              <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                {isSv
+                  ? 'Sorterad för snabb rättning: Fel överst → Nära match → Exakt träff'
+                  : 'Sorted for quick review: Wrong first → Close match → Exact match'}
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '12px' }}>
                 {/* Vänster: Artister */}
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span>🎤 {isSv ? 'Artister' : 'Artists'}</span>
+                    <span>🎤 Artist</span>
                     <span style={{ color: '#64748b', fontWeight: 700 }}>{isSv ? 'Facit:' : 'Key:'} {track?.artist}</span>
                   </div>
 
@@ -975,7 +1130,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                           gap: '8px',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', minWidth: 0, flex: 1 }}>
                           <span
                             style={{
                               padding: '2px 7px',
@@ -985,21 +1140,53 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                               background: g.approved ? '#16a34a' : '#dc2626',
                               color: '#fff',
                               flexShrink: 0,
+                              marginTop: '2px',
                             }}
                           >
                             {g.approved ? '✓' : '✗'}
                           </span>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                               <span>{g.displayText}</span>
                               {g.isFuzzy && (
-                                <span style={{ fontSize: '0.68rem', padding: '1px 5px', borderRadius: '999px', background: '#fef3c7', color: '#92400e' }}>
-                                  ≈
+                                <span
+                                  title={isSv ? 'Godkänd som nära matchning mot facit — klicka för att ändra' : 'Approved as close match — click to toggle'}
+                                  style={{ fontSize: '0.7rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }}
+                                >
+                                  ≈ {isSv ? 'Nära' : 'Close'}
                                 </span>
                               )}
                             </div>
-                            <div style={{ fontSize: '0.71rem', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {g.teams.map((t) => `${t.name} (${t.part})`).join(', ')}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '4px' }}>
+                              {g.teams.map((t) => (
+                                <span
+                                  key={t.name}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '2px 7px',
+                                    borderRadius: '6px',
+                                    background: '#ffffff',
+                                    border: '1px solid #e2e8f0',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 800,
+                                    color: '#0f172a',
+                                  }}
+                                >
+                                  <span style={{ width: '7px', height: '7px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
+                                  <span>{t.name}</span>
+                                  <span style={{ color: '#64748b', fontWeight: 600 }}>({t.part})</span>
+                                  {t.speedRank && t.speedBonus > 0 && (
+                                    <span style={{ color: t.speedRank === 1 ? '#b45309' : '#0369a1', fontWeight: 900 }}>
+                                      #{t.speedRank} ⚡+{t.speedBonus}
+                                    </span>
+                                  )}
+                                  {t.speedLost && (
+                                    <span style={{ color: '#b45309', fontWeight: 800 }}>⚡0</span>
+                                  )}
+                                </span>
+                              ))}
                             </div>
                           </div>
                         </div>
@@ -1014,7 +1201,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                 {/* Höger: Låttitlar */}
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#334155', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span>🎵 {isSv ? 'Låttitlar' : 'Song Titles'}</span>
+                    <span>🎵 {isSv ? 'Låttitel' : 'Song Title'}</span>
                     <span style={{ color: '#64748b', fontWeight: 700 }}>{isSv ? 'Facit:' : 'Key:'} {track?.title}</span>
                   </div>
 
@@ -1051,7 +1238,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                           gap: '8px',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', minWidth: 0, flex: 1 }}>
                           <span
                             style={{
                               padding: '2px 7px',
@@ -1061,21 +1248,53 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                               background: g.approved ? '#16a34a' : '#dc2626',
                               color: '#fff',
                               flexShrink: 0,
+                              marginTop: '2px',
                             }}
                           >
                             {g.approved ? '✓' : '✗'}
                           </span>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                               <span>{g.displayText}</span>
                               {g.isFuzzy && (
-                                <span style={{ fontSize: '0.68rem', padding: '1px 5px', borderRadius: '999px', background: '#fef3c7', color: '#92400e' }}>
-                                  ≈
+                                <span
+                                  title={isSv ? 'Godkänd som nära matchning mot facit — klicka för att ändra' : 'Approved as close match — click to toggle'}
+                                  style={{ fontSize: '0.7rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }}
+                                >
+                                  ≈ {isSv ? 'Nära' : 'Close'}
                                 </span>
                               )}
                             </div>
-                            <div style={{ fontSize: '0.71rem', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {g.teams.map((t) => `${t.name} (${t.part})`).join(', ')}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '4px' }}>
+                              {g.teams.map((t) => (
+                                <span
+                                  key={t.name}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    padding: '2px 7px',
+                                    borderRadius: '6px',
+                                    background: '#ffffff',
+                                    border: '1px solid #e2e8f0',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 800,
+                                    color: '#0f172a',
+                                  }}
+                                >
+                                  <span style={{ width: '7px', height: '7px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
+                                  <span>{t.name}</span>
+                                  <span style={{ color: '#64748b', fontWeight: 600 }}>({t.part})</span>
+                                  {t.speedRank && t.speedBonus > 0 && (
+                                    <span style={{ color: t.speedRank === 1 ? '#b45309' : '#0369a1', fontWeight: 900 }}>
+                                      #{t.speedRank} ⚡+{t.speedBonus}
+                                    </span>
+                                  )}
+                                  {t.speedLost && (
+                                    <span style={{ color: '#b45309', fontWeight: 800 }}>⚡0</span>
+                                  )}
+                                </span>
+                              ))}
                             </div>
                           </div>
                         </div>
@@ -1130,6 +1349,15 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                               type="button"
                               disabled={actionBusy}
                               onClick={() => toggleTeamField(row, 'artist')}
+                              title={
+                                (() => {
+                                  const ts = formatRelativeLockTime(
+                                    row.artistGrade === 'part1' ? row.part1ArtistAt : row.part2ArtistAt ?? row.part1ArtistAt,
+                                    snapshot.roundStartedAt
+                                  );
+                                  return ts ? `${isSv ? 'Låst vid' : 'Locked at'} ${ts}` : undefined;
+                                })()
+                              }
                               style={{
                                 padding: '4px 8px',
                                 borderRadius: '7px',
@@ -1148,7 +1376,28 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                                 {row.artistGrade === 'part1' ? '✓ Intro' : row.artistGrade === 'part2' ? '✓ Refräng' : '✗'}
                               </span>
                               <span>{aText}</span>
-                              {row.artistSpeedLost && <span style={{ fontSize: '0.68rem', color: '#b45309' }}>⚡0</span>}
+                              {row.artistSpeedRank && row.artistSpeedBonus > 0 && (
+                                <span
+                                  style={{
+                                    fontSize: '0.68rem',
+                                    fontWeight: 900,
+                                    padding: '1px 5px',
+                                    borderRadius: '999px',
+                                    background: row.artistSpeedRank === 1 ? '#fef3c7' : '#e0f2fe',
+                                    color: row.artistSpeedRank === 1 ? '#92400e' : '#075985',
+                                  }}
+                                >
+                                  #{row.artistSpeedRank} ⚡+{row.artistSpeedBonus}
+                                </span>
+                              )}
+                              {row.artistSpeedLost && (
+                                <span
+                                  title={isSv ? 'Snabbhetsbonus förbrukad (fel i Intro)' : 'Speed bonus lost (wrong in Intro)'}
+                                  style={{ fontSize: '0.68rem', color: '#b45309', fontWeight: 800 }}
+                                >
+                                  ⚡0
+                                </span>
+                              )}
                             </button>
                           )}
                         </td>
@@ -1160,6 +1409,15 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                               type="button"
                               disabled={actionBusy}
                               onClick={() => toggleTeamField(row, 'title')}
+                              title={
+                                (() => {
+                                  const ts = formatRelativeLockTime(
+                                    row.titleGrade === 'part1' ? row.part1TitleAt : row.part2TitleAt ?? row.part1TitleAt,
+                                    snapshot.roundStartedAt
+                                  );
+                                  return ts ? `${isSv ? 'Låst vid' : 'Locked at'} ${ts}` : undefined;
+                                })()
+                              }
                               style={{
                                 padding: '4px 8px',
                                 borderRadius: '7px',
@@ -1178,7 +1436,28 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                                 {row.titleGrade === 'part1' ? '✓ Intro' : row.titleGrade === 'part2' ? '✓ Refräng' : '✗'}
                               </span>
                               <span>{tText}</span>
-                              {row.titleSpeedLost && <span style={{ fontSize: '0.68rem', color: '#b45309' }}>⚡0</span>}
+                              {row.titleSpeedRank && row.titleSpeedBonus > 0 && (
+                                <span
+                                  style={{
+                                    fontSize: '0.68rem',
+                                    fontWeight: 900,
+                                    padding: '1px 5px',
+                                    borderRadius: '999px',
+                                    background: row.titleSpeedRank === 1 ? '#fef3c7' : '#e0f2fe',
+                                    color: row.titleSpeedRank === 1 ? '#92400e' : '#075985',
+                                  }}
+                                >
+                                  #{row.titleSpeedRank} ⚡+{row.titleSpeedBonus}
+                                </span>
+                              )}
+                              {row.titleSpeedLost && (
+                                <span
+                                  title={isSv ? 'Snabbhetsbonus förbrukad (fel i Intro)' : 'Speed bonus lost (wrong in Intro)'}
+                                  style={{ fontSize: '0.68rem', color: '#b45309', fontWeight: 800 }}
+                                >
+                                  ⚡0
+                                </span>
+                              )}
                             </button>
                           )}
                         </td>
@@ -1190,32 +1469,6 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                   })}
                 </tbody>
               </table>
-            </div>
-          )}
-
-          {snapshot.phase === 'music_grading' && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onAction({ action: 'reveal_music_round' })}
-                style={{
-                  padding: '12px 22px',
-                  borderRadius: '11px',
-                  border: 'none',
-                  background: '#16a34a',
-                  color: '#fff',
-                  fontWeight: 900,
-                  fontSize: '0.96rem',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                }}
-              >
-                <Check size={17} />
-                {isSv ? 'Godkänn & Visa Facit på storskärm →' : 'Approve & Reveal on Screen →'}
-              </button>
             </div>
           )}
         </div>

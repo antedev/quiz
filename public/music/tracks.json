@@ -58,12 +58,11 @@
   },
   {
     "id": "track-07",
-    "title": "En säng av rosor",
-    "artist": "Darin",
+    "title": "Rosa helikopter",
+    "artist": "Peaches",
     "part1File": "7A.mp3",
     "part2File": "7B.mp3",
-    "imageUrl": "/music/artists/darin.jpg",
-    "acceptedArtists": ["Darin Zanyar"]
+    "imageUrl": "/music/artists/peaches.jpg"
   },
   {
     "id": "track-08",

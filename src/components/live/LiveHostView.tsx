@@ -759,20 +759,63 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                 else if (ev.type === 'surrendered') text = isSv ? 'gav upp' : 'gave up';
                 else if (ev.type === 'kicked') text = isSv ? 'togs bort' : 'was removed';
                 else if (ev.type === 'music_locked') {
-                  text =
-                    ev.detail === 'both'
-                      ? isSv ? 'låste in Artist & Titel' : 'locked in Artist & Title'
-                      : ev.detail === 'artist'
-                        ? isSv ? 'låste in Artist' : 'locked in Artist'
-                        : ev.detail === 'title'
-                          ? isSv ? 'låste in Titel' : 'locked in Title'
-                          : isSv ? 'rensade svar' : 'cleared answer';
+                  const m = ev.hostMusicMeta;
+                  if (m) {
+                    const parts: string[] = [];
+                    if (m.artistAction === 'locked') {
+                      parts.push(isSv ? `låste in Artist: "${m.artistText}"` : `locked in Artist: "${m.artistText}"`);
+                    } else if (m.artistAction === 'updated') {
+                      parts.push(
+                        isSv
+                          ? `ändrade Artist → "${m.artistText}"${m.resetArtistTime ? ' (ny tid ⏱)' : ''}`
+                          : `updated Artist → "${m.artistText}"${m.resetArtistTime ? ' (time reset ⏱)' : ''}`
+                      );
+                    } else if (m.artistAction === 'cleared') {
+                      parts.push(isSv ? 'rensade Artist' : 'cleared Artist');
+                    }
+
+                    if (m.titleAction === 'locked') {
+                      parts.push(isSv ? `låste in Låttitel: "${m.titleText}"` : `locked in Title: "${m.titleText}"`);
+                    } else if (m.titleAction === 'updated') {
+                      parts.push(
+                        isSv
+                          ? `ändrade Låttitel → "${m.titleText}"${m.resetTitleTime ? ' (ny tid ⏱)' : ''}`
+                          : `updated Title → "${m.titleText}"${m.resetTitleTime ? ' (time reset ⏱)' : ''}`
+                      );
+                    } else if (m.titleAction === 'cleared') {
+                      parts.push(isSv ? 'rensade Låttitel' : 'cleared Title');
+                    }
+
+                    text = parts.join(' · ');
+                  } else {
+                    text =
+                      ev.detail === 'both'
+                        ? isSv ? 'låste in Artist & Titel' : 'locked in Artist & Title'
+                        : ev.detail === 'artist'
+                          ? isSv ? 'låste in Artist' : 'locked in Artist'
+                          : ev.detail === 'title'
+                            ? isSv ? 'låste in Titel' : 'locked in Title'
+                            : isSv ? 'rensade svar' : 'cleared answer';
+                  }
                 }
 
+                const m = ev.hostMusicMeta;
+                const timeStr = ev.elapsedMs !== undefined ? formatTime(ev.elapsedMs / 1000) : null;
+
                 return (
-                  <div key={ev.id} style={{ fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <div key={ev.id} style={{ fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                    {timeStr && (
+                      <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.72rem', color: '#94a3b8', flexShrink: 0 }}>
+                        {timeStr}
+                      </span>
+                    )}
                     <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: ev.teamColor, flexShrink: 0 }} />
                     <span style={{ fontWeight: 800 }}>{ev.teamName}</span>
+                    {m && (
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: '#f1f5f9', color: '#475569' }}>
+                        {isSv ? `Låt ${m.trackNumber}` : `Track ${m.trackNumber}`} · {m.phase === 'intro' ? 'Intro' : isSv ? 'Refräng' : 'Chorus'}
+                      </span>
+                    )}
                     <span style={{ color: 'var(--text-secondary)' }}>{text}</span>
                   </div>
                 );

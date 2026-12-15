@@ -6,6 +6,7 @@ import { createApiHandler } from '../../../server/index.ts';
 import {
   autoGradeMusicAnswer,
   createEmptyMusicAnswer,
+  formatMusicOrdinal,
   fuzzyMatchMusicAnswer,
   normalizeMusicText,
   scoreMusicRound,
@@ -104,19 +105,32 @@ describe('shared musicQuiz helpers', () => {
     expect(t1.baseScore).toBe(600);
     expect(t1.artistSpeedBonus).toBe(200);
     expect(t1.titleSpeedBonus).toBe(200);
+    expect(t1.artistSpeedRank).toBe(1);
+    expect(t1.titleSpeedRank).toBe(1);
     expect(t1.totalScore).toBe(1000);
 
     // Team 2: 200+200 = 400 base + 0 artist speed (lost!) + 175 title speed = 575
     expect(t2.baseScore).toBe(400);
     expect(t2.artistSpeedBonus).toBe(0);
     expect(t2.titleSpeedBonus).toBe(175);
+    expect(t2.artistSpeedRank).toBeNull();
+    expect(t2.titleSpeedRank).toBe(2);
     expect(t2.totalScore).toBe(575);
 
     // Team 3: 200 base + 175 artist speed = 375
     expect(t3.baseScore).toBe(200);
     expect(t3.artistSpeedBonus).toBe(175);
     expect(t3.titleSpeedBonus).toBe(0);
+    expect(t3.artistSpeedRank).toBe(2);
+    expect(t3.titleSpeedRank).toBeNull();
     expect(t3.totalScore).toBe(375);
+
+    expect(formatMusicOrdinal(1, true)).toBe('1:a');
+    expect(formatMusicOrdinal(2, true)).toBe('2:a');
+    expect(formatMusicOrdinal(3, true)).toBe('3:e');
+    expect(formatMusicOrdinal(1, false)).toBe('1st');
+    expect(formatMusicOrdinal(2, false)).toBe('2nd');
+    expect(formatMusicOrdinal(11, false)).toBe('11th');
   });
 
   it('autoGradeMusicAnswer keeps Part 1 grade when Part 2 retains valid answer', () => {
@@ -437,6 +451,91 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       );
       expect(skip2.status).toBe(200);
       expect(skip2.body.phase).toBe('finished');
+    } finally {
+      handler.dispose();
+      await new Promise<void>((res) => server.close(() => res()));
+      store.close();
+    }
+  });
+
+  it('supports backward set_music_phase, host-only activity metadata, and per-field leaderboard outcomes', async () => {
+    const store = new QuizStore(':memory:');
+    let fakeNow = 1_700_000_000_000;
+    const handler = createApiHandler(store, {
+      now: () => fakeNow,
+      autoEndDelayMs: 10,
+      writesPerHour: 1000,
+    });
+    const server = http.createServer(handler);
+    await new Promise<void>((res) => server.listen(0, '127.0.0.1', () => res()));
+
+    try {
+      const tracks: MusicTrack[] = [
+        { id: 'm1', title: 'Under ytan', artist: 'Uno Svenningsson' },
+      ];
+      const createRes = await makeRequest(server, 'POST', '/api/live/rooms', {
+        mode: 'music',
+        name: 'Flow UX Test',
+        musicTracks: tracks,
+      });
+      const { code, hostToken } = createRes.body;
+      const j1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Sunny' });
+      const j2 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Clever' });
+
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start' }, { 'X-Live-Token': hostToken });
+
+      // Sunny locks Artist + Title first; Clever locks Title second
+      fakeNow += 1000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: 'Uno Svenningsson', title: 'Under ytan' }, { 'X-Live-Token': j1.body.teamToken });
+      fakeNow += 1000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: '', title: 'Under ytan' }, { 'X-Live-Token': j2.body.teamToken });
+
+      // Sunny edits ONLY Title -> Title timestamp resets, Artist keeps #1
+      fakeNow += 1000;
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: 'Uno Svenningsson', title: 'Under ytanasdfads' }, { 'X-Live-Token': j1.body.teamToken });
+
+      // Host sees detailed hostMusicMeta, Screen NEVER sees hostMusicMeta or answer text
+      const hostSnap = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=host`, undefined, { 'X-Live-Token': hostToken });
+      const latestEv = hostSnap.body.activityFeed[0];
+      expect(latestEv.hostMusicMeta).toEqual({
+        phase: 'intro',
+        trackNumber: 1,
+        titleAction: 'updated',
+        titleText: 'Under ytanasdfads',
+        resetTitleTime: true,
+      });
+
+      const screenSnap = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=screen`);
+      expect(screenSnap.body.screenActivityFeed.every((ev: any) => ev.hostMusicMeta === undefined)).toBe(true);
+      expect(JSON.stringify(screenSnap.body.screenActivityFeed)).not.toContain('Under ytanasdfads');
+
+      // Advance to grading -> reveal -> finished (single-track leaderboard)
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'lock_music_round' }, { 'X-Live-Token': hostToken });
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'reveal_music_round' }, { 'X-Live-Token': hostToken });
+      const finSnap = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'show_leaderboard' }, { 'X-Live-Token': hostToken });
+      expect(finSnap.body.phase).toBe('finished');
+
+      const sunnyFin = finSnap.body.teams.find((t: any) => t.name === 'Sunny');
+      const cleverFin = finSnap.body.teams.find((t: any) => t.name === 'Clever');
+      expect(sunnyFin.musicRoundOutcomes).toEqual([{ artist: 'part1', title: 'part1' }]);
+      expect(sunnyFin.musicHitsCount).toBe(2);
+      expect(cleverFin.musicRoundOutcomes).toEqual([{ artist: 'wrong', title: 'part1' }]);
+      expect(cleverFin.musicHitsCount).toBe(1);
+
+      // Step backwards from finished -> reveal -> music_grading -> music_part2 -> music_part1
+      const backToReveal = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'set_music_phase', phase: 'reveal' }, { 'X-Live-Token': hostToken });
+      expect(backToReveal.body.phase).toBe('reveal');
+
+      const backToPart1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'set_music_phase', phase: 'music_part1' }, { 'X-Live-Token': hostToken });
+      expect(backToPart1.body.phase).toBe('music_part1');
+      // Totals exclude unrevealed current round when stepped back into guessing, and answers are preserved
+      expect(backToPart1.body.teams.find((t: any) => t.name === 'Sunny').totalScore).toBe(0);
+      expect(backToPart1.body.musicGradingTeams.find((r: any) => r.teamName === 'Sunny').part1Artist).toBe('Uno Svenningsson');
+
+      // Stepping forward again restores full score without drift
+      const forwardReveal = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'set_music_phase', phase: 'reveal' }, { 'X-Live-Token': hostToken });
+      expect(forwardReveal.body.teams.find((t: any) => t.name === 'Sunny').totalScore).toBe(300 + 200 + 300 + 175);
+      expect(forwardReveal.body.teams.find((t: any) => t.name === 'Clever').totalScore).toBe(300 + 200);
     } finally {
       handler.dispose();
       await new Promise<void>((res) => server.close(() => res()));

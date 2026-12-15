@@ -80,6 +80,8 @@ export interface LiveTeamPublic {
   lastRoundTimeBonus?: number;
   lastRoundSolved?: boolean;
   roundOutcomes?: Array<'solved' | 'missed'>;
+  musicRoundOutcomes?: Array<{ artist: MusicFieldGrade; title: MusicFieldGrade }>;
+  musicHitsCount?: number;
   currentStreak?: number;
   bestStreak?: number;
   totalCluesUsed?: number;
@@ -106,6 +108,17 @@ export interface LiveHostTeamDetail extends LiveTeamRevealDetail {
   rank: number;
 }
 
+export interface LiveMusicActivityMeta {
+  phase: 'intro' | 'chorus';
+  trackNumber: number;
+  artistAction?: 'locked' | 'updated' | 'cleared';
+  titleAction?: 'locked' | 'updated' | 'cleared';
+  artistText?: string;
+  titleText?: string;
+  resetArtistTime?: boolean;
+  resetTitleTime?: boolean;
+}
+
 export interface LiveActivityEvent {
   id: string;
   at: number;
@@ -115,6 +128,7 @@ export interface LiveActivityEvent {
   teamColor: string;
   type: 'joined' | 'clue' | 'wrong_guess' | 'solved' | 'surrendered' | 'kicked' | 'music_locked';
   detail?: string;
+  hostMusicMeta?: LiveMusicActivityMeta;
 }
 
 export interface LiveScreenGhost {
@@ -281,11 +295,13 @@ export interface HostActionRequest {
     | 'grade_music_text'
     | 'reveal_music_round'
     | 'skip_music_track'
+    | 'set_music_phase'
     | 'switch_to_music';
   teamId?: string;
   seconds?: number;
   field?: 'artist' | 'title';
   grade?: MusicFieldGrade;
+  phase?: 'music_part1' | 'music_part2' | 'music_grading' | 'reveal' | 'leaderboard';
   text?: string;
   approved?: boolean;
   tracks?: MusicTrack[];

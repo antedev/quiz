@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, KeyRound, Lock, Music, Send } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
+import { formatMusicOrdinal, isMusicSpeedBonusLost } from '../../../shared/musicQuiz.ts';
 import { formatLiveActionError, sendTeamMusicAnswer } from '../../engine/liveClient.ts';
 
 interface MusicTeamPanelProps {
@@ -33,12 +34,15 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showPin, setShowPin] = useState(false);
   const prevTrackKeyRef = useRef<string>('');
+  const prevPhaseRef = useRef<string>(snapshot.phase);
   const trackKey = `${trackIdx}:${track?.id ?? ''}`;
 
-  // Synka fält vid ny låt, men bevara osparad text när Del 1 -> Del 2 öppnas
+  // Synka fält vid ny låt eller bakåt-navigering, men bevara osparad text när Del 1 -> Del 2 öppnas
   useEffect(() => {
     const isNewTrack = prevTrackKeyRef.current !== trackKey;
+    const prevPhase = prevPhaseRef.current;
     prevTrackKeyRef.current = trackKey;
+    prevPhaseRef.current = snapshot.phase;
 
     if (isNewTrack) {
       if (!ans) {
@@ -56,9 +60,21 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
       return;
     }
 
+    if (snapshot.phase === 'music_part1' && prevPhase !== 'music_part1') {
+      setArtistInput(ans?.part1Artist || '');
+      setTitleInput(ans?.part1Title || '');
+      setSubmitError(null);
+      return;
+    }
+
     if (snapshot.phase === 'music_part2') {
-      setArtistInput((prev) => (prev.trim() ? prev : ans?.part2Artist || ans?.part1Artist || ''));
-      setTitleInput((prev) => (prev.trim() ? prev : ans?.part2Title || ans?.part1Title || ''));
+      if (prevPhase === 'music_part1') {
+        setArtistInput((prev) => (prev.trim() ? prev : ans?.part2Artist || ans?.part1Artist || ''));
+        setTitleInput((prev) => (prev.trim() ? prev : ans?.part2Title || ans?.part1Title || ''));
+      } else if (prevPhase !== 'music_part2') {
+        setArtistInput(ans?.part2Artist || ans?.part1Artist || '');
+        setTitleInput(ans?.part2Title || ans?.part1Title || '');
+      }
       setSubmitError(null);
     }
   }, [trackKey, snapshot.phase]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -200,9 +216,9 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
     const isPart1 = snapshot.phase === 'music_part1';
     const currentSavedArtist = isPart1 ? (ans?.part1Artist ?? '') : (ans?.part2Artist || ans?.part1Artist || '');
     const currentSavedTitle = isPart1 ? (ans?.part1Title ?? '') : (ans?.part2Title || ans?.part1Title || '');
-    const isDirty =
-      artistInput.trim() !== currentSavedArtist.trim() ||
-      titleInput.trim() !== currentSavedTitle.trim();
+    const artistDirty = artistInput.trim() !== currentSavedArtist.trim();
+    const titleDirty = titleInput.trim() !== currentSavedTitle.trim();
+    const isDirty = artistDirty || titleDirty;
 
     return (
       <div style={{ minHeight: '100dvh', background: '#f5f0e6', display: 'flex', flexDirection: 'column' }}>
@@ -269,9 +285,16 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             }}
           >
             <div>
-              <label style={{ display: 'block', fontWeight: 800, fontSize: '0.88rem', marginBottom: '6px', color: '#0f172a' }}>
-                🎤 Artist
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <label style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>
+                  🎤 Artist
+                </label>
+                {currentSavedArtist.trim() && !artistDirty && (
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#15803d', background: '#dcfce7', padding: '1px 7px', borderRadius: '999px' }}>
+                    {isSv ? '✓ Låst' : '✓ Locked'}
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
                 value={artistInput}
@@ -289,12 +312,26 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                   boxSizing: 'border-box',
                 }}
               />
+              {artistDirty && Boolean(currentSavedArtist.trim()) && (
+                <div style={{ marginTop: '5px', fontSize: '0.76rem', fontWeight: 700, color: '#b45309' }}>
+                  {isSv
+                    ? 'Ändrar du svaret nollställs snabbhetstiden för Artist (Låttitel behåller sin tid).'
+                    : 'Editing resets your speed timestamp for Artist (Song Title keeps its time).'}
+                </div>
+              )}
             </div>
 
             <div>
-              <label style={{ display: 'block', fontWeight: 800, fontSize: '0.88rem', marginBottom: '6px', color: '#0f172a' }}>
-                🎵 {isSv ? 'Låttitel' : 'Song Title'}
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <label style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>
+                  🎵 {isSv ? 'Låttitel' : 'Song Title'}
+                </label>
+                {currentSavedTitle.trim() && !titleDirty && (
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#15803d', background: '#dcfce7', padding: '1px 7px', borderRadius: '999px' }}>
+                    {isSv ? '✓ Låst' : '✓ Locked'}
+                  </span>
+                )}
+              </div>
               <input
                 type="text"
                 value={titleInput}
@@ -312,6 +349,13 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                   boxSizing: 'border-box',
                 }}
               />
+              {titleDirty && Boolean(currentSavedTitle.trim()) && (
+                <div style={{ marginTop: '5px', fontSize: '0.76rem', fontWeight: 700, color: '#b45309' }}>
+                  {isSv
+                    ? 'Ändrar du svaret nollställs snabbhetstiden för Låttitel (Artist behåller sin tid).'
+                    : 'Editing resets your speed timestamp for Song Title (Artist keeps its time).'}
+                </div>
+              )}
             </div>
 
             {submitError && (
@@ -440,21 +484,95 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 +{ans.totalScore} p
               </span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.88rem', color: '#475569' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>🎤 Artist ({ans.artistGrade === 'part1' ? 'Intro' : ans.artistGrade === 'part2' ? 'Refräng' : 'Fel'})</span>
-                <span style={{ fontWeight: 800 }}>
-                  {ans.artistGrade === 'part1' ? '300' : ans.artistGrade === 'part2' ? '200' : '0'} p
-                  {ans.artistSpeedBonus > 0 ? ` + ${ans.artistSpeedBonus}⚡` : ''}
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>🎵 {isSv ? 'Titel' : 'Title'} ({ans.titleGrade === 'part1' ? 'Intro' : ans.titleGrade === 'part2' ? 'Refräng' : 'Fel'})</span>
-                <span style={{ fontWeight: 800 }}>
-                  {ans.titleGrade === 'part1' ? '300' : ans.titleGrade === 'part2' ? '200' : '0'} p
-                  {ans.titleSpeedBonus > 0 ? ` + ${ans.titleSpeedBonus}⚡` : ''}
-                </span>
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {([
+                {
+                  key: 'artist',
+                  icon: '🎤',
+                  label: 'Artist',
+                  part1: ans.part1Artist,
+                  part2: ans.part2Artist,
+                  grade: ans.artistGrade,
+                  speedBonus: ans.artistSpeedBonus,
+                  speedRank: ans.artistSpeedRank ?? null,
+                },
+                {
+                  key: 'title',
+                  icon: '🎵',
+                  label: isSv ? 'Låttitel' : 'Song Title',
+                  part1: ans.part1Title,
+                  part2: ans.part2Title,
+                  grade: ans.titleGrade,
+                  speedBonus: ans.titleSpeedBonus,
+                  speedRank: ans.titleSpeedRank ?? null,
+                },
+              ] as const).map((item) => {
+                const basePts = item.grade === 'part1' ? 300 : item.grade === 'part2' ? 200 : 0;
+                const fieldTotal = basePts + item.speedBonus;
+                const speedLost = isMusicSpeedBonusLost(item.part1, item.grade);
+                const submittedText =
+                  item.part1 && item.part2 && item.part1 !== item.part2
+                    ? `${item.part1} → ${item.part2}`
+                    : item.part2 || item.part1 || '';
+                const rankLabel = item.speedRank ? formatMusicOrdinal(item.speedRank, isSv) : null;
+
+                let reason = '';
+                if (item.grade === 'part1') {
+                  reason = isSv ? 'Del 1 – Intro (300 p)' : 'Part 1 – Intro (300 p)';
+                } else if (item.grade === 'part2') {
+                  reason = isSv ? 'Del 2 – Refräng (200 p)' : 'Part 2 – Chorus (200 p)';
+                } else {
+                  reason = submittedText
+                    ? isSv ? 'Fel svar (0 p)' : 'Wrong answer (0 p)'
+                    : isSv ? 'Ej svarat (0 p)' : 'No answer (0 p)';
+                }
+
+                if (item.speedBonus > 0) {
+                  reason += isSv
+                    ? ` + ${item.speedBonus} p (${rankLabel ? `${rankLabel} rätta svar` : 'snabbhetsbonus'})`
+                    : ` + ${item.speedBonus} p (${rankLabel ? `${rankLabel} fastest` : 'speed bonus'})`;
+                } else if (speedLost) {
+                  reason += isSv
+                    ? ' · Ingen snabbhetsbonus (fel i Intro)'
+                    : ' · No speed bonus (wrong in Intro)';
+                }
+
+                return (
+                  <div
+                    key={item.key}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '11px',
+                      background: '#f8fafc',
+                      border: `1px solid ${fieldTotal > 0 ? '#bbf7d0' : '#e2e8f0'}`,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
+                      <div style={{ fontSize: '0.9rem', color: '#0f172a', minWidth: 0 }}>
+                        <span style={{ fontWeight: 800 }}>
+                          {item.icon} {item.label}:{' '}
+                        </span>
+                        <span style={{ fontWeight: 700, color: submittedText ? '#0f172a' : '#94a3b8' }}>
+                          {submittedText || (isSv ? 'Ej svarat' : 'No answer')}
+                        </span>
+                      </div>
+                      <span
+                        style={{
+                          fontWeight: 900,
+                          fontSize: '0.95rem',
+                          color: fieldTotal > 0 ? '#16a34a' : '#64748b',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {fieldTotal} p
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '3px', fontWeight: 600 }}>
+                      {reason}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

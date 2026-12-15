@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Music, Sparkles } from 'lucide-react';
+import { Lock, Music, Sparkles, Trophy } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
 
 interface MusicBigScreenPanelProps {
@@ -71,106 +71,180 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
         {utilityBar}
       </header>
 
-      {/* DEL 1 & DEL 2: LIVE LOCK-IN BOARD */}
+      {/* DEL 1 & DEL 2: LIVE LOCK-IN BOARD + STÄLLNING SIDEBAR */}
       {(isPart1 || isPart2) && (
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '1200px', width: '100%', margin: '0 auto' }}>
-          <div
+        <div
+          style={{
+            flex: 1,
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) 310px',
+            gap: '22px',
+            maxWidth: '1400px',
+            width: '100%',
+            margin: '0 auto',
+            alignItems: 'start',
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
+            <div
+              style={{
+                textAlign: 'center',
+                padding: '22px 24px',
+                borderRadius: '20px',
+                background: 'rgba(255,255,255,0.07)',
+                border: '1px solid rgba(255,255,255,0.16)',
+              }}
+            >
+              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: isPart1 ? '#c4b5fd' : '#93c5fd', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+                {isPart1
+                  ? isSv ? 'DEL 1 · INTRO & VERS' : 'PART 1 · INTRO & VERSE'
+                  : isSv ? 'DEL 2 · REFRÄNG' : 'PART 2 · CHORUS'}
+              </div>
+              <h1 className="serif-font" style={{ margin: '8px 0 6px', fontSize: '2.5rem', fontWeight: 900 }}>
+                {isPart1
+                  ? isSv ? `Låt ${trackIdx + 1} av ${total} · Intro` : `Track ${trackIdx + 1} of ${total} · Intro`
+                  : isSv ? `Låt ${trackIdx + 1} av ${total} · Refräng` : `Track ${trackIdx + 1} of ${total} · Chorus`}
+              </h1>
+              {isPart2 && (
+                <div style={{ fontSize: '1.02rem', fontWeight: 700, color: '#bfdbfe', marginBottom: '10px' }}>
+                  {isSv ? 'Sista chansen — fyll i eller ändra!' : 'Last chance — lock in or update!'}
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '0.88rem', color: '#e2e8f0', marginTop: isPart1 ? '10px' : '4px' }}>
+                <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>
+                  🎤 <strong>Artist</strong>: {isSv ? '300 p (Intro) · 200 p (Refräng)' : '300 p (Intro) · 200 p (Chorus)'}
+                </span>
+                <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>
+                  🎵 <strong>{isSv ? 'Låttitel' : 'Song Title'}</strong>: {isSv ? '300 p (Intro) · 200 p (Refräng)' : '300 p (Intro) · 200 p (Chorus)'}
+                </span>
+                <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(245,158,11,0.16)', border: '1px solid rgba(245,158,11,0.35)', color: '#fde68a' }}>
+                  ⚡ {isSv
+                    ? 'Snabbhetsbonus per fält: +200 / +175 / +150… (fel i Intro ger ingen bonus)'
+                    : 'Speed bonus per field: +200 / +175 / +150… (wrong in Intro forfeits bonus)'}
+                </span>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '14px' }}>
+              {statuses.map((s) => {
+                const hasArtist = isPart1 ? s.hasPart1Artist : s.hasPart2Artist || s.hasPart1Artist;
+                const hasTitle = isPart1 ? s.hasPart1Title : s.hasPart2Title || s.hasPart1Title;
+                const aRank = artistOrder.get(s.teamId);
+                const tRank = titleOrder.get(s.teamId);
+                const bothLocked = hasArtist && hasTitle;
+
+                return (
+                  <div
+                    key={s.teamId}
+                    style={{
+                      background: bothLocked ? 'rgba(34, 197, 94, 0.16)' : 'rgba(255,255,255,0.07)',
+                      borderTop: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
+                      borderRight: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
+                      borderBottom: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
+                      borderLeft: `6px solid ${s.teamColor}`,
+                      borderRadius: '16px',
+                      padding: '16px 18px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                      <span style={{ fontWeight: 900, fontSize: '1.15rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {s.teamName}
+                      </span>
+                      {bothLocked && <span style={{ fontSize: '1.1rem' }}>✅</span>}
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <span
+                        style={{
+                          flex: 1,
+                          padding: '6px 10px',
+                          borderRadius: '9px',
+                          fontSize: '0.82rem',
+                          fontWeight: 800,
+                          background: hasArtist ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255,255,255,0.08)',
+                          color: hasArtist ? '#bbf7d0' : '#94a3b8',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <span>🎤 Artist</span>
+                        <span>{hasArtist ? (aRank ? `#${aRank}` : '✓') : '…'}</span>
+                      </span>
+                      <span
+                        style={{
+                          flex: 1,
+                          padding: '6px 10px',
+                          borderRadius: '9px',
+                          fontSize: '0.82rem',
+                          fontWeight: 800,
+                          background: hasTitle ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255,255,255,0.08)',
+                          color: hasTitle ? '#bbf7d0' : '#94a3b8',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <span>🎵 {isSv ? 'Låttitel' : 'Title'}</span>
+                        <span>{hasTitle ? (tRank ? `#${tRank}` : '✓') : '…'}</span>
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* HÖGER SIDEBAR: Aktuell ställning */}
+          <aside
             style={{
-              textAlign: 'center',
-              padding: '24px',
-              borderRadius: '20px',
-              background: 'rgba(255,255,255,0.07)',
-              border: '1px solid rgba(255,255,255,0.16)',
+              background: 'rgba(255, 255, 255, 0.06)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              borderRadius: '18px',
+              padding: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
             }}
           >
-            <div style={{ fontSize: '0.9rem', fontWeight: 800, color: isPart1 ? '#c4b5fd' : '#93c5fd', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-              {isPart1
-                ? isSv ? 'INTRO & VERS' : 'INTRO & VERSE'
-                : isSv ? 'REFRÄNG' : 'CHORUS'}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 900, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              <Trophy size={14} />
+              <span>{isSv ? 'Ställning' : 'Standings'}</span>
             </div>
-            <h1 className="serif-font" style={{ margin: '8px 0 10px', fontSize: '2.6rem', fontWeight: 900 }}>
-              {isPart1
-                ? isSv ? 'Vilken klassiker är det här?' : 'Which classic song is this?'
-                : isSv ? 'Sista chansen — fyll i eller ändra!' : 'Chorus — lock in or update!'}
-            </h1>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap', fontSize: '0.92rem', color: '#cbd5e1' }}>
-              <span>🎤 Intro: <strong>300p</strong> · Refräng: <strong>200p</strong></span>
-              <span>🎵 Intro: <strong>300p</strong> · Refräng: <strong>200p</strong></span>
-              <span>⚡ Snabbast rätt: <strong>+200 / +175 / +150…</strong></span>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '14px' }}>
-            {statuses.map((s) => {
-              const hasArtist = isPart1 ? s.hasPart1Artist : s.hasPart2Artist || s.hasPart1Artist;
-              const hasTitle = isPart1 ? s.hasPart1Title : s.hasPart2Title || s.hasPart1Title;
-              const aRank = artistOrder.get(s.teamId);
-              const tRank = titleOrder.get(s.teamId);
-              const bothLocked = hasArtist && hasTitle;
-
-              return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+              {snapshot.teams.map((t) => (
                 <div
-                  key={s.teamId}
+                  key={t.id}
                   style={{
-                    background: bothLocked ? 'rgba(34, 197, 94, 0.16)' : 'rgba(255,255,255,0.07)',
-                    borderTop: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
-                    borderRight: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
-                    borderBottom: `2px solid ${bothLocked ? '#22c55e' : 'rgba(255,255,255,0.14)'}`,
-                    borderLeft: `6px solid ${s.teamColor}`,
-                    borderRadius: '16px',
-                    padding: '16px 18px',
                     display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    padding: '8px 10px',
+                    borderRadius: '10px',
+                    background: t.rank === 1 ? 'rgba(251, 191, 36, 0.14)' : 'rgba(15, 23, 42, 0.45)',
+                    border: t.rank === 1 ? '1px solid rgba(251, 191, 36, 0.45)' : '1px solid rgba(255,255,255,0.08)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ fontWeight: 900, fontSize: '1.15rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {s.teamName}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
+                    <span style={{ fontWeight: 900, fontSize: '0.84rem', color: t.rank === 1 ? '#fbbf24' : '#94a3b8', width: '22px', flexShrink: 0 }}>
+                      #{t.rank}
                     </span>
-                    {bothLocked && <span style={{ fontSize: '1.1rem' }}>✅</span>}
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <span
-                      style={{
-                        flex: 1,
-                        padding: '6px 10px',
-                        borderRadius: '9px',
-                        fontSize: '0.82rem',
-                        fontWeight: 800,
-                        background: hasArtist ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255,255,255,0.08)',
-                        color: hasArtist ? '#bbf7d0' : '#94a3b8',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <span>🎤 Artist</span>
-                      <span>{hasArtist ? (aRank ? `#${aRank}` : '✓') : '…'}</span>
-                    </span>
-                    <span
-                      style={{
-                        flex: 1,
-                        padding: '6px 10px',
-                        borderRadius: '9px',
-                        fontSize: '0.82rem',
-                        fontWeight: 800,
-                        background: hasTitle ? 'rgba(34, 197, 94, 0.28)' : 'rgba(255,255,255,0.08)',
-                        color: hasTitle ? '#bbf7d0' : '#94a3b8',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <span>🎵 {isSv ? 'Titel' : 'Title'}</span>
-                      <span>{hasTitle ? (tRank ? `#${tRank}` : '✓') : '…'}</span>
+                    <span style={{ width: '9px', height: '9px', borderRadius: '999px', background: t.color, flexShrink: 0 }} />
+                    <span style={{ fontWeight: 800, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {t.name}
                     </span>
                   </div>
+                  <span style={{ fontWeight: 900, fontSize: '0.9rem', color: '#e2e8f0', flexShrink: 0 }}>
+                    {t.totalScore} p
+                  </span>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          </aside>
         </div>
       )}
 
@@ -285,8 +359,10 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                         fontWeight: 700,
                       }}
                     >
-                      🎤 {row.artistGrade === 'part1' ? 'Intro' : row.artistGrade === 'part2' ? 'Refräng' : 'Fel'}
-                      {row.artistSpeedBonus > 0 ? ` +${row.artistSpeedBonus}⚡` : ''}
+                      🎤 Artist: {row.artistGrade === 'part1' ? 'Intro' : row.artistGrade === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong')}
+                      {row.artistSpeedBonus > 0
+                        ? ` (${row.artistSpeedRank ? `#${row.artistSpeedRank} ` : ''}+${row.artistSpeedBonus}⚡)`
+                        : ''}
                     </span>
                     <span
                       style={{
@@ -301,8 +377,10 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                         fontWeight: 700,
                       }}
                     >
-                      🎵 {row.titleGrade === 'part1' ? 'Intro' : row.titleGrade === 'part2' ? 'Refräng' : 'Fel'}
-                      {row.titleSpeedBonus > 0 ? ` +${row.titleSpeedBonus}⚡` : ''}
+                      🎵 {isSv ? 'Låttitel' : 'Title'}: {row.titleGrade === 'part1' ? 'Intro' : row.titleGrade === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong')}
+                      {row.titleSpeedBonus > 0
+                        ? ` (${row.titleSpeedRank ? `#${row.titleSpeedRank} ` : ''}+${row.titleSpeedBonus}⚡)`
+                        : ''}
                     </span>
                   </div>
                 </div>

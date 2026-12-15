@@ -1271,6 +1271,25 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
       >
         {/* VÄNSTER: Fullständig tabell */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+          {snapshot.mode === 'music' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '0.76rem', color: '#94a3b8', paddingLeft: '4px' }}>
+              <span style={{ fontWeight: 700 }}>
+                {isSv ? 'Prickar (övre: Artist · undre: Låttitel):' : 'Dots (top: Artist · bottom: Title):'}
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: '#22c55e', border: '1px solid #86efac' }} />
+                Intro
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: '#38bdf8', border: '1px solid #7dd3fc' }} />
+                {isSv ? 'Refräng' : 'Chorus'}
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: 'rgba(148, 163, 184, 0.35)', border: '1px solid rgba(148, 163, 184, 0.4)' }} />
+                {isSv ? 'Fel' : 'Wrong'}
+              </span>
+            </div>
+          )}
           {snapshot.teams.map((t) => {
             const pct = Math.max(8, Math.round((t.totalScore / topScore) * 100));
             const delta = t.prevRank !== null ? t.prevRank - t.rank : 0;
@@ -1340,7 +1359,44 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                         🔥 {t.currentStreak}
                       </span>
                     )}
-                    {t.roundOutcomes && t.roundOutcomes.length > 0 && (
+                    {snapshot.mode === 'music' && t.musicRoundOutcomes && t.musicRoundOutcomes.length > 0 ? (
+                      <div style={{ display: 'inline-flex', flexDirection: 'column', gap: '3px', flexShrink: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#94a3b8', width: '10px' }} title="Artist">
+                            A
+                          </span>
+                          {t.musicRoundOutcomes.map((m, rIdx) => {
+                            const bg = m.artist === 'part1' ? '#22c55e' : m.artist === 'part2' ? '#38bdf8' : 'rgba(148, 163, 184, 0.3)';
+                            const bd = m.artist === 'part1' ? '#86efac' : m.artist === 'part2' ? '#7dd3fc' : 'rgba(148, 163, 184, 0.4)';
+                            const lbl = m.artist === 'part1' ? 'Intro' : m.artist === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong');
+                            return (
+                              <span
+                                key={`a-${rIdx}`}
+                                title={`${isSv ? 'Låt' : 'Track'} ${rIdx + 1} · Artist: ${lbl}`}
+                                style={{ width: '8px', height: '8px', borderRadius: '999px', background: bg, border: `1px solid ${bd}` }}
+                              />
+                            );
+                          })}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <span style={{ fontSize: '0.62rem', fontWeight: 800, color: '#94a3b8', width: '10px' }} title={isSv ? 'Låttitel' : 'Title'}>
+                            T
+                          </span>
+                          {t.musicRoundOutcomes.map((m, rIdx) => {
+                            const bg = m.title === 'part1' ? '#22c55e' : m.title === 'part2' ? '#38bdf8' : 'rgba(148, 163, 184, 0.3)';
+                            const bd = m.title === 'part1' ? '#86efac' : m.title === 'part2' ? '#7dd3fc' : 'rgba(148, 163, 184, 0.4)';
+                            const lbl = m.title === 'part1' ? 'Intro' : m.title === 'part2' ? (isSv ? 'Refräng' : 'Chorus') : (isSv ? 'Fel' : 'Wrong');
+                            return (
+                              <span
+                                key={`t-${rIdx}`}
+                                title={`${isSv ? 'Låt' : 'Track'} ${rIdx + 1} · ${isSv ? 'Låttitel' : 'Title'}: ${lbl}`}
+                                style={{ width: '8px', height: '8px', borderRadius: '999px', background: bg, border: `1px solid ${bd}` }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : t.roundOutcomes && t.roundOutcomes.length > 0 ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                         {t.roundOutcomes.map((outcome, rIdx) => (
                           <span
@@ -1356,7 +1412,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                           />
                         ))}
                       </span>
-                    )}
+                    ) : null}
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexShrink: 0 }}>
@@ -1370,9 +1426,14 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                         -{gapToLeader} p
                       </span>
                     )}
-                    <span style={{ fontSize: '0.84rem', color: '#cbd5e1', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <span
+                      title={snapshot.mode === 'music' ? (isSv ? 'Antal rätt (Artist + Låttitel)' : 'Correct answers (Artist + Title)') : undefined}
+                      style={{ fontSize: '0.84rem', color: '#cbd5e1', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    >
                       <CheckCircle2 size={14} />
-                      {t.solvedCount}/{isFinished ? snapshot.totalRounds : snapshot.roundIndex + 1}
+                      {snapshot.mode === 'music' && t.musicRoundOutcomes
+                        ? `${t.musicHitsCount ?? 0}/${t.musicRoundOutcomes.length * 2}`
+                        : `${t.solvedCount}/${isFinished ? snapshot.totalRounds : snapshot.roundIndex + 1}`}
                     </span>
                     <span style={{ fontSize: '1.4rem', fontWeight: 900, minWidth: '84px', textAlign: 'right' }}>
                       {t.totalScore} p
