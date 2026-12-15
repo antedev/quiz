@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, KeyRound, Lock, Music, Send } from 'lucide-react';
+import { CheckCircle2, ExternalLink, KeyRound, Lock, Music, Send } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
-import { formatMusicOrdinal, isMusicSpeedBonusLost } from '../../../shared/musicQuiz.ts';
+import { formatMusicOrdinal, isMusicSpeedBonusLost, resolveSpotifyTrackUrl } from '../../../shared/musicQuiz.ts';
 import { formatLiveActionError, sendTeamMusicAnswer } from '../../engine/liveClient.ts';
 
 interface MusicTeamPanelProps {
@@ -447,6 +447,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
   }
 
   // FACIT (REVEAL)
+  const spotifyUrl = resolveSpotifyTrackUrl(track);
   return (
     <div style={{ minHeight: '100dvh', background: '#f5f0e6', display: 'flex', flexDirection: 'column' }}>
       {topBar}
@@ -474,6 +475,31 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             {track?.title ?? '—'}
           </h2>
           <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#475569' }}>{track?.artist ?? '—'}</div>
+          {spotifyUrl && (
+            <div style={{ marginTop: '12px' }}>
+              <a
+                href={spotifyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 14px',
+                  borderRadius: '999px',
+                  background: '#1db954',
+                  color: '#ffffff',
+                  textDecoration: 'none',
+                  fontWeight: 800,
+                  fontSize: '0.84rem',
+                  boxShadow: '0 2px 8px rgba(29, 185, 84, 0.28)',
+                }}
+              >
+                <ExternalLink size={14} />
+                <span>{isSv ? 'Lyssna på Spotify' : 'Listen on Spotify'}</span>
+              </a>
+            </div>
+          )}
         </div>
 
         {ans && (

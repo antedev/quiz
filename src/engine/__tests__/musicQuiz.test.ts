@@ -9,6 +9,7 @@ import {
   formatMusicOrdinal,
   fuzzyMatchMusicAnswer,
   normalizeMusicText,
+  resolveSpotifyTrackUrl,
   scoreMusicRound,
   type MusicTrack,
 } from '../../../shared/musicQuiz.ts';
@@ -154,6 +155,17 @@ describe('shared musicQuiz helpers', () => {
     expect(normalizeMusicText('   ')).toBe('');
     expect(fuzzyMatchMusicAnswer('Aha', 'a-ha')).toBe(true);
     expect(fuzzyMatchMusicAnswer('GES', 'G.E.S.')).toBe(true);
+    expect(
+      resolveSpotifyTrackUrl({
+        spotifyUrl: 'https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE',
+        title: 'Fångad av en stormvind',
+        artist: 'Carola',
+      })
+    ).toBe('https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE');
+    expect(
+      resolveSpotifyTrackUrl({ title: 'Mer jul', artist: 'Adolphson & Falk' })
+    ).toBe('https://open.spotify.com/search/Adolphson%20%26%20Falk%20Mer%20jul');
+    expect(resolveSpotifyTrackUrl({})).toBeNull();
   });
 });
 
@@ -192,7 +204,15 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
 
       // 3. Switch to Music Quiz preserving teams & carryOverScores
       const tracks: MusicTrack[] = [
-        { id: 'm1', title: 'Fångad av en stormvind', artist: 'Carola', part1File: '1A.mp3', part2File: '1B.mp3', imageUrl: '/music/artists/carola.jpg' },
+        {
+          id: 'm1',
+          title: 'Fångad av en stormvind',
+          artist: 'Carola',
+          part1File: '1A.mp3',
+          part2File: '1B.mp3',
+          imageUrl: '/music/artists/carola.jpg',
+          spotifyUrl: 'https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE',
+        },
         { id: 'm2', title: 'Tusen bitar', artist: 'Björn Afzelius', part1File: '2A.mp3', part2File: '2B.mp3', imageUrl: '/music/artists/bjorn-afzelius.jpg' },
       ];
       const sw = await makeRequest(
@@ -213,6 +233,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(screenP1.body.phase).toBe('music_part1');
       expect(screenP1.body.musicCurrentTrack.title).toBeUndefined();
       expect(screenP1.body.musicCurrentTrack.imageUrl).toBeUndefined();
+      expect(screenP1.body.musicCurrentTrack.spotifyUrl).toBeUndefined();
 
       fakeNow += 2_000;
       await makeRequest(
@@ -276,6 +297,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
         { 'X-Live-Token': hostToken }
       );
       expect(revealRes.body.musicCurrentTrack?.imageUrl).toBe('/music/artists/carola.jpg');
+      expect(revealRes.body.musicCurrentTrack?.spotifyUrl).toBe('https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE');
       const lbRes = await makeRequest(
         server,
         'POST',
@@ -287,6 +309,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(lbRes.body.musicRoundHistory?.length).toBe(1);
       expect(lbRes.body.musicRoundHistory?.[0]?.title).toBe('Fångad av en stormvind');
       expect(lbRes.body.musicRoundHistory?.[0]?.imageUrl).toBe('/music/artists/carola.jpg');
+      expect(lbRes.body.musicRoundHistory?.[0]?.spotifyUrl).toBe('https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE');
       expect(lbRes.body.teams[0].totalScore).toBe(1030 + 1000);
       expect(lbRes.body.teams[1].totalScore).toBe(200);
     } finally {

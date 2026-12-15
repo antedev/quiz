@@ -6,6 +6,7 @@
     "part1File": "1A.mp3",
     "part2File": "1B.mp3",
     "imageUrl": "/music/artists/carola.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE",
     "acceptedArtists": ["Carola Häggkvist"],
     "acceptedTitles": ["Stormvind"]
   },
@@ -16,6 +17,7 @@
     "part1File": "2A.mp3",
     "part2File": "2B.mp3",
     "imageUrl": "/music/artists/bjorn-afzelius.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/5JOhGClDjtzouQuEOMmNPb",
     "acceptedArtists": ["Afzelius"]
   },
   {
@@ -25,6 +27,7 @@
     "part1File": "3A.mp3",
     "part2File": "3B.mp3",
     "imageUrl": "/music/artists/hakan-hellstrom.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/2yz5IaQLnO8WBCIWMXoRBS",
     "acceptedArtists": ["Hellström"],
     "acceptedTitles": ["Känn ingen sorg"]
   },
@@ -35,6 +38,7 @@
     "part1File": "4A.mp3",
     "part2File": "4B.mp3",
     "imageUrl": "/music/artists/uno-svenningsson.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/7E9rcVjE66zO7p4IwyhjBC",
     "acceptedArtists": ["Uno Svenningson", "Svenningsson"]
   },
   {
@@ -44,6 +48,7 @@
     "part1File": "5A.mp3",
     "part2File": "5B.mp3",
     "imageUrl": "/music/artists/victor-leksell.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/4SS4YfDAEQG0fZAe1xfgn3",
     "acceptedArtists": ["Viktor Leksell", "Leksell"]
   },
   {
@@ -53,6 +58,7 @@
     "part1File": "6A.mp3",
     "part2File": "6B.mp3",
     "imageUrl": "/music/artists/ges.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/3iAJRvvn8pywXZtvBNNP71",
     "acceptedArtists": ["Glenmark Eriksson Strömstedt", "Glenmark Erikson Strömstedt", "G.E.S.", "G E S"],
     "acceptedTitles": ["När vi gräver guld i Usa", "Gräver guld i USA"]
   },
@@ -62,7 +68,8 @@
     "artist": "Peaches",
     "part1File": "7A.mp3",
     "part2File": "7B.mp3",
-    "imageUrl": "/music/artists/peaches.jpg"
+    "imageUrl": "/music/artists/peaches.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/29agEtUmkPuI8H3tyQSC7v"
   },
   {
     "id": "track-08",
@@ -71,6 +78,7 @@
     "part1File": "8A.mp3",
     "part2File": "8B.mp3",
     "imageUrl": "/music/artists/mikael-rickfors.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/5IWSOYqPqw6f0LG19GhesE",
     "acceptedArtists": ["Rickfors"]
   },
   {
@@ -80,6 +88,7 @@
     "part1File": "9A.mp3",
     "part2File": "9B.mp3",
     "imageUrl": "/music/artists/den-svenska-bjornstammen.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/7tp6kUwoTCmWzkH21hXulO",
     "acceptedArtists": ["Svenska björnstammen", "Björnstammen"],
     "acceptedTitles": ["Vart jag mig i världen"]
   },
@@ -89,7 +98,8 @@
     "artist": "Arvingarna",
     "part1File": "10A.mp3",
     "part2File": "10B.mp3",
-    "imageUrl": "/music/artists/arvingarna.jpg"
+    "imageUrl": "/music/artists/arvingarna.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/4QZ6hp2CKRaZG5RI9zXQqg"
   },
   {
     "id": "track-11",
@@ -98,6 +108,7 @@
     "part1File": "11A.mp3",
     "part2File": "11B.mp3",
     "imageUrl": "/music/artists/niklas-stromstedt.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/3tgDP0BTRP10i4HkLlAER3",
     "acceptedArtists": ["Strömstedt"]
   },
   {
@@ -107,6 +118,7 @@
     "part1File": "12A.mp3",
     "part2File": "12B.mp3",
     "imageUrl": "/music/artists/roger-pontare.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/1nSyBcZr8IS9wZcFyvqqE7",
     "acceptedArtists": ["Pontare"],
     "acceptedTitles": ["Vindarna viskar"]
   },
@@ -117,6 +129,7 @@
     "part1File": "13A.mp3",
     "part2File": "13B.mp3",
     "imageUrl": "/music/artists/adolphson-falk.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/6UbwfQeAEzhnolDwXiPowY",
     "acceptedArtists": ["Adolphson och Falk", "Adolfson & Falk", "Adolfson och Falk", "Adolphson-Falk"]
   }
 ]

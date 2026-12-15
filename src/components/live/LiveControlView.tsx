@@ -52,6 +52,7 @@ import {
   type RecentLiveRoom,
 } from '../../engine/liveClient.ts';
 import { useIsMobile } from '../../hooks/useMediaQuery.ts';
+import { useMusicDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 
 interface LiveControlViewProps {
   allPeople: Person[];
@@ -84,6 +85,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
 
   // Skapa nytt live-rum
   const [quizMode, setQuizMode] = useState<'geo' | 'music'>('geo');
+  useMusicDocumentTitle(quizMode === 'music');
   const [musicTracks, setMusicTracks] = useState<LibraryMusicTrack[]>([]);
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [musicLoading, setMusicLoading] = useState(false);

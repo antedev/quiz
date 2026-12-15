@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Flag,
   ListMusic,
   Lock,
@@ -19,6 +20,7 @@ import type { HostActionRequest, LiveRoomSnapshot } from '../../../shared/liveRo
 import {
   normalizeMusicText,
   resolveMusicAudioUrl,
+  resolveSpotifyTrackUrl,
   type MusicFieldGrade,
   type MusicGradingTeamRow,
 } from '../../../shared/musicQuiz.ts';
@@ -672,7 +674,33 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                       ? 'Facit, artistporträtt och lagens poäng visas på storskärmen.'
                       : 'Answer, portrait, and team scores are shown on the big screen.'}
                   </div>
-                  <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    {(() => {
+                      const spotifyUrl = resolveSpotifyTrackUrl(track);
+                      if (!spotifyUrl) return null;
+                      return (
+                        <a
+                          href={spotifyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '5px 11px',
+                            borderRadius: '999px',
+                            background: '#1db954',
+                            color: '#ffffff',
+                            textDecoration: 'none',
+                            fontWeight: 800,
+                            fontSize: '0.76rem',
+                          }}
+                        >
+                          <ExternalLink size={12} />
+                          <span>{isSv ? 'Lyssna på Spotify' : 'Listen on Spotify'}</span>
+                        </a>
+                      );
+                    })()}
                     {trackIdx + 1 < total && (
                       <button
                         type="button"

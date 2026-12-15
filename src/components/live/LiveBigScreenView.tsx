@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  ExternalLink,
   Globe,
   Maximize2,
   Minimize2,
@@ -13,10 +14,12 @@ import {
 } from 'lucide-react';
 import { loc, QUIZ_CATEGORIES, type Lang, type Person } from '../../types/person.ts';
 import { TIME_BONUS_POINTS_PER_SECOND, type LiveActivityEvent } from '../../../shared/liveRoom.ts';
+import { resolveSpotifyTrackUrl } from '../../../shared/musicQuiz.ts';
 import { generateQrDataUrl, getLiveHubUrl, getLiveJoinUrl } from '../../engine/liveClient.ts';
 import { createLiveAudio } from '../../engine/liveAudio.ts';
 import { getPersonWikipediaSummary } from '../../engine/wikipedia.ts';
 import { useLiveCountdown, useLiveRoom } from '../../hooks/useLiveRoom.ts';
+import { useMusicDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { JourneyMap, type TeamGhostGuessPin } from '../geoguesser/JourneyMap.tsx';
 import { MusicBigScreenPanel } from './MusicBigScreenPanel.tsx';
 
@@ -91,6 +94,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
 }) => {
   const isSv = lang === 'sv';
   const { snapshot, status, error, clockOffsetMs } = useLiveRoom(code, 'screen');
+  useMusicDocumentTitle(snapshot?.mode === 'music');
   const { remainingSeconds, liveTimeBonus, isPaused, autoEndSeconds } = useLiveCountdown(
     snapshot,
     clockOffsetMs
@@ -1200,9 +1204,13 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
               {isFinished
                 ? isSv ? 'SLUTRESULTAT' : 'FINAL STANDINGS'
-                : isSv
-                ? `STÄLLNING EFTER FRÅGA ${snapshot.roundIndex + 1} AV ${snapshot.totalRounds}`
-                : `STANDINGS AFTER ROUND ${snapshot.roundIndex + 1} OF ${snapshot.totalRounds}`}
+                : snapshot.mode === 'music'
+                  ? isSv
+                    ? `STÄLLNING EFTER LÅT ${snapshot.roundIndex + 1} AV ${snapshot.totalRounds}`
+                    : `STANDINGS AFTER TRACK ${snapshot.roundIndex + 1} OF ${snapshot.totalRounds}`
+                  : isSv
+                    ? `STÄLLNING EFTER FRÅGA ${snapshot.roundIndex + 1} AV ${snapshot.totalRounds}`
+                    : `STANDINGS AFTER ROUND ${snapshot.roundIndex + 1} OF ${snapshot.totalRounds}`}
             </div>
             <h1 className="serif-font" style={{ margin: 0, fontSize: '2rem', fontWeight: 900 }}>
               {snapshot.name}
@@ -1248,7 +1256,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 >
                   <div style={{ fontSize: '1.8rem', fontWeight: 900 }}>{team.totalScore} p</div>
                   <div style={{ fontSize: '0.85rem', color: '#e2e8f0', fontWeight: 700 }}>
-                    {team.solvedCount}/{snapshot.totalRounds} {isSv ? 'rätt' : 'solved'}
+                    {snapshot.mode === 'music'
+                      ? `${team.musicHitsCount ?? 0}/${snapshot.totalRounds * 2} ${isSv ? 'rätt' : 'hits'}`
+                      : `${team.solvedCount}/${snapshot.totalRounds} ${isSv ? 'rätt' : 'solved'}`}
                   </div>
                 </div>
               </div>
@@ -1632,11 +1642,42 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                         </div>
                       </div>
                     </div>
-                    {m.topTeamName && m.topScore !== undefined && (
-                      <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#86efac', whiteSpace: 'nowrap' }}>
-                        {m.topTeamName} ({m.topScore} p)
-                      </span>
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                      {(() => {
+                        const spotifyUrl = resolveSpotifyTrackUrl(m);
+                        if (!spotifyUrl) return null;
+                        return (
+                          <a
+                            href={spotifyUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={isSv ? 'Lyssna på Spotify' : 'Listen on Spotify'}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              background: 'rgba(29, 185, 84, 0.22)',
+                              border: '1px solid rgba(29, 185, 84, 0.5)',
+                              color: '#86efac',
+                              textDecoration: 'none',
+                              fontSize: '0.7rem',
+                              fontWeight: 800,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <ExternalLink size={11} />
+                            <span>Spotify</span>
+                          </a>
+                        );
+                      })()}
+                      {m.topTeamName && m.topScore !== undefined && (
+                        <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#86efac', whiteSpace: 'nowrap' }}>
+                          {m.topTeamName} ({m.topScore} p)
+                        </span>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

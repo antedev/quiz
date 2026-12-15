@@ -1,6 +1,7 @@
 import React from 'react';
-import { Lock, Music, Sparkles, Trophy } from 'lucide-react';
+import { ExternalLink, Lock, Music, Sparkles, Trophy } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
+import { resolveSpotifyTrackUrl } from '../../../shared/musicQuiz.ts';
 
 interface MusicBigScreenPanelProps {
   snapshot: LiveRoomSnapshot;
@@ -318,6 +319,35 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
               {track.note && (
                 <div style={{ marginTop: '8px', fontSize: '0.95rem', color: '#cbd5e1' }}>{track.note}</div>
               )}
+              {(() => {
+                const spotifyUrl = resolveSpotifyTrackUrl(track);
+                if (!spotifyUrl) return null;
+                return (
+                  <div style={{ marginTop: '12px' }}>
+                    <a
+                      href={spotifyUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 14px',
+                        borderRadius: '999px',
+                        background: '#1db954',
+                        color: '#ffffff',
+                        textDecoration: 'none',
+                        fontWeight: 800,
+                        fontSize: '0.86rem',
+                        boxShadow: '0 4px 12px rgba(29, 185, 84, 0.35)',
+                      }}
+                    >
+                      <ExternalLink size={14} />
+                      <span>{isSv ? 'Lyssna på Spotify' : 'Listen on Spotify'}</span>
+                    </a>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

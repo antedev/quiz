@@ -32,6 +32,7 @@ import {
   sendHostAction,
 } from '../../engine/liveClient.ts';
 import { useLiveCountdown, useLiveRoom } from '../../hooks/useLiveRoom.ts';
+import { useMusicDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { MusicHostPanel } from './MusicHostPanel.tsx';
 
 interface LiveHostViewProps {
@@ -80,6 +81,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
 
   const { snapshot, setSnapshot, status, error, clockOffsetMs } = useLiveRoom(code, 'host', hostToken);
   const { remainingSeconds, liveTimeBonus, isPaused } = useLiveCountdown(snapshot, clockOffsetMs);
+  useMusicDocumentTitle(snapshot?.mode === 'music');
 
   useEffect(() => {
     if (snapshot && hostToken) {

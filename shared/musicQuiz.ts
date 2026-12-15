@@ -15,6 +15,7 @@ export interface MusicTrack {
   /** Valfri notering som visas vid facit (t.ex. originalår eller kul fakta) */
   note?: string;
   imageUrl?: string;
+  spotifyUrl?: string;
   acceptedTitles?: string[];
   acceptedArtists?: string[];
 }
@@ -56,6 +57,7 @@ export interface MusicTrackPublic {
   part2File?: string;
   note?: string;
   imageUrl?: string;
+  spotifyUrl?: string;
 }
 
 export interface MusicTeamStatusPublic {
@@ -100,6 +102,7 @@ export interface MusicRoundHistorySummary {
   title: string;
   artist: string;
   imageUrl?: string;
+  spotifyUrl?: string;
   solvedBothCount: number;
   solvedAnyCount: number;
   totalTeams: number;
@@ -437,6 +440,22 @@ export function formatMusicOrdinal(rank: number, isSv: boolean): string {
   if (mod10 === 2) return `${n}nd`;
   if (mod10 === 3) return `${n}rd`;
   return `${n}th`;
+}
+
+export function resolveSpotifyTrackUrl(
+  track?: { spotifyUrl?: string; title?: string; artist?: string } | null
+): string | null {
+  if (!track) return null;
+  const raw = track.spotifyUrl?.trim();
+  if (raw && raw.startsWith('https://open.spotify.com/')) {
+    return raw;
+  }
+  const title = track.title?.trim();
+  const artist = track.artist?.trim();
+  if (title && artist) {
+    return `https://open.spotify.com/search/${encodeURIComponent(`${artist} ${title}`)}`;
+  }
+  return null;
 }
 
 export function resolveMusicAudioUrl(file: string | undefined): string | null {

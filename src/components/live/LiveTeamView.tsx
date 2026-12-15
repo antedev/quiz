@@ -43,6 +43,7 @@ import {
   type StoredTeamSession,
 } from '../../engine/liveClient.ts';
 import { useIsMobile } from '../../hooks/useMediaQuery.ts';
+import { useMusicDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { useLiveCountdown, useLiveRoom } from '../../hooks/useLiveRoom.ts';
 import { JourneyMap, type JourneyMapHandle } from '../geoguesser/JourneyMap.tsx';
 import { ClueLadder } from '../geoguesser/ClueLadder.tsx';
@@ -105,6 +106,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     session?.teamToken
   );
   const { remainingSeconds, liveTimeBonus, isPaused } = useLiveCountdown(snapshot, clockOffsetMs);
+  useMusicDocumentTitle(snapshot?.mode === 'music' || publicInfo?.mode === 'music');
 
   // Om tokenet avvisas (t.ex. sparkat lag eller övertaget av annan enhet) -> rensa och visa Join/Claim
   useEffect(() => {

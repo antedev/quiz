@@ -378,6 +378,8 @@ export class LiveRoomManager {
         rawImageUrl && (rawImageUrl.startsWith('/') || rawImageUrl.startsWith('https://') || rawImageUrl.startsWith('http://'))
           ? rawImageUrl
           : undefined;
+      const rawSpotifyUrl = typeof raw.spotifyUrl === 'string' ? raw.spotifyUrl.trim().slice(0, 240) : '';
+      const spotifyUrl = rawSpotifyUrl.startsWith('https://open.spotify.com/') ? rawSpotifyUrl : undefined;
       const acceptedTitles = Array.isArray(raw.acceptedTitles)
         ? raw.acceptedTitles.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim().slice(0, 100))
         : undefined;
@@ -392,6 +394,7 @@ export class LiveRoomManager {
         ...(part2File ? { part2File } : {}),
         ...(note ? { note } : {}),
         ...(imageUrl ? { imageUrl } : {}),
+        ...(spotifyUrl ? { spotifyUrl } : {}),
         ...(acceptedTitles && acceptedTitles.length > 0 ? { acceptedTitles } : {}),
         ...(acceptedArtists && acceptedArtists.length > 0 ? { acceptedArtists } : {}),
       });
@@ -1823,6 +1826,7 @@ export class LiveRoomManager {
                 part2File: track.part2File,
                 ...(track.note ? { note: track.note } : {}),
                 ...(track.imageUrl ? { imageUrl: track.imageUrl } : {}),
+                ...(track.spotifyUrl ? { spotifyUrl: track.spotifyUrl } : {}),
               }
             : {}),
         };
@@ -1841,6 +1845,7 @@ export class LiveRoomManager {
           part2File: tr.part2File,
           ...(tr.note ? { note: tr.note } : {}),
           ...(tr.imageUrl ? { imageUrl: tr.imageUrl } : {}),
+          ...(tr.spotifyUrl ? { spotifyUrl: tr.spotifyUrl } : {}),
         }));
       }
 
@@ -1935,6 +1940,7 @@ export class LiveRoomManager {
             title: track.title,
             artist: track.artist,
             ...(track.imageUrl ? { imageUrl: track.imageUrl } : {}),
+            ...(track.spotifyUrl ? { spotifyUrl: track.spotifyUrl } : {}),
             solvedBothCount,
             solvedAnyCount,
             totalTeams: room.teams.length,
