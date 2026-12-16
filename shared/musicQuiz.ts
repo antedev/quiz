@@ -111,12 +111,12 @@ export interface MusicRoundHistorySummary {
   topScore?: number;
 }
 
-export const MUSIC_PART1_FIELD_POINTS = 300;
-export const MUSIC_PART2_FIELD_POINTS = 200;
+export const MUSIC_PART1_FIELD_POINTS = 200;
+export const MUSIC_PART2_FIELD_POINTS = 100;
 export const MUSIC_PART1_COMBO_BONUS = 0;
 export const MUSIC_PART2_COMBO_BONUS = 0;
-export const MUSIC_SPEED_BONUS_START = 200;
-export const MUSIC_SPEED_BONUS_STEP = 25;
+export const MUSIC_SPEED_BONUS_START = 50;
+export const MUSIC_SPEED_BONUS_STEP = 10;
 export const MAX_MUSIC_TRACKS = 30;
 export const MAX_MUSIC_ANSWER_LENGTH = 100;
 
@@ -337,7 +337,7 @@ export function isMusicSpeedBonusLost(
 }
 
 /**
- * Beräknar baspoäng, kombo-bonus och ranking-baserad snabbhetsbonus (+200, +175, +150...)
+ * Beräknar baspoäng, kombo-bonus och ranking-baserad snabbhetsbonus (+50, +40, +30...)
  * för alla lag i en musikrunda. Muterar respektive MusicTeamRoundAnswer in-place.
  */
 export function scoreMusicRound(

@@ -84,13 +84,13 @@ describe('shared musicQuiz helpers', () => {
     t2.part2Artist = 'Carola';
     t2.part2ArtistAt = 5000;
     t2.artistGrade = 'part2';
-    // Team 2 left title blank in Part 1, answered in Part 2 -> keeps 2nd place title speed bonus (+175)!
+    // Team 2 left title blank in Part 1, answered in Part 2 -> keeps 2nd place title speed bonus (+40)!
     t2.part2Title = 'Fångad av en stormvind';
     t2.part2TitleAt = 5000;
     t2.titleGrade = 'part2';
 
     const t3 = createEmptyMusicAnswer();
-    // Team 3 left artist blank in Part 1, answered in Part 2 -> gets 2nd place artist speed bonus (+175)!
+    // Team 3 left artist blank in Part 1, answered in Part 2 -> gets 2nd place artist speed bonus (+40)!
     t3.part2Artist = 'Carola';
     t3.part2ArtistAt = 6000;
     t3.artistGrade = 'part2';
@@ -102,29 +102,29 @@ describe('shared musicQuiz helpers', () => {
       { teamId: 't3', answer: t3 },
     ]);
 
-    // Team 1: 300+300 = 600 base + 200 + 200 = 1000
-    expect(t1.baseScore).toBe(600);
-    expect(t1.artistSpeedBonus).toBe(200);
-    expect(t1.titleSpeedBonus).toBe(200);
+    // Team 1: 200+200 = 400 base + 50 + 50 = 500
+    expect(t1.baseScore).toBe(400);
+    expect(t1.artistSpeedBonus).toBe(50);
+    expect(t1.titleSpeedBonus).toBe(50);
     expect(t1.artistSpeedRank).toBe(1);
     expect(t1.titleSpeedRank).toBe(1);
-    expect(t1.totalScore).toBe(1000);
+    expect(t1.totalScore).toBe(500);
 
-    // Team 2: 200+200 = 400 base + 0 artist speed (lost!) + 175 title speed = 575
-    expect(t2.baseScore).toBe(400);
+    // Team 2: 100+100 = 200 base + 0 artist speed (lost!) + 40 title speed = 240
+    expect(t2.baseScore).toBe(200);
     expect(t2.artistSpeedBonus).toBe(0);
-    expect(t2.titleSpeedBonus).toBe(175);
+    expect(t2.titleSpeedBonus).toBe(40);
     expect(t2.artistSpeedRank).toBeNull();
     expect(t2.titleSpeedRank).toBe(2);
-    expect(t2.totalScore).toBe(575);
+    expect(t2.totalScore).toBe(240);
 
-    // Team 3: 200 base + 175 artist speed = 375
-    expect(t3.baseScore).toBe(200);
-    expect(t3.artistSpeedBonus).toBe(175);
+    // Team 3: 100 base + 40 artist speed = 140
+    expect(t3.baseScore).toBe(100);
+    expect(t3.artistSpeedBonus).toBe(40);
     expect(t3.titleSpeedBonus).toBe(0);
     expect(t3.artistSpeedRank).toBe(2);
     expect(t3.titleSpeedRank).toBeNull();
-    expect(t3.totalScore).toBe(375);
+    expect(t3.totalScore).toBe(140);
 
     expect(formatMusicOrdinal(1, true)).toBe('1:a');
     expect(formatMusicOrdinal(2, true)).toBe('2:a');
@@ -275,11 +275,11 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(lockRes.body.phase).toBe('music_grading');
       const alphaRow = lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'Team Alpha');
       const betaRow = lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'Team Beta');
-      expect(alphaRow.totalScore).toBe(1000);
+      expect(alphaRow.totalScore).toBe(500);
       expect(betaRow.artistSpeedLost).toBe(true);
       expect(betaRow.artistSpeedBonus).toBe(0);
-      expect(betaRow.titleSpeedBonus).toBe(175);
-      expect(betaRow.totalScore).toBe(575);
+      expect(betaRow.titleSpeedBonus).toBe(40);
+      expect(betaRow.totalScore).toBe(240);
 
       // 7. Manual host override test: mark Team Beta title wrong, then reveal & show leaderboard
       await makeRequest(
@@ -310,8 +310,8 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(lbRes.body.musicRoundHistory?.[0]?.title).toBe('Fångad av en stormvind');
       expect(lbRes.body.musicRoundHistory?.[0]?.imageUrl).toBe('/music/artists/carola.jpg');
       expect(lbRes.body.musicRoundHistory?.[0]?.spotifyUrl).toBe('https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE');
-      expect(lbRes.body.teams[0].totalScore).toBe(1030 + 1000);
-      expect(lbRes.body.teams[1].totalScore).toBe(200);
+      expect(lbRes.body.teams[0].totalScore).toBe(1030 + 500);
+      expect(lbRes.body.teams[1].totalScore).toBe(100);
     } finally {
       handler.dispose();
       await new Promise<void>((res) => server.close(() => res()));
@@ -370,10 +370,10 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/music-answer`, { artist: '', title: 'Stormvind' }, { 'X-Live-Token': j3.body.teamToken });
 
       const lockRes = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'lock_music_round' }, { 'X-Live-Token': hostToken });
-      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'A').totalScore).toBe(300 + 200);
-      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'B').totalScore).toBe(300 + 175);
+      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'A').totalScore).toBe(200 + 50);
+      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'B').totalScore).toBe(200 + 40);
       expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'C').titleGrade).toBe('part2');
-      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'C').totalScore).toBe(200 + 150);
+      expect(lockRes.body.musicGradingTeams.find((r: any) => r.teamName === 'C').totalScore).toBe(100 + 30);
     } finally {
       handler.dispose();
       await new Promise<void>((res) => server.close(() => res()));
@@ -557,8 +557,8 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
 
       // Stepping forward again restores full score without drift
       const forwardReveal = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'set_music_phase', phase: 'reveal' }, { 'X-Live-Token': hostToken });
-      expect(forwardReveal.body.teams.find((t: any) => t.name === 'Sunny').totalScore).toBe(300 + 200 + 300 + 175);
-      expect(forwardReveal.body.teams.find((t: any) => t.name === 'Clever').totalScore).toBe(300 + 200);
+      expect(forwardReveal.body.teams.find((t: any) => t.name === 'Sunny').totalScore).toBe(200 + 50 + 200 + 40);
+      expect(forwardReveal.body.teams.find((t: any) => t.name === 'Clever').totalScore).toBe(200 + 50);
     } finally {
       handler.dispose();
       await new Promise<void>((res) => server.close(() => res()));
@@ -638,7 +638,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(finishEarly.status).toBe(200);
       expect(finishEarly.body.phase).toBe('finished');
       expect(finishEarly.body.musicTotalTracks).toBe(1);
-      expect(finishEarly.body.teams[0].totalScore).toBe(1000);
+      expect(finishEarly.body.teams[0].totalScore).toBe(500);
     } finally {
       handler.dispose();
       await new Promise<void>((res) => server.close(() => res()));

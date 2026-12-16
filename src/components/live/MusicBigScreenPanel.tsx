@@ -113,15 +113,15 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
               )}
               <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '0.88rem', color: '#e2e8f0', marginTop: isPart1 ? '10px' : '4px' }}>
                 <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>
-                  🎤 <strong>Artist</strong>: {isSv ? '300 p (Intro) · 200 p (Refräng)' : '300 p (Intro) · 200 p (Chorus)'}
+                  🎤 <strong>Artist</strong>: {isSv ? '200 p (Intro) · 100 p (Refräng)' : '200 p (Intro) · 100 p (Chorus)'}
                 </span>
                 <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>
-                  🎵 <strong>{isSv ? 'Låttitel' : 'Song Title'}</strong>: {isSv ? '300 p (Intro) · 200 p (Refräng)' : '300 p (Intro) · 200 p (Chorus)'}
+                  🎵 <strong>{isSv ? 'Låttitel' : 'Song Title'}</strong>: {isSv ? '200 p (Intro) · 100 p (Refräng)' : '200 p (Intro) · 100 p (Chorus)'}
                 </span>
                 <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(245,158,11,0.16)', border: '1px solid rgba(245,158,11,0.35)', color: '#fde68a' }}>
                   ⚡ {isSv
-                    ? 'Snabbhetsbonus per fält: +200 / +175 / +150… (fel i Intro ger ingen bonus)'
-                    : 'Speed bonus per field: +200 / +175 / +150… (wrong in Intro forfeits bonus)'}
+                    ? 'Snabbhetsbonus per fält: +50 / +40 / +30…'
+                    : 'Speed bonus per field: +50 / +40 / +30…'}
                 </span>
               </div>
             </div>

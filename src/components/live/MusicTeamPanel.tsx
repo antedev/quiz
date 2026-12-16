@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ExternalLink, KeyRound, Lock, Music, Send } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
-import { formatMusicOrdinal, isMusicSpeedBonusLost, resolveSpotifyTrackUrl } from '../../../shared/musicQuiz.ts';
+import {
+  MUSIC_PART1_FIELD_POINTS,
+  MUSIC_PART2_FIELD_POINTS,
+  formatMusicOrdinal,
+  isMusicSpeedBonusLost,
+  resolveSpotifyTrackUrl,
+} from '../../../shared/musicQuiz.ts';
 import { formatLiveActionError, sendTeamMusicAnswer } from '../../engine/liveClient.ts';
 
 interface MusicTeamPanelProps {
@@ -229,11 +235,11 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 🎧{' '}
                 {isSv ? (
                   <>
-                    <strong>300 p</strong> per rätt fält i Intro (bryts före refrängen) · <strong>200 p</strong> i Refräng.
+                    <strong>200 p</strong> per rätt fält i Intro (bryts före refrängen) · <strong>100 p</strong> i Refräng.
                   </>
                 ) : (
                   <>
-                    <strong>300 p</strong> per correct field in Intro · <strong>200 p</strong> in Chorus.
+                    <strong>200 p</strong> per correct field in Intro · <strong>100 p</strong> in Chorus.
                   </>
                 )}
               </div>
@@ -241,23 +247,23 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 ⚡{' '}
                 {isSv ? (
                   <>
-                    <strong>Snabbhetsbonus</strong> per fält: <strong>+200 / +175 / +150 p…</strong>
+                    <strong>Snabbhetsbonus</strong> per fält: <strong>+50 / +40 / +30 p…</strong>
                   </>
                 ) : (
                   <>
-                    <strong>Speed bonus</strong> per field: <strong>+200 / +175 / +150 p…</strong>
+                    <strong>Speed bonus</strong> per field: <strong>+50 / +40 / +30 p…</strong>
                   </>
                 )}
               </div>
               <div>
-                ⚠️{' '}
+                ✏️{' '}
                 {isSv ? (
                   <>
-                    Ändrar ni ett svar nollställs tiden för just det fältet. <strong>Fel i Introt</strong> tar bort snabbhetsbonusen på det fältet — lämna hellre tomt om ni är osäkra!
+                    <strong>Våga gissa i Introt!</strong> Ni kan alltid ändra i Refrängen — då nollställs bara tiden för det fältet, och fel i Introt kostar bara snabbhetsbonusen.
                   </>
                 ) : (
                   <>
-                    Editing resets that field’s speed time. A <strong>wrong guess in Intro</strong> forfeits that field’s speed bonus — leave blank if unsure!
+                    <strong>Go for it in Intro!</strong> You can always update in Chorus — editing only resets that field’s speed time, and a wrong Intro guess only forfeits that field’s speed bonus.
                   </>
                 )}
               </div>
@@ -310,8 +316,8 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             <p style={{ margin: '6px 0 0', fontSize: '0.86rem', color: '#334155' }}>
               {isPart1
                 ? isSv
-                  ? 'Svara tidigt för högre baspoäng + snabbhetsbonus (+200/+175/+150…). Fel i Intro kostar snabbhetsbonusen!'
-                  : 'Answer early for higher base points + speed bonus (+200/+175/+150…).'
+                  ? 'Rätt i Intro ger 200 p per fält (+50/+40/+30 p i snabbhetsbonus). Du kan alltid ändra i refrängen!'
+                  : 'Correct in Intro earns 200 p per field (+50/+40/+30 p speed bonus). You can always update in the chorus!'
                 : isSv
                   ? 'Nu spelas refrängen! Behåll dina rätta svar från Intro eller fyll i / ändra nedan.'
                   : 'Chorus playing! Keep your Intro answers or update below.'}
@@ -602,7 +608,12 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                   speedRank: ans.titleSpeedRank ?? null,
                 },
               ] as const).map((item) => {
-                const basePts = item.grade === 'part1' ? 300 : item.grade === 'part2' ? 200 : 0;
+                const basePts =
+                  item.grade === 'part1'
+                    ? MUSIC_PART1_FIELD_POINTS
+                    : item.grade === 'part2'
+                      ? MUSIC_PART2_FIELD_POINTS
+                      : 0;
                 const fieldTotal = basePts + item.speedBonus;
                 const speedLost = isMusicSpeedBonusLost(item.part1, item.grade);
                 const submittedText =
@@ -613,9 +624,13 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
 
                 let reason = '';
                 if (item.grade === 'part1') {
-                  reason = isSv ? 'Del 1 – Intro (300 p)' : 'Part 1 – Intro (300 p)';
+                  reason = isSv
+                    ? `Del 1 – Intro (${MUSIC_PART1_FIELD_POINTS} p)`
+                    : `Part 1 – Intro (${MUSIC_PART1_FIELD_POINTS} p)`;
                 } else if (item.grade === 'part2') {
-                  reason = isSv ? 'Del 2 – Refräng (200 p)' : 'Part 2 – Chorus (200 p)';
+                  reason = isSv
+                    ? `Del 2 – Refräng (${MUSIC_PART2_FIELD_POINTS} p)`
+                    : `Part 2 – Chorus (${MUSIC_PART2_FIELD_POINTS} p)`;
                 } else {
                   reason = submittedText
                     ? isSv ? 'Fel svar (0 p)' : 'Wrong answer (0 p)'

@@ -625,7 +625,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     📜 {isSv ? 'Så fungerar musikquizet' : 'How the Music Quiz Works'}
                   </span>
                   <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#fde68a' }}>
-                    {isSv ? 'Max 1 000 p per låt' : 'Max 1,000 pts per track'}
+                    {isSv ? 'Max 500 p per låt' : 'Max 500 pts per track'}
                   </span>
                 </div>
 
@@ -661,13 +661,13 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
                       {isSv ? (
                         <>
-                          Låten bryts precis före refrängen. <strong>300 p</strong> per rätt fält i Intro och{' '}
-                          <strong>200 p</strong> i Refräng. Artist och Låttitel poängsätts var för sig.
+                          Låten bryts precis före refrängen. <strong>200 p</strong> per rätt fält i Intro och{' '}
+                          <strong>100 p</strong> i Refräng. Artist och Låttitel poängsätts var för sig.
                         </>
                       ) : (
                         <>
-                          The song pauses right before the chorus. <strong>300 p</strong> per correct field in Intro,{' '}
-                          <strong>200 p</strong> in Chorus. Artist and Title are scored separately.
+                          The song pauses right before the chorus. <strong>200 p</strong> per correct field in Intro,{' '}
+                          <strong>100 p</strong> in Chorus. Artist and Title are scored separately.
                         </>
                       )}
                     </div>
@@ -687,13 +687,13 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
                       {isSv ? (
                         <>
-                          Snabbast rätt på Artist respektive Låttitel får <strong>+200 p</strong>, tvåan{' '}
-                          <strong>+175 p</strong>, trean <strong>+150 p</strong> och så vidare.
+                          Snabbast rätt på Artist respektive Låttitel får <strong>+50 p</strong>, tvåan{' '}
+                          <strong>+40 p</strong>, trean <strong>+30 p</strong> och så vidare.
                         </>
                       ) : (
                         <>
-                          Fastest correct answer for Artist and Title each gets <strong>+200 p</strong>, 2nd{' '}
-                          <strong>+175 p</strong>, 3rd <strong>+150 p</strong>, and so on.
+                          Fastest correct answer for Artist and Title each gets <strong>+50 p</strong>, 2nd{' '}
+                          <strong>+40 p</strong>, 3rd <strong>+30 p</strong>, and so on.
                         </>
                       )}
                     </div>
@@ -707,19 +707,21 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                       padding: '12px 14px',
                     }}
                   >
-                    <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#fca5a5', marginBottom: '4px' }}>
-                      ⚠️ {isSv ? 'Ändra svar & felchansning' : 'Edits & Wrong Guesses'}
+                    <div style={{ fontSize: '0.82rem', fontWeight: 900, color: '#a7f3d0', marginBottom: '4px' }}>
+                      ✏️ {isSv ? 'Våga gissa & ändra' : 'Guess & Update Freely'}
                     </div>
                     <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
                       {isSv ? (
                         <>
-                          Ändrar ni ett sparat fält nollställs tiden för just det fältet. <strong>Fel i Introt</strong>{' '}
-                          kostar snabbhetsbonusen på det fältet — lämna hellre tomt om ni är osäkra!
+                          Gissa gärna i Introt om ni har en bra känsla — rätt där ger <strong>200 p</strong>! Ni kan
+                          alltid ändra i Refrängen (då nollställs bara tiden för det fältet, och fel i Introt kostar bara
+                          snabbhetsbonusen).
                         </>
                       ) : (
                         <>
-                          Editing a locked field resets its speed timestamp. A <strong>wrong guess in Intro</strong>{' '}
-                          forfeits that field’s speed bonus — leave it blank if unsure!
+                          Go for it in Intro if you have a hunch — right there earns <strong>200 p</strong>! You can
+                          always update in Chorus (editing only resets that field’s speed time, and a wrong Intro guess
+                          only forfeits that field’s speed bonus).
                         </>
                       )}
                     </div>
