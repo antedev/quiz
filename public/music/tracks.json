@@ -131,5 +131,47 @@
     "imageUrl": "/music/artists/adolphson-falk.jpg",
     "spotifyUrl": "https://open.spotify.com/track/6UbwfQeAEzhnolDwXiPowY",
     "acceptedArtists": ["Adolphson och Falk", "Adolfson & Falk", "Adolfson och Falk", "Adolphson-Falk"]
+  },
+  {
+    "id": "track-14",
+    "title": "Vart jag än går",
+    "artist": "Stiftelsen",
+    "part1File": "14A.mp3",
+    "part2File": "14B.mp3",
+    "imageUrl": "/music/artists/stiftelsen.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/2C0dZsmW6mvpavE5SEApkx",
+    "acceptedTitles": ["Var jag än går"]
+  },
+  {
+    "id": "track-15",
+    "title": "Instruktionsboken",
+    "artist": "Miss Li",
+    "part1File": "15A.mp3",
+    "part2File": "15B.mp3",
+    "imageUrl": "/music/artists/miss-li.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/7zKTQhQPCGnh2PgP93Pxsu",
+    "acceptedArtists": ["MissLi", "Linda Karlsson"]
+  },
+  {
+    "id": "track-16",
+    "title": "Goliat",
+    "artist": "Laleh",
+    "part1File": "16A.mp3",
+    "part2File": "16B.mp3",
+    "imageUrl": "/music/artists/laleh.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/7qA8S7mbV9uPy9rFprdN3C",
+    "acceptedArtists": ["Laleh Pourkarim"],
+    "acceptedTitles": ["Goliath"]
+  },
+  {
+    "id": "track-17",
+    "title": "En säng av rosor",
+    "artist": "Darin",
+    "part1File": "17A.mp3",
+    "part2File": "17B.mp3",
+    "imageUrl": "/music/artists/darin.jpg",
+    "spotifyUrl": "https://open.spotify.com/track/07lrQgjirEbzcbIDghngJa",
+    "acceptedArtists": ["Darin Zanyar"],
+    "acceptedTitles": ["Säng av rosor"]
   }
 ]
