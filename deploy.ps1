@@ -52,8 +52,12 @@ if (-not $SkipPush) {
 $targetHost = $HostName
 if ($FallbackHostName -and $FallbackHostName -ne $HostName) {
   Write-Host "`n==> Kontrollerar SSH-anslutning till $HostName..." -ForegroundColor Cyan
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
   ssh -o BatchMode=yes -o ConnectTimeout=3 $HostName "exit 0" 2>$null
-  if ($LASTEXITCODE -ne 0) {
+  $probeExit = $LASTEXITCODE
+  $ErrorActionPreference = $prevEap
+  if ($probeExit -ne 0) {
     Write-Host "    $HostName svarade inte, byter till fallback $FallbackHostName." -ForegroundColor Yellow
     $targetHost = $FallbackHostName
   }
