@@ -40,6 +40,10 @@ export interface ApiOptions {
   now?: () => number;
   /** Test-hook för snabbare auto-avslut i LiveRoomManager. */
   autoEndDelayMs?: number;
+  /** Test-hook för förnedräkning före Geo-fråga i LiveRoomManager. */
+  geoReadyCountdownMs?: number;
+  /** Test-hook för musiknedräkningens grace-period i LiveRoomManager. */
+  musicCountdownGraceMs?: number;
 }
 
 export type ApiHandler = ((req: IncomingMessage, res: ServerResponse) => void) & {
@@ -133,6 +137,8 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
     personTiers,
     now: options.now,
     autoEndDelayMs: options.autoEndDelayMs,
+    geoReadyCountdownMs: options.geoReadyCountdownMs,
+    musicCountdownGraceMs: options.musicCountdownGraceMs,
   });
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {

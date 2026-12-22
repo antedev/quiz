@@ -10,6 +10,7 @@ export interface LiveAudioController {
   unlock: () => Promise<boolean>;
   playTeamJoin: () => void;
   playTeamSolved: () => void;
+  playRoundStart: () => void;
   playCountdownTick: (secondsLeft: number) => void;
   playRoundEnd: () => void;
   playLeaderboardReveal: () => void;
@@ -105,6 +106,10 @@ export function createLiveAudio(): LiveAudioController {
     playTeamSolved: () => {
       playTone(587.33, 0.1, 'triangle', 0.08, 0);
       playTone(880, 0.18, 'triangle', 0.09, 0.08);
+    },
+    playRoundStart: () => {
+      playTone(523.25, 0.08, 'triangle', 0.07, 0);
+      playTone(783.99, 0.18, 'triangle', 0.09, 0.07);
     },
     playCountdownTick: (secondsLeft: number) => {
       const freq = secondsLeft <= 3 ? 880 : 660;

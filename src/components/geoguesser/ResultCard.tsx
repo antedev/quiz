@@ -9,6 +9,7 @@ interface ResultCardProps {
   score: number;
   basePoints: number;
   timeBonus?: number;
+  timeBonusLabel?: string;
   unsolvedReason?: 'surrendered' | 'timeout';
   deductionsAtEnd: { cluesCost: number; wrongCost: number } | null;
   wikiSummary: string | null;
@@ -36,6 +37,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
   score,
   basePoints,
   timeBonus = 0,
+  timeBonusLabel,
   unsolvedReason = 'surrendered',
   deductionsAtEnd,
   wikiSummary,
@@ -79,7 +81,7 @@ export const ResultCard: React.FC<ResultCardProps> = ({
     const parts = [isSv ? `Bas ${basePoints}` : `Base ${basePoints}`];
     if (cCost > 0) parts.push(isSv ? `Ledtrådar -${cCost}` : `Clues -${cCost}`);
     if (wCost > 0) parts.push(isSv ? `Fel -${wCost}` : `Wrong -${wCost}`);
-    if (timeBonus > 0) parts.push(isSv ? `Tid +${timeBonus}` : `Time +${timeBonus}`);
+    if (timeBonus > 0) parts.push(timeBonusLabel ? `${timeBonusLabel} +${timeBonus}` : (isSv ? `Tid +${timeBonus}` : `Time +${timeBonus}`));
     return parts.join(' · ');
   })();
 

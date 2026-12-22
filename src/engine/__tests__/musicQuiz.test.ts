@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { QuizStore } from '../../../server/db.ts';
 import { createApiHandler } from '../../../server/index.ts';
+import { LiveRoomManager } from '../../../server/liveRooms.ts';
 import {
   autoGradeMusicAnswer,
   createEmptyMusicAnswer,
@@ -178,6 +179,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       personTiers,
       now: () => fakeNow,
       autoEndDelayMs: 10,
+      geoReadyCountdownMs: 0,
       writesPerHour: 1000,
     });
     const server = http.createServer(handler);
@@ -225,7 +227,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(sw.status).toBe(200);
       expect(sw.body.mode).toBe('music');
       expect(sw.body.phase).toBe('lobby');
-      expect(sw.body.teams[0].totalScore).toBe(1030);
+      expect(sw.body.teams[0].totalScore).toBe(850);
 
       // 4. Start Track 1 (Part 1): screen must NOT see title/artist
       await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start' }, { 'X-Live-Token': hostToken });
@@ -310,7 +312,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(lbRes.body.musicRoundHistory?.[0]?.title).toBe('Fångad av en stormvind');
       expect(lbRes.body.musicRoundHistory?.[0]?.imageUrl).toBe('/music/artists/carola.jpg');
       expect(lbRes.body.musicRoundHistory?.[0]?.spotifyUrl).toBe('https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE');
-      expect(lbRes.body.teams[0].totalScore).toBe(1030 + 500);
+      expect(lbRes.body.teams[0].totalScore).toBe(850 + 500);
       expect(lbRes.body.teams[1].totalScore).toBe(100);
     } finally {
       handler.dispose();
@@ -644,5 +646,156 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       await new Promise<void>((res) => server.close(() => res()));
       store.close();
     }
+  });
+});
+
+describe('Music Quiz 20s countdown timers', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('auto-advances Intro -> Chorus and Chorus -> Grading, supports add_time and cancel, and clears on manual transitions', () => {
+    vi.useFakeTimers();
+    let fakeNow = 1_700_000_000_000;
+    const store = new QuizStore(':memory:');
+    const manager = new LiveRoomManager(store, {
+      now: () => fakeNow,
+      musicCountdownGraceMs: 800,
+    });
+
+    try {
+      const created = manager.createRoom({
+        mode: 'music',
+        name: 'Countdown Room',
+        musicTracks: [{ id: 'm1', title: 'Fångad av en stormvind', artist: 'Carola' }],
+      });
+      const { code, hostToken } = created;
+      const team = manager.joinTeam(code, 'Team One');
+
+      // Start Track 1 (Intro)
+      manager.hostAction(code, hostToken, { action: 'start' });
+
+      // Start 20s countdown in Intro
+      const cd1 = manager.hostAction(code, hostToken, { action: 'start_music_countdown', seconds: 20 });
+      expect(cd1.phase).toBe('music_part1');
+      expect(cd1.roundEndsAt).toBe(fakeNow + 20_000);
+      expect(cd1.musicCountdownDurationSeconds).toBe(20);
+      expect(cd1.remainingMs).toBe(20_000);
+
+      // Cancel countdown -> clears roundEndsAt and does not transition
+      const cancelled = manager.hostAction(code, hostToken, { action: 'cancel_music_countdown' });
+      expect(cancelled.roundEndsAt).toBeNull();
+      expect(cancelled.musicCountdownDurationSeconds).toBeNull();
+      fakeNow += 25_000;
+      vi.advanceTimersByTime(25_000);
+      expect(manager.getSnapshot(code, 'host', hostToken).phase).toBe('music_part1');
+
+      // Restart 20s countdown in Intro and extend by +10s
+      manager.hostAction(code, hostToken, { action: 'start_music_countdown', seconds: 20 });
+      const extended = manager.hostAction(code, hostToken, { action: 'add_time', seconds: 10 });
+      expect(extended.roundEndsAt).toBe(fakeNow + 30_000);
+      expect(extended.musicCountdownDurationSeconds).toBe(30);
+
+      // Team submits answer right before countdown expires -> saved as Part 1
+      fakeNow += 29_500;
+      vi.advanceTimersByTime(29_500);
+      const ans1 = manager.submitMusicAnswer(code, team.teamToken, { artist: 'Carola', title: 'Wrong title' });
+      expect(ans1.musicSelfAnswer?.part1Artist).toBe('Carola');
+      expect(ans1.musicSelfAnswer?.part1Title).toBe('Wrong title');
+
+      // Still in Intro right at expiry (grace window active)
+      fakeNow += 500;
+      vi.advanceTimersByTime(500);
+      expect(manager.getSnapshot(code, 'host', hostToken).phase).toBe('music_part1');
+
+      // After grace period -> auto-transitions to Chorus (music_part2)
+      fakeNow += 800;
+      vi.advanceTimersByTime(800);
+      const part2Snap = manager.getSnapshot(code, 'host', hostToken);
+      expect(part2Snap.phase).toBe('music_part2');
+      expect(part2Snap.roundEndsAt).toBeNull();
+      expect(part2Snap.musicCountdownDurationSeconds).toBeNull();
+
+      // Start 20s countdown in Chorus, team fixes title right before expiry
+      manager.hostAction(code, hostToken, { action: 'start_music_countdown', seconds: 20 });
+      fakeNow += 19_600;
+      vi.advanceTimersByTime(19_600);
+      manager.submitMusicAnswer(code, team.teamToken, {
+        artist: 'Carola',
+        title: 'Fångad av en stormvind',
+      });
+
+      // After expiry + grace -> auto-evaluates & transitions to music_grading
+      fakeNow += 1_200;
+      vi.advanceTimersByTime(1_200);
+      const gradingSnap = manager.getSnapshot(code, 'host', hostToken);
+      expect(gradingSnap.phase).toBe('music_grading');
+      expect(gradingSnap.roundEndsAt).toBeNull();
+      const row = gradingSnap.musicGradingTeams?.[0];
+      expect(row?.artistGrade).toBe('part1');
+      expect(row?.titleGrade).toBe('part2');
+      expect(row?.titleSpeedLost).toBe(true);
+      expect(row?.baseScore).toBe(300);
+      expect(row?.totalScore).toBe(350);
+
+      // Step back to Intro, start countdown, then manually lock -> pending timer must not fire
+      manager.hostAction(code, hostToken, { action: 'set_music_phase', phase: 'music_part1' });
+      manager.hostAction(code, hostToken, { action: 'start_music_countdown', seconds: 20 });
+      const manualPart2 = manager.hostAction(code, hostToken, { action: 'start_music_part2' });
+      expect(manualPart2.roundEndsAt).toBeNull();
+      manager.hostAction(code, hostToken, { action: 'start_music_countdown', seconds: 10 });
+      const manualLock = manager.hostAction(code, hostToken, { action: 'lock_music_round' });
+      expect(manualLock.phase).toBe('music_grading');
+      expect(manualLock.roundEndsAt).toBeNull();
+      fakeNow += 30_000;
+      vi.advanceTimersByTime(30_000);
+      expect(manager.getSnapshot(code, 'host', hostToken).phase).toBe('music_grading');
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
+
+  it('restores active and expired music countdowns from QuizStore', () => {
+    vi.useFakeTimers();
+    let fakeNow = 1_700_000_000_000;
+    const store = new QuizStore(':memory:');
+    const manager1 = new LiveRoomManager(store, {
+      now: () => fakeNow,
+      musicCountdownGraceMs: 800,
+    });
+
+    const created = manager1.createRoom({
+      mode: 'music',
+      name: 'Restore Test',
+      musicTracks: [{ id: 'm1', title: 'Tusen bitar', artist: 'Björn Afzelius' }],
+    });
+    manager1.hostAction(created.code, created.hostToken, { action: 'start' });
+    manager1.hostAction(created.code, created.hostToken, { action: 'start_music_countdown', seconds: 20 });
+    manager1.dispose();
+
+    // Case 1: Restart while countdown is still active (+10s)
+    fakeNow += 10_000;
+    const manager2 = new LiveRoomManager(store, {
+      now: () => fakeNow,
+      musicCountdownGraceMs: 800,
+    });
+    expect(manager2.getSnapshot(created.code, 'host', created.hostToken).phase).toBe('music_part1');
+    fakeNow += 10_800;
+    vi.advanceTimersByTime(10_800);
+    expect(manager2.getSnapshot(created.code, 'host', created.hostToken).phase).toBe('music_part2');
+
+    // Start Chorus countdown and simulate restart after it already expired
+    manager2.hostAction(created.code, created.hostToken, { action: 'start_music_countdown', seconds: 20 });
+    manager2.dispose();
+
+    fakeNow += 25_000;
+    const manager3 = new LiveRoomManager(store, {
+      now: () => fakeNow,
+      musicCountdownGraceMs: 800,
+    });
+    expect(manager3.getSnapshot(created.code, 'host', created.hostToken).phase).toBe('music_grading');
+    manager3.dispose();
+    store.close();
   });
 });

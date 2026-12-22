@@ -5,7 +5,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  computeTimeBonus,
   normalizeRoomCode,
   type LiveRole,
   type LiveRoomSnapshot,
@@ -172,46 +171,67 @@ export function useLiveRoom(code: string, role: LiveRole, token?: string | null)
 export function useLiveCountdown(snapshot: LiveRoomSnapshot | null, clockOffsetMs: number) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  const isMusicTimedPhase = Boolean(
+    snapshot &&
+      (snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') &&
+      snapshot.roundEndsAt !== null
+  );
+  const isTimedPhase = Boolean(snapshot && (snapshot.phase === 'question' || isMusicTimedPhase));
   const isRunning = Boolean(
-    snapshot && snapshot.phase === 'question' && !snapshot.pausedAt && snapshot.roundEndsAt !== null
+    snapshot &&
+      ((snapshot.phase === 'question' && !snapshot.pausedAt && snapshot.roundEndsAt !== null) ||
+        isMusicTimedPhase)
   );
 
   useEffect(() => {
     if (!isRunning) return;
     setNowMs(Date.now());
-    const id = setInterval(() => setNowMs(Date.now()), 200);
+    const id = setInterval(() => setNowMs(Date.now()), 120);
     return () => clearInterval(id);
-  }, [isRunning, snapshot?.roundEndsAt, snapshot?.roundIndex, snapshot?.autoEndAt]);
+  }, [isRunning, snapshot?.phase, snapshot?.roundStartedAt, snapshot?.roundEndsAt, snapshot?.roundIndex, snapshot?.autoEndAt]);
 
-  if (!snapshot || snapshot.phase !== 'question') {
+  if (!snapshot || !isTimedPhase) {
     return {
       remainingMs: 0,
       remainingSeconds: 0,
-      liveTimeBonus: 0,
       isPaused: false,
       autoEndSeconds: null as number | null,
+      isCountdownActive: false,
+      isReadyCountdown: false,
+      readyCountdownSeconds: 0,
     };
   }
 
-  const isPaused = snapshot.pausedAt !== null;
+  const isPaused = snapshot.phase === 'question' && snapshot.pausedAt !== null;
+  const nowSynced = nowMs + clockOffsetMs;
+  const preStartMs =
+    snapshot.phase === 'question' && !isPaused && snapshot.roundStartedAt !== null
+      ? Math.max(0, snapshot.roundStartedAt - nowSynced)
+      : 0;
+  const isReadyCountdown = preStartMs > 0;
+  const readyCountdownSeconds = isReadyCountdown ? Math.ceil(preStartMs / 1000) : 0;
+
   const remainingMs = isPaused
     ? Math.max(0, snapshot.remainingMs)
+    : isReadyCountdown
+    ? snapshot.roundDurationSeconds * 1000
     : snapshot.roundEndsAt !== null
-    ? Math.max(0, snapshot.roundEndsAt - (nowMs + clockOffsetMs))
+    ? Math.max(0, snapshot.roundEndsAt - nowSynced)
     : Math.max(0, snapshot.remainingMs);
 
   const remainingSeconds = Math.ceil(remainingMs / 1000);
-  const liveTimeBonus = computeTimeBonus(remainingMs);
   const autoEndSeconds =
-    !isPaused && snapshot.autoEndAt !== null
-      ? Math.max(0, Math.ceil((snapshot.autoEndAt - (nowMs + clockOffsetMs)) / 1000))
+    snapshot.phase === 'question' && !isPaused && snapshot.autoEndAt !== null
+      ? Math.max(0, Math.ceil((snapshot.autoEndAt - nowSynced) / 1000))
       : null;
 
   return {
     remainingMs,
     remainingSeconds,
-    liveTimeBonus,
     isPaused,
     autoEndSeconds,
+    isCountdownActive: snapshot.roundEndsAt !== null,
+    isReadyCountdown,
+    readyCountdownSeconds,
   };
 }

@@ -27,6 +27,7 @@ export type LiveRoute =
   | { view: 'invalid'; rawCode: string };
 
 const API_BASE = '/api/live/rooms';
+const REQUEST_TIMEOUT_MS = 12_000;
 const HOST_SESSIONS_KEY = 'livslinjen_live_hosts_v1';
 const TEAM_SESSIONS_KEY = 'livslinjen_live_teams_v1';
 const RECENT_ROOMS_KEY = 'livslinjen_live_recent_v1';
@@ -114,6 +115,8 @@ export async function generateQrDataUrl(text: string): Promise<string> {
 }
 
 async function liveRequest<T>(path: string, init?: RequestInit, token?: string): Promise<T> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
   try {
     const headers: Record<string, string> = {
@@ -121,9 +124,14 @@ async function liveRequest<T>(path: string, init?: RequestInit, token?: string):
       ...(init?.headers as Record<string, string> | undefined),
     };
     if (token) headers['X-Live-Token'] = token;
-    res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  } catch {
+    res = await fetch(`${API_BASE}${path}`, { ...init, headers, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('timeout');
+    }
     throw new Error('network');
+  } finally {
+    clearTimeout(timeoutId);
   }
   let body: unknown = null;
   try {
@@ -144,10 +152,20 @@ async function liveRequest<T>(path: string, init?: RequestInit, token?: string):
 export function formatLiveActionError(err: unknown, isSv: boolean): string {
   const msg = err instanceof Error ? err.message : '';
   switch (msg) {
+    case 'timeout':
+      return isSv
+        ? 'Servern svarade inte i tid – försök igen.'
+        : 'Request timed out – please try again.';
     case 'network':
       return isSv
         ? 'Anslutningsfel – kontrollera nätverket och försök igen.'
         : 'Connection error – check your network and try again.';
+    case 'Round is starting':
+      return isSv ? 'Frågan startar alldeles strax!' : 'Round is starting!';
+    case 'Cannot pause during countdown':
+      return isSv ? 'Vänta tills nedräkningen är klar.' : 'Wait for the countdown to finish.';
+    case 'Cannot skip the only round':
+      return isSv ? 'Det går inte att hoppa över den enda frågan.' : 'Cannot skip the only round.';
     case 'Game is paused':
       return isSv ? 'Spelet är pausat.' : 'Game is paused.';
     case 'Time is up':

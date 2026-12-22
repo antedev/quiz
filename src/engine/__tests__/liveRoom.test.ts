@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import http from 'node:http';
 import {
+  FIRST_SOLVE_BONUS,
   computeLiveRoundScore,
-  computeTimeBonus,
   isValidRoomCode,
   normalizeRoomCode,
   sortLiveStandings,
@@ -139,31 +139,28 @@ describe('shared liveRoom helpers', () => {
     expect(isValidRoomCode('AB')).toBe(false);
   });
 
-  it('computes 2 pts/sec time bonus and combined round score', () => {
-    expect(computeTimeBonus(120_000)).toBe(240);
-    expect(computeTimeBonus(45_200)).toBe(90);
-    expect(computeTimeBonus(0)).toBe(0);
-    expect(computeTimeBonus(-500)).toBe(0);
+  it('computes first-solve bonus and combined round score', () => {
+    expect(FIRST_SOLVE_BONUS).toBe(50);
 
-    // Easy (800) - profile (75) = 725 base + 100 time = 825
-    expect(computeLiveRoundScore('easy', ['profile'], 0, 50_000)).toEqual({
+    // Easy (800) - profile (75) = 725 base + 50 first-solve = 775
+    expect(computeLiveRoundScore('easy', ['profile'], 0, true)).toEqual({
       baseScore: 725,
-      timeBonus: 100,
+      timeBonus: 50,
+      totalScore: 775,
+    });
+
+    // Standard (1000) - profile (75) - 1 wrong (100) = 825 base + 0 (not first) = 825
+    expect(computeLiveRoundScore('standard', ['profile'], 1, false)).toEqual({
+      baseScore: 825,
+      timeBonus: 0,
       totalScore: 825,
     });
 
-    // Standard (1000) - profile (75) - 1 wrong (100) = 825 base + 200 time = 1025
-    expect(computeLiveRoundScore('standard', ['profile'], 1, 100_000)).toEqual({
-      baseScore: 825,
-      timeBonus: 200,
-      totalScore: 1025,
-    });
-
-    // Base score floors at 100, time bonus adds on top
-    expect(computeLiveRoundScore('standard', ['profile', 'occupation', 'initials', 'wikiSummary', 'portrait'], 5, 10_000)).toEqual({
+    // Base score floors at 100, first-solve bonus adds on top
+    expect(computeLiveRoundScore('standard', ['profile', 'occupation', 'initials', 'wikiSummary', 'portrait'], 5, true)).toEqual({
       baseScore: 100,
-      timeBonus: 20,
-      totalScore: 120,
+      timeBonus: 50,
+      totalScore: 150,
     });
   });
 
@@ -216,6 +213,7 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       writesPerHour: 0,
       now: () => fakeNow,
       autoEndDelayMs: 40,
+      geoReadyCountdownMs: 0,
     });
     const server = http.createServer(handler);
     await new Promise<void>((res) => server.listen(0, res));
@@ -370,10 +368,10 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': join1.body.teamToken }
       );
       expect(solve1.status).toBe(200);
-      // 1000 - 150 (occupation) - 100 (1 wrong) = 750 base + 110s * 2 (220) = 970
+      // 1000 - 150 (occupation) - 100 (1 wrong) = 750 base + 50 (first solve) = 800
       expect(solve1.body.selfTeam.currentRound.baseScore).toBe(750);
-      expect(solve1.body.selfTeam.currentRound.timeBonus).toBe(220);
-      expect(solve1.body.selfTeam.currentRound.roundScore).toBe(970);
+      expect(solve1.body.selfTeam.currentRound.timeBonus).toBe(50);
+      expect(solve1.body.selfTeam.currentRound.roundScore).toBe(800);
 
       // 7. Team 2 surrenders -> auto-end triggers transition to reveal!
       const surr2 = await makeRequest(
@@ -463,9 +461,23 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': newTeam1Token }
       );
       expect(solve2.status).toBe(200);
-      // Q22686 is 'hard' (1200 base), profile was free -> 1200 base + 240 time = 1440
+      // Q22686 is 'hard' (1200 base), profile was free -> 1200 base + 50 (first solve) = 1250
       expect(solve2.body.selfTeam.currentRound.baseScore).toBe(1200);
-      expect(solve2.body.selfTeam.currentRound.roundScore).toBe(1440);
+      expect(solve2.body.selfTeam.currentRound.timeBonus).toBe(50);
+      expect(solve2.body.selfTeam.currentRound.roundScore).toBe(1250);
+
+      // Second team solving Round 2 gets 0 first-solve bonus
+      const solve2Beta = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/guess`,
+        { personId: 'Q22686' },
+        { 'X-Live-Token': join2.body.teamToken }
+      );
+      expect(solve2Beta.status).toBe(200);
+      expect(solve2Beta.body.selfTeam.currentRound.baseScore).toBe(1200);
+      expect(solve2Beta.body.selfTeam.currentRound.timeBonus).toBe(0);
+      expect(solve2Beta.body.selfTeam.currentRound.roundScore).toBe(1200);
 
       // 11. End round early & show final podium
       await makeRequest(
@@ -496,6 +508,133 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       restored.dispose();
     } finally {
       for (const r of readers) r.close();
+      handler.dispose();
+      await new Promise<void>((res) => server.close(() => res()));
+      store.close();
+    }
+  });
+
+  it('supports 3s ready countdown, hostPersonIds isolation, skip_geo_round, finish_geo_quiz, and resetScores switch_to_music', async () => {
+    let fakeNow = 2_000_000;
+    const store = new QuizStore(':memory:');
+    const personTiers = new Map([
+      ['Q1', 'easy'],
+      ['Q2', 'standard'],
+      ['Q3', 'hard'],
+      ['Q4', 'standard'],
+    ]);
+    const handler = createApiHandler(store, {
+      personTiers,
+      writesPerHour: 0,
+      now: () => fakeNow,
+      autoEndDelayMs: 40,
+      geoReadyCountdownMs: 3000,
+    });
+    const server = http.createServer(handler);
+    await new Promise<void>((res) => server.listen(0, res));
+
+    try {
+      const createRes = await makeRequest(server, 'POST', '/api/live/rooms', {
+        name: 'Ready & Queue Test',
+        personIds: ['Q1', 'Q2', 'Q3', 'Q4'],
+        roundDurationSeconds: 60,
+      });
+      const { code, hostToken } = createRes.body;
+      const join1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Alpha' });
+
+      // hostPersonIds is ONLY exposed to host
+      const hostLobby = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=host`, undefined, { 'X-Live-Token': hostToken });
+      const screenLobby = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=screen`);
+      const teamLobby = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=team`, undefined, { 'X-Live-Token': join1.body.teamToken });
+      expect(hostLobby.body.hostPersonIds).toEqual(['Q1', 'Q2', 'Q3', 'Q4']);
+      expect(screenLobby.body.hostPersonIds).toBeUndefined();
+      expect(teamLobby.body.hostPersonIds).toBeUndefined();
+
+      // Lobby skip removes Q2
+      const skipLobby = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'skip_geo_round', roundIndex: 1 },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(skipLobby.status).toBe(200);
+      expect(skipLobby.body.hostPersonIds).toEqual(['Q1', 'Q3', 'Q4']);
+
+      // Start round 1 -> 3s ready countdown
+      const startRes = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'start' },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(startRes.body.phase).toBe('question');
+      expect(startRes.body.roundStartedAt).toBe(fakeNow + 3000);
+      expect(startRes.body.remainingMs).toBe(60_000);
+
+      // Blocked during countdown
+      const earlyClue = await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/clue`, { clue: 'profile' }, { 'X-Live-Token': join1.body.teamToken });
+      const earlyGuess = await makeRequest(server, 'POST', `/api/live/rooms/${code}/team/guess`, { personId: 'Q1' }, { 'X-Live-Token': join1.body.teamToken });
+      const earlyPause = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'pause' }, { 'X-Live-Token': hostToken });
+      expect(earlyClue.status).toBe(409);
+      expect(earlyGuess.status).toBe(409);
+      expect(earlyPause.status).toBe(409);
+
+      // Cannot finish early before completing at least 1 round
+      const tooEarlyFinish = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'finish_geo_quiz' }, { 'X-Live-Token': hostToken });
+      expect(tooEarlyFinish.status).toBe(409);
+
+      // Advance past countdown -> skip active Q1 -> moves to Q3
+      fakeNow += 3000;
+      const skipActive = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        { action: 'skip_geo_round' },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(skipActive.status).toBe(200);
+      expect(skipActive.body.currentPersonId).toBe('Q3');
+      expect(skipActive.body.totalRounds).toBe(2);
+
+      // Advance past Q3 countdown & solve it
+      fakeNow += 3000;
+      const solveQ3 = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/team/guess`,
+        { personId: 'Q3' },
+        { 'X-Live-Token': join1.body.teamToken }
+      );
+      expect(solveQ3.status).toBe(200);
+      expect(solveQ3.body.selfTeam.currentRound.roundScore).toBe(1250);
+
+      // End round & finish early (truncates Q4)
+      await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'end_round' }, { 'X-Live-Token': hostToken });
+      const fin = await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'finish_geo_quiz' }, { 'X-Live-Token': hostToken });
+      expect(fin.status).toBe(200);
+      expect(fin.body.phase).toBe('finished');
+      expect(fin.body.totalRounds).toBe(1);
+      expect(fin.body.teams[0].totalScore).toBe(1250);
+
+      // Switch to music with resetScores: true
+      const sw = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${code}/host/action`,
+        {
+          action: 'switch_to_music',
+          resetScores: true,
+          tracks: [{ id: 'm1', title: 'Test', artist: 'Artist' }],
+        },
+        { 'X-Live-Token': hostToken }
+      );
+      expect(sw.status).toBe(200);
+      expect(sw.body.mode).toBe('music');
+      expect(sw.body.teams.length).toBe(1);
+      expect(sw.body.teams[0].totalScore).toBe(0);
+    } finally {
       handler.dispose();
       await new Promise<void>((res) => server.close(() => res()));
       store.close();

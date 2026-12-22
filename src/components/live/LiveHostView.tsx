@@ -1,24 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   Check,
-  Clock,
   Copy,
   ExternalLink,
-  Eye,
   Globe,
-  Music,
-  Pause,
-  Play,
-  Plus,
   QrCode,
-  SkipForward,
   Trash2,
-  Trophy,
   Tv,
   Users,
 } from 'lucide-react';
-import { loc, QUIZ_CATEGORIES, type Lang, type Person } from '../../types/person.ts';
+import { loc, type Lang, type Person } from '../../types/person.ts';
 import type { HostActionRequest } from '../../../shared/liveRoom.ts';
 import type { MusicTrack } from '../../../shared/musicQuiz.ts';
 import {
@@ -31,8 +22,9 @@ import {
   saveHostSession,
   sendHostAction,
 } from '../../engine/liveClient.ts';
-import { useLiveCountdown, useLiveRoom } from '../../hooks/useLiveRoom.ts';
+import { useLiveRoom } from '../../hooks/useLiveRoom.ts';
 import { useMusicDocumentTitle } from '../../hooks/useDocumentTitle.ts';
+import { GeoHostPanel } from './GeoHostPanel.tsx';
 import { MusicHostPanel } from './MusicHostPanel.tsx';
 
 interface LiveHostViewProps {
@@ -80,7 +72,6 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
   }, [code, tokenFromUrl]);
 
   const { snapshot, setSnapshot, status, error, clockOffsetMs } = useLiveRoom(code, 'host', hostToken);
-  const { remainingSeconds, liveTimeBonus, isPaused } = useLiveCountdown(snapshot, clockOffsetMs);
   useMusicDocumentTitle(snapshot?.mode === 'music');
 
   useEffect(() => {
@@ -96,7 +87,6 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [musicSwitchBusy, setMusicSwitchBusy] = useState(false);
   const [showTeamsPanel, setShowTeamsPanel] = useState(false);
-  const [failedImgId, setFailedImgId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!snapshot || snapshot.phase === 'lobby' || snapshot.phase === 'finished' || typeof window === 'undefined') return;
@@ -108,12 +98,12 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [snapshot?.phase]);
 
-  const handleSwitchToMusic = async () => {
+  const handleSwitchToMusic = async (resetScores = false) => {
     setMusicSwitchBusy(true);
     setActionError(null);
     try {
       const tracks: MusicTrack[] = await fetchDefaultMusicTracks();
-      await runAction({ action: 'switch_to_music', tracks });
+      await runAction({ action: 'switch_to_music', tracks, resetScores });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Kunde inte starta musikquiz');
     } finally {
@@ -213,8 +203,8 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
     );
   }
 
-  const currentPerson = snapshot.currentPersonId ? peopleById.get(snapshot.currentPersonId) ?? null : null;
   const isLastRound = snapshot.roundIndex + 1 >= snapshot.totalRounds;
+  void isLastRound;
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)', paddingBottom: '40px', overflowY: 'auto' }}>
@@ -365,6 +355,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
               snapshot={snapshot}
               isSv={isSv}
               actionBusy={actionBusy}
+              clockOffsetMs={clockOffsetMs}
               onAction={runAction}
             />
             {snapshot.phase === 'finished' && (
@@ -386,224 +377,23 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
             )}
           </>
         ) : (
-        <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '16px', padding: '14px 16px', boxShadow: 'var(--shadow-sm)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {snapshot.phase === 'question' && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontVariantNumeric: 'tabular-nums', minWidth: '88px', fontSize: '1.5rem', fontWeight: 900, color: remainingSeconds <= 15 ? '#dc2626' : '#0f172a', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                  <Clock size={18} />
-                  {formatTime(remainingSeconds)}
-                </span>
-                <span style={{ padding: '3px 9px', minWidth: '72px', textAlign: 'center', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontVariantNumeric: 'tabular-nums', borderRadius: '999px', background: '#fef3c7', color: '#92400e', fontWeight: 800, fontSize: '0.8rem' }}>
-                  +{liveTimeBonus} p
-                </span>
-                {isPaused && (
-                  <span style={{ padding: '3px 9px', borderRadius: '999px', background: '#fee2e2', color: '#991b1b', fontWeight: 800, fontSize: '0.78rem' }}>
-                    {isSv ? 'PAUSAD' : 'PAUSED'}
-                  </span>
-                )}
-              </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction({ action: isPaused ? 'resume' : 'pause' })}
-                  style={{ padding: '8px 13px', borderRadius: '10px', border: '1px solid var(--border-color)', background: '#faf6ed', fontWeight: 800, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                >
-                  {isPaused ? <Play size={14} /> : <Pause size={14} />}
-                  {isPaused ? (isSv ? 'Återuppta' : 'Resume') : isSv ? 'Pausa' : 'Pause'}
-                </button>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction({ action: 'add_time', seconds: 30 })}
-                  style={{ padding: '8px 13px', borderRadius: '10px', border: '1px solid var(--border-color)', background: '#faf6ed', fontWeight: 800, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                >
-                  <Plus size={14} />
-                  30s
-                </button>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction({ action: 'end_round' })}
-                  style={{ padding: '8px 14px', borderRadius: '10px', border: 'none', background: '#dc2626', color: '#fff', fontWeight: 800, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                >
-                  <SkipForward size={14} />
-                  {isSv ? 'Avsluta fråga nu' : 'End Round Now'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {snapshot.phase === 'lobby' && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                {snapshot.teams.length === 0
-                  ? isSv ? 'Väntar på att lag ska ansluta...' : 'Waiting for teams to join...'
-                  : isSv ? `${snapshot.teams.length} lag redo att starta!` : `${snapshot.teams.length} team(s) ready!`}
-              </div>
-              <button
-                type="button"
-                disabled={actionBusy || snapshot.teams.length === 0}
-                onClick={() => runAction({ action: 'start' })}
-                style={{
-                  padding: '11px 20px',
-                  borderRadius: '11px',
-                  border: 'none',
-                  background: snapshot.teams.length === 0 ? '#cbd5e1' : 'linear-gradient(135deg, #16a34a, #15803d)',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '0.95rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                }}
-              >
-                <Play size={16} />
-                {isSv ? 'Starta spelet' : 'Start Game'}
-              </button>
-            </div>
-          )}
-
-          {snapshot.phase === 'reveal' && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                {isSv ? 'Facit och allas gissningar visas på storskärmen.' : 'Answer and all team guesses are shown on the big screen.'}
-              </div>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => runAction({ action: 'show_leaderboard' })}
-                style={{
-                  padding: '11px 20px',
-                  borderRadius: '11px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #1e3a8a, #2563eb)',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '0.95rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                }}
-              >
-                <Trophy size={16} />
-                {isLastRound
-                  ? isSv ? 'Visa slutresultat' : 'Show Final Podium'
-                  : isSv ? 'Visa ställning' : 'Show Leaderboard'}
-              </button>
-            </div>
-          )}
-
-          {snapshot.phase === 'leaderboard' && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                {isSv
-                  ? `Redo för fråga ${snapshot.roundIndex + 2} av ${snapshot.totalRounds}?`
-                  : `Ready for round ${snapshot.roundIndex + 2} of ${snapshot.totalRounds}?`}
-              </div>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => runAction({ action: 'next_round' })}
-                style={{
-                  padding: '11px 20px',
-                  borderRadius: '11px',
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #c59b27, #9a7618)',
-                  color: '#fff',
-                  fontWeight: 800,
-                  fontSize: '0.95rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                }}
-              >
-                <span>{isSv ? 'Nästa fråga' : 'Next Question'}</span>
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          )}
-
-          {snapshot.phase === 'finished' && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-              <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#166534' }}>
-                🏆 {isSv ? 'Spelet är avslutat!' : 'Game finished!'}
-              </div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  disabled={actionBusy || musicSwitchBusy}
-                  onClick={handleSwitchToMusic}
-                  style={{
-                    padding: '10px 18px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #7c3aed, #5b21b6)',
-                    color: '#fff',
-                    fontWeight: 800,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Music size={16} />
-                  {musicSwitchBusy
-                    ? isSv ? 'Laddar låtar...' : 'Loading tracks...'
-                    : isSv ? 'Fortsätt till Musikquiz (behåll lag & poäng)' : 'Continue to Music Quiz (keep teams & scores)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/live/control')}
-                  style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 800 }}
-                >
-                  {isSv ? 'Skapa nytt spel' : 'Host New Game'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {actionError && (
-            <div style={{ fontSize: '0.82rem', color: '#991b1b', fontWeight: 700 }}>{actionError}</div>
-          )}
-        </section>
-        )}
-
-        {/* Quizmaster Commentary Card (visar facit för kommentering) */}
-        {currentPerson && (snapshot.phase === 'question' || snapshot.phase === 'reveal') && (
-          <section style={{ background: '#fffbeb', border: '1.5px solid #fcd34d', borderRadius: '16px', padding: '16px', display: 'flex', gap: '14px', alignItems: 'center' }}>
-            {currentPerson.image?.thumb && failedImgId !== currentPerson.id ? (
-              <img
-                src={currentPerson.image.thumb}
-                alt={loc(currentPerson.name, lang)}
-                onError={() => setFailedImgId(currentPerson.id)}
-                style={{ width: '64px', height: '64px', borderRadius: '50%', objectFit: 'cover', objectPosition: 'center 20%', border: '2px solid #f59e0b', flexShrink: 0 }}
-              />
-            ) : (
-              <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.6rem', flexShrink: 0 }}>
-                👤
-              </div>
+          <>
+            <GeoHostPanel
+              snapshot={snapshot}
+              peopleById={peopleById}
+              lang={lang}
+              isSv={isSv}
+              actionBusy={actionBusy}
+              musicSwitchBusy={musicSwitchBusy}
+              clockOffsetMs={clockOffsetMs}
+              onAction={runAction}
+              onSwitchToMusic={handleSwitchToMusic}
+              onCreateNew={() => onNavigate('/live/control')}
+            />
+            {actionError && (
+              <div style={{ fontSize: '0.82rem', color: '#991b1b', fontWeight: 700 }}>{actionError}</div>
             )}
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 800, color: '#b45309', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <Eye size={13} />
-                <span>{isSv ? 'Quizmaster-facit (hemligt för lagen)' : 'Quizmaster Answer (hidden from teams)'}</span>
-              </div>
-              <div className="serif-font" style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
-                {loc(currentPerson.name, lang)}{' '}
-                <span style={{ fontFamily: 'inherit', fontSize: '0.9rem', fontWeight: 700, color: '#475569' }}>
-                  ({currentPerson.birthDate.year}–{currentPerson.deathDate?.year ?? (isSv ? 'nu' : 'now')})
-                </span>
-              </div>
-              <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: '2px' }}>
-                {loc(currentPerson.description, lang)}
-                {currentPerson.categories?.[0] && (
-                  <> · {QUIZ_CATEGORIES[currentPerson.categories[0]]?.[lang] ?? ''}</>
-                )}
-              </div>
-            </div>
-          </section>
+          </>
         )}
 
         {/* Laglista med PIN, gissningar, poäng & Kick (hopfällbar under aktivt musikquiz) */}
@@ -680,7 +470,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                                 return hasAny ? '✅' : '—';
                               })()
                             : t.status === 'solved'
-                              ? `✅ +${t.roundScore}p`
+                              ? `✅ +${t.roundScore}p${t.timeBonus > 0 ? ' ⚡' : ''}${t.solveMs !== null ? ` (${(t.solveMs / 1000).toFixed(1)}s)` : ''}`
                               : t.status === 'surrendered'
                                 ? '🏳️'
                                 : t.status === 'timeout'

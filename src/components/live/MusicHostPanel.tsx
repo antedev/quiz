@@ -5,30 +5,36 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   ExternalLink,
   Flag,
   ListMusic,
   Lock,
   Music,
   Play,
+  Plus,
   SkipForward,
   Square,
   Trophy,
   Upload,
+  X,
 } from 'lucide-react';
 import type { HostActionRequest, LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
 import {
+  MUSIC_COUNTDOWN_SECONDS,
   normalizeMusicText,
   resolveMusicAudioUrl,
   resolveSpotifyTrackUrl,
   type MusicFieldGrade,
   type MusicGradingTeamRow,
 } from '../../../shared/musicQuiz.ts';
+import { useLiveCountdown } from '../../hooks/useLiveRoom.ts';
 
 interface MusicHostPanelProps {
   snapshot: LiveRoomSnapshot;
   isSv: boolean;
   actionBusy: boolean;
+  clockOffsetMs: number;
   onAction: (action: HostActionRequest) => Promise<void>;
 }
 
@@ -136,19 +142,41 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
   snapshot,
   isSv,
   actionBusy,
+  clockOffsetMs,
   onAction,
 }) => {
   const track = snapshot.musicCurrentTrack;
   const total = snapshot.musicTotalTracks ?? snapshot.totalRounds;
   const trackIdx = snapshot.musicTrackIndex ?? snapshot.roundIndex;
+  const { remainingMs, remainingSeconds, isCountdownActive } = useLiveCountdown(
+    snapshot,
+    clockOffsetMs
+  );
+  const countdownDurationSec = snapshot.musicCountdownDurationSeconds || MUSIC_COUNTDOWN_SECONDS;
+  const countdownProgressPct =
+    isCountdownActive && countdownDurationSec > 0
+      ? Math.min(100, Math.max(0, (remainingMs / (countdownDurationSec * 1000)) * 100))
+      : 0;
+  const isCountdownUrgent = isCountdownActive && remainingSeconds <= 10;
 
   // Lokal MP3-override + ljudspelare med tidsuppföljning
   const [localAudioUrls, setLocalAudioUrls] = useState<Record<string, string>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playingPart, setPlayingPart] = useState<1 | 2 | null>(null);
+  const [chorusAudioEnded, setChorusAudioEnded] = useState(false);
   const [audioCurrentSec, setAudioCurrentSec] = useState(0);
   const [audioDurationSec, setAudioDurationSec] = useState(0);
   const [audioError, setAudioError] = useState<string | null>(null);
+
+  // Refs så audio.onended alltid läser färsk state utan utdaterade closures
+  const phaseRef = useRef(snapshot.phase);
+  phaseRef.current = snapshot.phase;
+  const playingPartRef = useRef<1 | 2 | null>(playingPart);
+  playingPartRef.current = playingPart;
+  const isCountdownActiveRef = useRef(isCountdownActive);
+  isCountdownActiveRef.current = isCountdownActive;
+  const onActionRef = useRef(onAction);
+  onActionRef.current = onAction;
 
   const [boardView, setBoardView] = useState<BoardViewMode>('grouped');
   const [confirmSkipTrack, setConfirmSkipTrack] = useState(false);
@@ -182,7 +210,9 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
+    playingPartRef.current = null;
     setPlayingPart(null);
+    setChorusAudioEnded(false);
     setAudioCurrentSec(0);
     setAudioDurationSec(0);
     setAudioError(null);
@@ -212,20 +242,38 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
       return;
     }
     setAudioError(null);
+    if (part === 1 && snapshot.phase === 'music_part1' && isCountdownActive) {
+      void onAction({ action: 'cancel_music_countdown' });
+    }
+    if (part === 2) {
+      setChorusAudioEnded(false);
+    }
     if (!audioRef.current) {
       const audio = new Audio();
       audio.ontimeupdate = () => setAudioCurrentSec(audio.currentTime || 0);
       audio.onloadedmetadata = () => setAudioDurationSec(audio.duration || 0);
       audio.onended = () => {
+        const finishedPart = playingPartRef.current;
+        playingPartRef.current = null;
         setPlayingPart(null);
         setAudioCurrentSec(0);
+        if (finishedPart === 1 && phaseRef.current === 'music_part1' && !isCountdownActiveRef.current) {
+          void onActionRef.current({
+            action: 'start_music_countdown',
+            seconds: MUSIC_COUNTDOWN_SECONDS,
+          });
+        } else if (finishedPart === 2 && phaseRef.current === 'music_part2') {
+          setChorusAudioEnded(true);
+        }
       };
       audio.onerror = () => {
+        const failedPart = playingPartRef.current;
+        playingPartRef.current = null;
         setPlayingPart(null);
         setAudioError(
           isSv
-            ? `Kunde inte ladda ${part === 1 ? track?.part1File : track?.part2File}. Använd VLC eller välj lokal MP3.`
-            : `Could not load ${part === 1 ? track?.part1File : track?.part2File}. Use VLC or pick a local MP3.`
+            ? `Kunde inte ladda ${failedPart === 1 ? track?.part1File : track?.part2File}. Använd VLC eller välj lokal MP3.`
+            : `Could not load ${failedPart === 1 ? track?.part1File : track?.part2File}. Use VLC or pick a local MP3.`
         );
       };
       audioRef.current = audio;
@@ -236,9 +284,11 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
       audioRef.current.currentTime = 0;
       setAudioCurrentSec(0);
       setAudioDurationSec(0);
+      playingPartRef.current = part;
       await audioRef.current.play();
       setPlayingPart(part);
     } catch {
+      playingPartRef.current = null;
       setPlayingPart(null);
       setAudioError(
         isSv
@@ -253,6 +303,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
+    playingPartRef.current = null;
     setPlayingPart(null);
     setAudioCurrentSec(0);
   };
@@ -749,23 +800,36 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
 
             {/* HÖGER KORT: Fast primärknapp på samma plats + Tillbaka */}
             <div
+              className={
+                (snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && isCountdownUrgent
+                  ? 'music-countdown-urgent'
+                  : undefined
+              }
               style={{
                 background:
-                  snapshot.phase === 'music_part1'
-                    ? '#eff6ff'
-                    : snapshot.phase === 'music_part2'
+                  (snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && isCountdownActive
+                    ? isCountdownUrgent
                       ? '#fef2f2'
-                      : snapshot.phase === 'reveal'
-                        ? '#fefce8'
-                        : '#f0fdf4',
+                      : '#fffbeb'
+                    : snapshot.phase === 'music_part1'
+                      ? '#eff6ff'
+                      : snapshot.phase === 'music_part2'
+                        ? '#fef2f2'
+                        : snapshot.phase === 'reveal'
+                          ? '#fefce8'
+                          : '#f0fdf4',
                 border: `1.5px solid ${
-                  snapshot.phase === 'music_part1'
-                    ? '#93c5fd'
-                    : snapshot.phase === 'music_part2'
-                      ? '#fca5a5'
-                      : snapshot.phase === 'reveal'
-                        ? '#fde047'
-                        : '#86efac'
+                  (snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && isCountdownActive
+                    ? isCountdownUrgent
+                      ? '#ef4444'
+                      : '#f59e0b'
+                    : snapshot.phase === 'music_part1'
+                      ? '#93c5fd'
+                      : snapshot.phase === 'music_part2'
+                        ? '#fca5a5'
+                        : snapshot.phase === 'reveal'
+                          ? '#fde047'
+                          : '#86efac'
                 }`,
                 borderRadius: '12px',
                 padding: '14px',
@@ -783,21 +847,29 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                       fontSize: '0.74rem',
                       fontWeight: 900,
                       color:
-                        snapshot.phase === 'music_part1'
-                          ? '#1d4ed8'
-                          : snapshot.phase === 'music_part2'
+                        (snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') && isCountdownActive
+                          ? isCountdownUrgent
                             ? '#b91c1c'
-                            : snapshot.phase === 'reveal'
-                              ? '#a16207'
-                              : '#15803d',
+                            : '#b45309'
+                          : snapshot.phase === 'music_part1'
+                            ? '#1d4ed8'
+                            : snapshot.phase === 'music_part2'
+                              ? '#b91c1c'
+                              : snapshot.phase === 'reveal'
+                                ? '#a16207'
+                                : '#15803d',
                       textTransform: 'uppercase',
                       letterSpacing: '0.05em',
                     }}
                   >
                     {snapshot.phase === 'music_part1'
-                      ? isSv ? 'Steg 2 · När introt är klart' : 'Step 2 · After intro'
+                      ? isCountdownActive
+                        ? isSv ? '⏱ Nedräkning · Intro avslutas' : '⏱ Countdown · Ending intro'
+                        : isSv ? 'Steg 2 · När introt är klart' : 'Step 2 · After intro'
                       : snapshot.phase === 'music_part2'
-                        ? isSv ? 'Steg 2 · När alla skrivit klart' : 'Step 2 · When done writing'
+                        ? isCountdownActive
+                          ? isSv ? '⏱ Nedräkning · Låser svar' : '⏱ Countdown · Locking answers'
+                          : isSv ? 'Steg 2 · När alla skrivit klart' : 'Step 2 · When done writing'
                         : snapshot.phase === 'music_grading'
                           ? isSv ? 'Steg 3 · Visa facit' : 'Step 3 · Reveal'
                           : snapshot.phase === 'reveal'
@@ -832,13 +904,25 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
 
                 <div style={{ fontSize: '0.82rem', color: '#334155', marginTop: '4px' }}>
                   {snapshot.phase === 'music_part1'
-                    ? isSv
-                      ? 'Fryser Intro-svaren med tidsstämpel och öppnar för refrängen.'
-                      : 'Freezes Intro answers and opens Chorus.'
-                    : snapshot.phase === 'music_part2'
+                    ? isCountdownActive
                       ? isSv
-                        ? 'Låser alla inmatningsfält inför rättning & facit.'
-                        : 'Locks all inputs before grading & reveal.'
+                        ? 'Intro låses automatiskt → Refräng när tiden når 0:00.'
+                        : 'Intro locks automatically → Chorus at 0:00.'
+                      : isSv
+                        ? `${MUSIC_COUNTDOWN_SECONDS} s nedräkning startar automatiskt när introt spelats klart (eller starta manuellt).`
+                        : `${MUSIC_COUNTDOWN_SECONDS}s countdown starts automatically when intro ends (or start manually).`
+                    : snapshot.phase === 'music_part2'
+                      ? isCountdownActive
+                        ? isSv
+                          ? 'Alla svar låses automatiskt → Rättning när tiden når 0:00.'
+                          : 'All answers lock automatically → Grading at 0:00.'
+                        : chorusAudioEnded
+                          ? isSv
+                            ? 'Refrängen har spelats klart! Starta nedräkningen när du vill runda av.'
+                            : 'Chorus finished playing! Start the countdown when ready to wrap up.'
+                          : isSv
+                            ? `Ge lagen tid och starta ${MUSIC_COUNTDOWN_SECONDS} s nedräkning när du vill avsluta.`
+                            : `Give teams time and start the ${MUSIC_COUNTDOWN_SECONDS}s countdown when ready.`
                       : snapshot.phase === 'music_grading'
                         ? isSv
                           ? 'Visar rätt svar, porträtt och rundpoäng på storskärmen.'
@@ -853,59 +937,303 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                 </div>
               </div>
 
-              {snapshot.phase === 'music_part1' && (
-                <button
-                  type="button"
-                  disabled={actionBusy || forwardGuardActive}
-                  onClick={() => onAction({ action: 'start_music_part2' })}
-                  style={{
-                    width: '100%',
-                    padding: '12px 16px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: '#2563eb',
-                    color: '#fff',
-                    fontWeight: 900,
-                    fontSize: '0.94rem',
-                    cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
-                    opacity: forwardGuardActive ? 0.65 : 1,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '7px',
-                  }}
-                >
-                  <span>{isSv ? 'Lås Intro & Starta Refräng' : 'Lock Intro & Start Chorus'}</span>
-                  <ArrowRight size={16} />
-                </button>
-              )}
+              {snapshot.phase === 'music_part1' &&
+                (isCountdownActive ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span
+                        style={{
+                          fontFamily: 'ui-monospace, monospace',
+                          fontVariantNumeric: 'tabular-nums',
+                          fontSize: '1.7rem',
+                          fontWeight: 900,
+                          color: isCountdownUrgent ? '#b91c1c' : '#b45309',
+                          lineHeight: 1,
+                        }}
+                      >
+                        {formatAudioTime(remainingSeconds)}
+                      </span>
+                      <div style={{ flex: 1, height: '8px', background: 'rgba(15,23,42,0.1)', borderRadius: '999px', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${countdownProgressPct}%`,
+                            height: '100%',
+                            background: isCountdownUrgent ? '#dc2626' : '#f59e0b',
+                            transition: 'width 0.15s linear',
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => onAction({ action: 'add_time', seconds: 10 })}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid #d97706',
+                          background: '#ffffff',
+                          color: '#b45309',
+                          fontWeight: 800,
+                          fontSize: '0.8rem',
+                          cursor: actionBusy ? 'not-allowed' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <Plus size={13} />
+                        <span>10 s</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => onAction({ action: 'cancel_music_countdown' })}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#475569',
+                          fontWeight: 800,
+                          fontSize: '0.8rem',
+                          cursor: actionBusy ? 'not-allowed' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <X size={13} />
+                        <span>{isSv ? 'Avbryt' : 'Cancel'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => onAction({ action: 'start_music_part2' })}
+                        style={{
+                          flex: 1,
+                          minWidth: '110px',
+                          padding: '8px 12px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: '#2563eb',
+                          color: '#fff',
+                          fontWeight: 900,
+                          fontSize: '0.82rem',
+                          cursor: actionBusy ? 'not-allowed' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '5px',
+                        }}
+                      >
+                        <span>{isSv ? 'Lås nu' : 'Lock now'}</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <button
+                      type="button"
+                      disabled={actionBusy || forwardGuardActive}
+                      onClick={() =>
+                        onAction({ action: 'start_music_countdown', seconds: MUSIC_COUNTDOWN_SECONDS })
+                      }
+                      style={{
+                        width: '100%',
+                        padding: '12px 16px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: '#2563eb',
+                        color: '#fff',
+                        fontWeight: 900,
+                        fontSize: '0.94rem',
+                        cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                        opacity: forwardGuardActive ? 0.65 : 1,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '7px',
+                      }}
+                    >
+                      <Clock size={16} />
+                      <span>
+                        {isSv
+                          ? `Starta ${MUSIC_COUNTDOWN_SECONDS} s nedräkning → Refräng`
+                          : `Start ${MUSIC_COUNTDOWN_SECONDS}s countdown → Chorus`}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy || forwardGuardActive}
+                      onClick={() => onAction({ action: 'start_music_part2' })}
+                      style={{
+                        alignSelf: 'center',
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#1d4ed8',
+                        fontWeight: 700,
+                        fontSize: '0.76rem',
+                        textDecoration: 'underline',
+                        cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                        padding: '2px 6px',
+                      }}
+                    >
+                      {isSv ? 'Lås Intro direkt (utan nedräkning)' : 'Lock Intro now (skip countdown)'}
+                    </button>
+                  </div>
+                ))}
 
-              {snapshot.phase === 'music_part2' && (
-                <button
-                  type="button"
-                  disabled={actionBusy || forwardGuardActive}
-                  onClick={() => onAction({ action: 'lock_music_round' })}
-                  style={{
-                    width: '100%',
-                    padding: '12px 16px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: '#dc2626',
-                    color: '#fff',
-                    fontWeight: 900,
-                    fontSize: '0.94rem',
-                    cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
-                    opacity: forwardGuardActive ? 0.65 : 1,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '7px',
-                  }}
-                >
-                  <Lock size={15} />
-                  <span>{isSv ? 'Lås alla svar & Gå till Rättning →' : 'Lock All Answers & Grade →'}</span>
-                </button>
-              )}
+              {snapshot.phase === 'music_part2' &&
+                (isCountdownActive ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span
+                        style={{
+                          fontFamily: 'ui-monospace, monospace',
+                          fontVariantNumeric: 'tabular-nums',
+                          fontSize: '1.7rem',
+                          fontWeight: 900,
+                          color: isCountdownUrgent ? '#b91c1c' : '#b45309',
+                          lineHeight: 1,
+                        }}
+                      >
+                        {formatAudioTime(remainingSeconds)}
+                      </span>
+                      <div style={{ flex: 1, height: '8px', background: 'rgba(15,23,42,0.1)', borderRadius: '999px', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${countdownProgressPct}%`,
+                            height: '100%',
+                            background: isCountdownUrgent ? '#dc2626' : '#f59e0b',
+                            transition: 'width 0.15s linear',
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => onAction({ action: 'add_time', seconds: 10 })}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid #d97706',
+                          background: '#ffffff',
+                          color: '#b45309',
+                          fontWeight: 800,
+                          fontSize: '0.8rem',
+                          cursor: actionBusy ? 'not-allowed' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <Plus size={13} />
+                        <span>10 s</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => onAction({ action: 'cancel_music_countdown' })}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1',
+                          background: '#ffffff',
+                          color: '#475569',
+                          fontWeight: 800,
+                          fontSize: '0.8rem',
+                          cursor: actionBusy ? 'not-allowed' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <X size={13} />
+                        <span>{isSv ? 'Avbryt' : 'Cancel'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => onAction({ action: 'lock_music_round' })}
+                        style={{
+                          flex: 1,
+                          minWidth: '110px',
+                          padding: '8px 12px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: '#dc2626',
+                          color: '#fff',
+                          fontWeight: 900,
+                          fontSize: '0.82rem',
+                          cursor: actionBusy ? 'not-allowed' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '5px',
+                        }}
+                      >
+                        <Lock size={13} />
+                        <span>{isSv ? 'Lås nu' : 'Lock now'}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <button
+                      type="button"
+                      disabled={actionBusy || forwardGuardActive}
+                      onClick={() =>
+                        onAction({ action: 'start_music_countdown', seconds: MUSIC_COUNTDOWN_SECONDS })
+                      }
+                      style={{
+                        width: '100%',
+                        padding: '12px 16px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: '#dc2626',
+                        color: '#fff',
+                        fontWeight: 900,
+                        fontSize: '0.94rem',
+                        cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                        opacity: forwardGuardActive ? 0.65 : 1,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '7px',
+                      }}
+                    >
+                      <Clock size={16} />
+                      <span>
+                        {isSv
+                          ? `Starta ${MUSIC_COUNTDOWN_SECONDS} s nedräkning → Lås svar`
+                          : `Start ${MUSIC_COUNTDOWN_SECONDS}s countdown → Lock`}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy || forwardGuardActive}
+                      onClick={() => onAction({ action: 'lock_music_round' })}
+                      style={{
+                        alignSelf: 'center',
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#b91c1c',
+                        fontWeight: 700,
+                        fontSize: '0.76rem',
+                        textDecoration: 'underline',
+                        cursor: actionBusy || forwardGuardActive ? 'not-allowed' : 'pointer',
+                        padding: '2px 6px',
+                      }}
+                    >
+                      {isSv ? 'Lås alla svar direkt (utan nedräkning)' : 'Lock all answers now (skip countdown)'}
+                    </button>
+                  </div>
+                ))}
 
               {snapshot.phase === 'music_grading' && (
                 <button
@@ -1524,12 +1852,14 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                 </thead>
                 <tbody>
                   {boardData.rows.map((row) => {
-                    const aText = row.part2Artist && row.part2Artist !== row.part1Artist && row.part1Artist
-                      ? `${row.part1Artist} → ${row.part2Artist}`
-                      : (row.part2Artist || row.part1Artist);
-                    const tText = row.part2Title && row.part2Title !== row.part1Title && row.part1Title
-                      ? `${row.part1Title} → ${row.part2Title}`
-                      : (row.part2Title || row.part1Title);
+                    const aChanged = Boolean(
+                      row.part1Artist && row.part2Artist && row.part1Artist !== row.part2Artist
+                    );
+                    const aFinal = row.part2Artist || row.part1Artist;
+                    const tChanged = Boolean(
+                      row.part1Title && row.part2Title && row.part1Title !== row.part2Title
+                    );
+                    const tFinal = row.part2Title || row.part1Title;
 
                     return (
                       <tr key={row.teamId} style={{ borderBottom: '1px solid #f1f5f9' }}>
@@ -1538,7 +1868,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                           {row.teamName}
                         </td>
                         <td style={{ padding: '5px 8px' }}>
-                          {!aText ? (
+                          {!aFinal ? (
                             <span style={{ color: '#94a3b8' }}>—</span>
                           ) : (
                             <button
@@ -1566,12 +1896,22 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '5px',
+                                textAlign: 'left',
                               }}
                             >
-                              <span style={{ fontWeight: 900, color: row.artistGrade !== 'wrong' ? '#16a34a' : '#dc2626' }}>
+                              <span style={{ fontWeight: 900, color: row.artistGrade !== 'wrong' ? '#16a34a' : '#dc2626', flexShrink: 0 }}>
                                 {row.artistGrade === 'part1' ? '✓ Intro' : row.artistGrade === 'part2' ? '✓ Refräng' : '✗'}
                               </span>
-                              <span>{aText}</span>
+                              {aChanged ? (
+                                <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.2 }}>
+                                  <span style={{ fontSize: '0.7rem', color: '#64748b', textDecoration: 'line-through', textDecorationColor: '#ef4444', fontWeight: 600 }}>
+                                    {row.part1Artist}
+                                  </span>
+                                  <span style={{ fontWeight: 800, color: '#0f172a' }}>{row.part2Artist}</span>
+                                </span>
+                              ) : (
+                                <span>{aFinal}</span>
+                              )}
                               {row.artistSpeedRank && row.artistSpeedBonus > 0 && (
                                 <span
                                   style={{
@@ -1598,7 +1938,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                           )}
                         </td>
                         <td style={{ padding: '5px 8px' }}>
-                          {!tText ? (
+                          {!tFinal ? (
                             <span style={{ color: '#94a3b8' }}>—</span>
                           ) : (
                             <button
@@ -1626,12 +1966,22 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '5px',
+                                textAlign: 'left',
                               }}
                             >
-                              <span style={{ fontWeight: 900, color: row.titleGrade !== 'wrong' ? '#16a34a' : '#dc2626' }}>
+                              <span style={{ fontWeight: 900, color: row.titleGrade !== 'wrong' ? '#16a34a' : '#dc2626', flexShrink: 0 }}>
                                 {row.titleGrade === 'part1' ? '✓ Intro' : row.titleGrade === 'part2' ? '✓ Refräng' : '✗'}
                               </span>
-                              <span>{tText}</span>
+                              {tChanged ? (
+                                <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.2 }}>
+                                  <span style={{ fontSize: '0.7rem', color: '#64748b', textDecoration: 'line-through', textDecorationColor: '#ef4444', fontWeight: 600 }}>
+                                    {row.part1Title}
+                                  </span>
+                                  <span style={{ fontWeight: 800, color: '#0f172a' }}>{row.part2Title}</span>
+                                </span>
+                              ) : (
+                                <span>{tFinal}</span>
+                              )}
                               {row.titleSpeedRank && row.titleSpeedBonus > 0 && (
                                 <span
                                   style={{

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ExternalLink, KeyRound, Lock, Music, Send } from 'lucide-react';
+import { CheckCircle2, Clock, ExternalLink, KeyRound, Lock, Music, Send } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
 import {
+  MUSIC_COUNTDOWN_SECONDS,
   MUSIC_PART1_FIELD_POINTS,
   MUSIC_PART2_FIELD_POINTS,
   formatMusicOrdinal,
@@ -9,11 +10,18 @@ import {
   resolveSpotifyTrackUrl,
 } from '../../../shared/musicQuiz.ts';
 import { formatLiveActionError, sendTeamMusicAnswer } from '../../engine/liveClient.ts';
+import { useLiveCountdown } from '../../hooks/useLiveRoom.ts';
+
+function formatCountdown(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
 interface MusicTeamPanelProps {
   snapshot: LiveRoomSnapshot;
   teamToken: string;
   isSv: boolean;
+  clockOffsetMs: number;
   onSnapshotUpdate: (snap: LiveRoomSnapshot) => void;
   onToggleLang: () => void;
   lang: 'sv' | 'en';
@@ -23,6 +31,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
   snapshot,
   teamToken,
   isSv,
+  clockOffsetMs,
   onSnapshotUpdate,
   onToggleLang,
   lang,
@@ -32,6 +41,22 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
   const track = snapshot.musicCurrentTrack;
   const trackIdx = snapshot.musicTrackIndex ?? snapshot.roundIndex;
   const total = snapshot.musicTotalTracks ?? snapshot.totalRounds;
+  const { remainingMs, remainingSeconds, isCountdownActive } = useLiveCountdown(
+    snapshot,
+    clockOffsetMs
+  );
+  const countdownDurationSec = snapshot.musicCountdownDurationSeconds || MUSIC_COUNTDOWN_SECONDS;
+  const countdownProgressPct =
+    isCountdownActive && countdownDurationSec > 0
+      ? Math.min(100, Math.max(0, (remainingMs / (countdownDurationSec * 1000)) * 100))
+      : 0;
+  const isCountdownUrgent = isCountdownActive && remainingSeconds <= 10;
+  const isAutoLocking = Boolean(
+    isCountdownActive &&
+      (snapshot.phase === 'music_part1' || snapshot.phase === 'music_part2') &&
+      snapshot.roundEndsAt !== null &&
+      remainingMs <= 600
+  );
 
   const [artistInput, setArtistInput] = useState('');
   const [titleInput, setTitleInput] = useState('');
@@ -41,7 +66,26 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
   const [showPin, setShowPin] = useState(false);
   const prevTrackKeyRef = useRef<string>('');
   const prevPhaseRef = useRef<string>(snapshot.phase);
+  const artistInputRef = useRef(artistInput);
+  artistInputRef.current = artistInput;
+  const titleInputRef = useRef(titleInput);
+  titleInputRef.current = titleInput;
+  const submittingRef = useRef(submitting);
+  submittingRef.current = submitting;
+  const isDirtyRef = useRef(false);
+  const autoSubmittedKeyRef = useRef<string>('');
   const trackKey = `${trackIdx}:${track?.id ?? ''}`;
+
+  const isPart1Active = snapshot.phase === 'music_part1';
+  const currentSavedArtistLive = isPart1Active
+    ? (ans?.part1Artist ?? '')
+    : (ans?.part2Artist || ans?.part1Artist || '');
+  const currentSavedTitleLive = isPart1Active
+    ? (ans?.part1Title ?? '')
+    : (ans?.part2Title || ans?.part1Title || '');
+  isDirtyRef.current =
+    artistInput.trim() !== currentSavedArtistLive.trim() ||
+    titleInput.trim() !== currentSavedTitleLive.trim();
 
   // Synka fält vid ny låt eller bakåt-navigering, men bevara osparad text när Del 1 -> Del 2 öppnas
   useEffect(() => {
@@ -63,6 +107,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
       }
       setSavedAt(null);
       setSubmitError(null);
+      autoSubmittedKeyRef.current = '';
       return;
     }
 
@@ -85,25 +130,51 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
     }
   }, [trackKey, snapshot.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting) return;
+  const submitAnswer = async (artistVal: string, titleVal: string, isAuto = false) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
     try {
       const updated = await sendTeamMusicAnswer(
         snapshot.code,
         teamToken,
-        artistInput,
-        titleInput
+        artistVal,
+        titleVal
       );
       onSnapshotUpdate(updated);
       setSavedAt(Date.now());
     } catch (err) {
-      setSubmitError(formatLiveActionError(err, isSv));
+      const msg = err instanceof Error ? err.message : '';
+      if (!(isAuto && msg === 'Music answers are currently locked')) {
+        setSubmitError(formatLiveActionError(err, isSv));
+      }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
+  };
+
+  useEffect(() => {
+    if (snapshot.roundEndsAt === null) {
+      autoSubmittedKeyRef.current = '';
+    }
+  }, [snapshot.roundEndsAt, snapshot.phase]);
+
+  // Skicka automatiskt in osparad text precis innan nedräkningen når 0
+  useEffect(() => {
+    if (!isAutoLocking || snapshot.roundEndsAt === null) return;
+    const key = `${snapshot.phase}:${snapshot.roundEndsAt}`;
+    if (autoSubmittedKeyRef.current === key) return;
+    autoSubmittedKeyRef.current = key;
+    if (isDirtyRef.current && !submittingRef.current) {
+      void submitAnswer(artistInputRef.current, titleInputRef.current, true);
+    }
+  }, [isAutoLocking, snapshot.phase, snapshot.roundEndsAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitAnswer(artistInput, titleInput, false);
   };
 
   const topBar = (
@@ -299,6 +370,62 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
       <div style={{ minHeight: '100dvh', background: '#f5f0e6', display: 'flex', flexDirection: 'column' }}>
         {topBar}
         <div style={{ flex: 1, padding: '18px 16px', maxWidth: '500px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {isCountdownActive && (
+            <div
+              key={snapshot.roundEndsAt ?? 'cd'}
+              className={`music-countdown-start-flash${isCountdownUrgent ? ' music-countdown-urgent' : ''}`}
+              style={{
+                background: isCountdownUrgent ? '#fef2f2' : '#fffbeb',
+                border: `2px solid ${isCountdownUrgent ? '#dc2626' : '#f59e0b'}`,
+                borderRadius: '14px',
+                padding: '12px 14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 900, fontSize: '0.86rem', color: isCountdownUrgent ? '#b91c1c' : '#b45309' }}>
+                  <Clock size={16} />
+                  <span>
+                    {isPart1
+                      ? isSv ? 'Introt är slut! Lås in för 200 p:' : 'Intro ended! Lock in for 200 p:'
+                      : isSv ? 'Sista chansen! Svaren låses om:' : 'Last chance! Answers lock in:'}
+                  </span>
+                </div>
+                <span
+                  style={{
+                    fontFamily: 'ui-monospace, monospace',
+                    fontVariantNumeric: 'tabular-nums',
+                    fontSize: '1.5rem',
+                    fontWeight: 900,
+                    color: isCountdownUrgent ? '#dc2626' : '#b45309',
+                    lineHeight: 1,
+                  }}
+                >
+                  {formatCountdown(remainingSeconds)}
+                </span>
+              </div>
+              <div style={{ height: '7px', background: 'rgba(15,23,42,0.1)', borderRadius: '999px', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${countdownProgressPct}%`,
+                    height: '100%',
+                    background: isCountdownUrgent ? '#dc2626' : '#f59e0b',
+                    transition: 'width 0.15s linear',
+                  }}
+                />
+              </div>
+              {isDirty && (
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: isCountdownUrgent ? '#991b1b' : '#92400e' }}>
+                  {isSv
+                    ? 'Osparad text skickas in automatiskt vid 0:00 — eller tryck Lås in nu för snabbhetsbonus!'
+                    : 'Unsaved text auto-submits at 0:00 — or tap Lock In now for speed bonus!'}
+                </div>
+              )}
+            </div>
+          )}
+
           <div
             style={{
               background: isPart1 ? '#ede9fe' : '#dbeafe',
@@ -374,6 +501,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 type="text"
                 value={artistInput}
                 onChange={(e) => setArtistInput(e.target.value)}
+                disabled={isAutoLocking}
                 placeholder={isSv ? 'Skriv artist eller band...' : 'Artist or band...'}
                 maxLength={100}
                 autoComplete="off"
@@ -411,6 +539,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 type="text"
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}
+                disabled={isAutoLocking}
                 placeholder={isSv ? 'Skriv låtens titel...' : 'Song title...'}
                 maxLength={100}
                 autoComplete="off"
@@ -439,16 +568,16 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || isAutoLocking}
               style={{
                 padding: '14px',
                 borderRadius: '12px',
                 border: 'none',
-                background: isDirty ? '#16a34a' : '#2563eb',
+                background: isAutoLocking ? '#64748b' : isDirty ? '#16a34a' : '#2563eb',
                 color: '#fff',
                 fontWeight: 900,
                 fontSize: '1.05rem',
-                cursor: 'pointer',
+                cursor: submitting || isAutoLocking ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -456,11 +585,13 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
               }}
             >
               <Send size={17} />
-              {submitting
-                ? isSv ? 'Sparar...' : 'Saving...'
-                : isDirty
-                  ? isSv ? 'Lås in svar' : 'Lock In Answer'
-                  : isSv ? 'Uppdatera svar' : 'Update Answer'}
+              {isAutoLocking
+                ? isSv ? 'Låser in svar...' : 'Locking answers...'
+                : submitting
+                  ? isSv ? 'Sparar...' : 'Saving...'
+                  : isDirty
+                    ? isSv ? 'Lås in svar' : 'Lock In Answer'
+                    : isSv ? 'Uppdatera svar' : 'Update Answer'}
             </button>
 
             {(savedAt || currentSavedArtist || currentSavedTitle) && !isDirty && (
@@ -616,10 +747,8 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                       : 0;
                 const fieldTotal = basePts + item.speedBonus;
                 const speedLost = isMusicSpeedBonusLost(item.part1, item.grade);
-                const submittedText =
-                  item.part1 && item.part2 && item.part1 !== item.part2
-                    ? `${item.part1} → ${item.part2}`
-                    : item.part2 || item.part1 || '';
+                const hasChanged = Boolean(item.part1 && item.part2 && item.part1 !== item.part2);
+                const submittedText = item.part2 || item.part1 || '';
                 const rankLabel = item.speedRank ? formatMusicOrdinal(item.speedRank, isSv) : null;
 
                 let reason = '';
@@ -657,14 +786,33 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                       border: `1px solid ${fieldTotal > 0 ? '#bbf7d0' : '#e2e8f0'}`,
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
-                      <div style={{ fontSize: '0.9rem', color: '#0f172a', minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: hasChanged ? 'flex-start' : 'baseline', gap: '8px' }}>
+                      <div style={{ fontSize: '0.9rem', color: '#0f172a', minWidth: 0, flex: 1 }}>
                         <span style={{ fontWeight: 800 }}>
                           {item.icon} {item.label}:{' '}
                         </span>
-                        <span style={{ fontWeight: 700, color: submittedText ? '#0f172a' : '#94a3b8' }}>
-                          {submittedText || (isSv ? 'Ej svarat' : 'No answer')}
-                        </span>
+                        {hasChanged ? (
+                          <div style={{ marginTop: '3px', display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                            <div
+                              style={{
+                                fontSize: '0.82rem',
+                                color: '#94a3b8',
+                                textDecoration: 'line-through',
+                                textDecorationColor: '#ef4444',
+                                wordBreak: 'break-word',
+                              }}
+                            >
+                              {item.part1}
+                            </div>
+                            <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', wordBreak: 'break-word' }}>
+                              {item.part2}
+                            </div>
+                          </div>
+                        ) : (
+                          <span style={{ fontWeight: 700, color: submittedText ? '#0f172a' : '#94a3b8', wordBreak: 'break-word' }}>
+                            {submittedText || (isSv ? 'Ej svarat' : 'No answer')}
+                          </span>
+                        )}
                       </div>
                       <span
                         style={{

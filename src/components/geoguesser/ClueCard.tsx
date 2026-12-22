@@ -13,6 +13,8 @@ export interface ClueCardProps {
   icon: React.ReactNode;
   /** Visas som en diskret etikett när ledtråden ges gratis (t.ex. för nu levande personer). */
   freeLabel?: string | null;
+  /** Visar laddningsindikator medan servern låser upp ledtråden i Live-läge. */
+  isLoading?: boolean;
   onToggle: () => void;
   children: React.ReactNode;
 }
@@ -28,6 +30,7 @@ export const ClueCard: React.FC<ClueCardProps> = ({
   iconBg,
   icon,
   freeLabel,
+  isLoading = false,
   onToggle,
   children,
 }) => {
@@ -39,11 +42,14 @@ export const ClueCard: React.FC<ClueCardProps> = ({
       role="button"
       tabIndex={0}
       aria-expanded={showBody}
-      onClick={onToggle}
+      aria-busy={isLoading || undefined}
+      onClick={() => {
+        if (!isLoading) onToggle();
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onToggle();
+          if (!isLoading) onToggle();
         }
       }}
       className={`clue-row${showBody ? ' is-expanded' : ''}${isUnlocked ? ' is-unlocked' : ''}`}
@@ -56,8 +62,9 @@ export const ClueCard: React.FC<ClueCardProps> = ({
         padding: '9px 12px',
         background: showBody ? '#ffffff' : isUnlocked ? '#fcfcfd' : '#f8fafc',
         boxShadow: showBody ? '0 2px 8px rgba(15, 23, 42, 0.06)' : 'none',
-        cursor: 'pointer',
-        transition: 'background 0.15s ease, border-color 0.15s ease',
+        cursor: isLoading ? 'wait' : 'pointer',
+        opacity: isLoading ? 0.72 : 1,
+        transition: 'background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease',
         minHeight: '44px',
         display: 'flex',
         flexDirection: 'column',
@@ -130,7 +137,9 @@ export const ClueCard: React.FC<ClueCardProps> = ({
             gap: '4px',
           }}
         >
-          {showBody ? (
+          {isLoading ? (
+            <span>{isSv ? 'Öppnar...' : 'Opening...'}</span>
+          ) : showBody ? (
             <>
               <span>{isSv ? 'Dölj' : 'Hide'}</span>
               <ChevronUp size={14} />

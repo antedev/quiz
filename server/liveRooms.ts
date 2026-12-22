@@ -13,6 +13,7 @@ import { CLUE_COSTS, type ClueType } from '../shared/scoring.ts';
 import {
   AUTO_END_DELAY_MS,
   DEFAULT_ROUND_SECONDS,
+  GEO_READY_COUNTDOWN_MS,
   MAX_LIVE_ROUNDS,
   MAX_ROUND_SECONDS,
   MAX_TEAMS_PER_ROOM,
@@ -49,6 +50,9 @@ import {
 } from '../shared/liveRoom.ts';
 import {
   MAX_MUSIC_TRACKS,
+  MUSIC_COUNTDOWN_MAX_SECONDS,
+  MUSIC_COUNTDOWN_MIN_SECONDS,
+  MUSIC_COUNTDOWN_SECONDS,
   autoGradeMusicAnswer,
   createEmptyMusicAnswer,
   isMusicSpeedBonusLost,
@@ -66,6 +70,7 @@ import {
 } from '../shared/musicQuiz.ts';
 
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_MUSIC_COUNTDOWN_GRACE_MS = 800;
 const PERSON_ID_RE = /^Q\d{1,12}$/;
 const VALID_CLUES = new Set<ClueType>(['profile', 'occupation', 'initials', 'wikiSummary', 'portrait']);
 
@@ -122,6 +127,7 @@ interface StoredRoom {
   musicRoundIndex?: number;
   musicRounds?: Record<number, Record<string, MusicTeamRoundAnswer>>;
   musicOverrides?: Record<number, MusicTextOverrides>;
+  musicCountdownDurationSeconds?: number | null;
   carryOverScores?: Record<string, number>;
   createdAt: number;
   updatedAt: number;
@@ -139,6 +145,8 @@ export interface LiveRoomManagerOptions {
   personTiers?: Map<string, string>;
   now?: () => number;
   autoEndDelayMs?: number;
+  geoReadyCountdownMs?: number;
+  musicCountdownGraceMs?: number;
 }
 
 function generateRoomCode(): string {
@@ -173,6 +181,8 @@ export class LiveRoomManager {
   private knownIds?: Set<string>;
   private now: () => number;
   private autoEndDelayMs: number;
+  private geoReadyCountdownMs: number;
+  private musicCountdownGraceMs: number;
 
   private rooms = new Map<string, StoredRoom>();
   private subscribers = new Map<string, Set<Subscriber>>();
@@ -187,6 +197,8 @@ export class LiveRoomManager {
     this.knownIds = options.personTiers ? new Set(options.personTiers.keys()) : undefined;
     this.now = options.now ?? (() => Date.now());
     this.autoEndDelayMs = options.autoEndDelayMs ?? AUTO_END_DELAY_MS;
+    this.geoReadyCountdownMs = options.geoReadyCountdownMs ?? GEO_READY_COUNTDOWN_MS;
+    this.musicCountdownGraceMs = options.musicCountdownGraceMs ?? DEFAULT_MUSIC_COUNTDOWN_GRACE_MS;
 
     this.restoreFromStore();
 
@@ -211,6 +223,16 @@ export class LiveRoomManager {
           } else {
             this.scheduleRoundEnd(room);
             this.checkAutoEnd(room);
+          }
+        } else if (
+          (room.mode ?? 'geo') === 'music' &&
+          (room.phase === 'music_part1' || room.phase === 'music_part2') &&
+          room.roundEndsAt !== null
+        ) {
+          if (room.roundEndsAt <= this.now()) {
+            this.finalizeMusicCountdown(room);
+          } else {
+            this.scheduleMusicCountdownEnd(room);
           }
         }
       } catch {
@@ -339,10 +361,78 @@ export class LiveRoomManager {
     return team;
   }
 
+  private clearMusicCountdown(room: StoredRoom): void {
+    this.clearRoomTimers(room.code);
+    room.roundEndsAt = null;
+    room.musicCountdownDurationSeconds = null;
+  }
+
+  private finalizeMusicCountdown(room: StoredRoom): void {
+    if (room.phase === 'music_part1') {
+      this.clearMusicCountdown(room);
+      room.phase = 'music_part2';
+      this.persist(room);
+      this.broadcast(room);
+    } else if (room.phase === 'music_part2') {
+      this.clearMusicCountdown(room);
+      this.evaluateAndScoreCurrentMusicRound(room);
+      room.phase = 'music_grading';
+      this.persist(room);
+      this.broadcast(room);
+    }
+  }
+
+  private scheduleMusicCountdownEnd(room: StoredRoom): void {
+    const existing = this.roundTimers.get(room.code);
+    if (existing) clearTimeout(existing);
+
+    if (
+      (room.mode ?? 'geo') !== 'music' ||
+      (room.phase !== 'music_part1' && room.phase !== 'music_part2') ||
+      room.roundEndsAt === null
+    ) {
+      this.roundTimers.delete(room.code);
+      return;
+    }
+
+    const expectedEndsAt = room.roundEndsAt;
+    const expectedPhase = room.phase;
+    const delay = Math.max(0, expectedEndsAt - this.now()) + this.musicCountdownGraceMs;
+    const timer = setTimeout(() => {
+      this.roundTimers.delete(room.code);
+      if (this.disposed) return;
+      const current = this.rooms.get(room.code);
+      if (
+        !current ||
+        (current.mode ?? 'geo') !== 'music' ||
+        current.phase !== expectedPhase ||
+        current.roundEndsAt !== expectedEndsAt
+      ) {
+        return;
+      }
+      this.finalizeMusicCountdown(current);
+    }, delay);
+    timer.unref?.();
+    this.roundTimers.set(room.code, timer);
+  }
+
   private computeRemainingMs(room: StoredRoom, nowMs: number): number {
-    if (room.phase !== 'question') return 0;
+    if (
+      room.phase !== 'question' &&
+      room.phase !== 'music_part1' &&
+      room.phase !== 'music_part2'
+    ) {
+      return 0;
+    }
     if (room.pausedAt !== null) {
       return Math.max(0, room.remainingMsAtPause ?? 0);
+    }
+    if (
+      room.phase === 'question' &&
+      room.roundStartedAt !== null &&
+      nowMs < room.roundStartedAt
+    ) {
+      return room.roundDurationSeconds * 1000;
     }
     if (room.roundEndsAt === null) return 0;
     return Math.max(0, room.roundEndsAt - nowMs);
@@ -729,6 +819,9 @@ export class LiveRoomManager {
       throw new LiveHttpError(409, 'Game is paused');
     }
     const nowMs = this.now();
+    if (room.roundStartedAt !== null && nowMs < room.roundStartedAt) {
+      throw new LiveHttpError(409, 'Round is starting');
+    }
     if (room.roundEndsAt !== null && nowMs >= room.roundEndsAt) {
       throw new LiveHttpError(409, 'Time is up');
     }
@@ -772,6 +865,9 @@ export class LiveRoomManager {
       throw new LiveHttpError(409, 'Game is paused');
     }
     const nowMs = this.now();
+    if (room.roundStartedAt !== null && nowMs < room.roundStartedAt) {
+      throw new LiveHttpError(409, 'Round is starting');
+    }
     if (room.roundEndsAt !== null && nowMs >= room.roundEndsAt) {
       throw new LiveHttpError(409, 'Time is up');
     }
@@ -789,9 +885,16 @@ export class LiveRoomManager {
 
     const targetId = room.personIds[room.roundIndex] ?? '';
     if (rawPersonId === targetId) {
-      const remainingMs = this.computeRemainingMs(room, nowMs);
+      const alreadySolved = room.teams.some(
+        (t) => t.id !== team.id && t.rounds[room.roundIndex]?.status === 'solved'
+      );
       const tier = this.personTiers?.get(targetId) ?? 'standard';
-      const scored = computeLiveRoundScore(tier, rec.purchasedClues, rec.wrongGuessIds.length, remainingMs);
+      const scored = computeLiveRoundScore(
+        tier,
+        rec.purchasedClues,
+        rec.wrongGuessIds.length,
+        !alreadySolved
+      );
       rec.status = 'solved';
       rec.baseScore = scored.baseScore;
       rec.timeBonus = scored.timeBonus;
@@ -824,6 +927,10 @@ export class LiveRoomManager {
     }
     if (room.pausedAt !== null) {
       throw new LiveHttpError(409, 'Game is paused');
+    }
+    const nowMs = this.now();
+    if (room.roundStartedAt !== null && nowMs < room.roundStartedAt) {
+      throw new LiveHttpError(409, 'Round is starting');
     }
 
     const rec = team.rounds[room.roundIndex] ?? createEmptyRoundRecord();
@@ -979,6 +1086,7 @@ export class LiveRoomManager {
     room.phase = 'music_part1';
     room.roundStartedAt = nowMs;
     room.roundEndsAt = null;
+    room.musicCountdownDurationSeconds = null;
     room.pausedAt = null;
     room.remainingMsAtPause = null;
     room.totalPausedMs = 0;
@@ -1024,6 +1132,9 @@ export class LiveRoomManager {
         if (room.phase !== 'question' || room.pausedAt !== null) {
           throw new LiveHttpError(409, 'Cannot pause right now');
         }
+        if (room.roundStartedAt !== null && nowMs < room.roundStartedAt) {
+          throw new LiveHttpError(409, 'Cannot pause during countdown');
+        }
         room.remainingMsAtPause = this.computeRemainingMs(room, nowMs);
         room.pausedAt = nowMs;
         this.clearRoomTimers(room.code);
@@ -1054,23 +1165,43 @@ export class LiveRoomManager {
       }
 
       case 'add_time': {
-        if (room.phase !== 'question') {
-          throw new LiveHttpError(409, 'Can only add time during an active question');
+        if (room.phase === 'question') {
+          const sec =
+            typeof body.seconds === 'number' && Number.isFinite(body.seconds)
+              ? Math.min(120, Math.max(5, Math.round(body.seconds)))
+              : 30;
+          const addMs = sec * 1000;
+          if (room.pausedAt !== null) {
+            room.remainingMsAtPause = (room.remainingMsAtPause ?? 0) + addMs;
+          } else if (room.roundEndsAt !== null) {
+            room.roundEndsAt += addMs;
+            this.scheduleRoundEnd(room);
+          }
+          this.persist(room);
+          this.broadcast(room);
+          break;
         }
-        const sec =
-          typeof body.seconds === 'number' && Number.isFinite(body.seconds)
-            ? Math.min(120, Math.max(5, Math.round(body.seconds)))
-            : 30;
-        const addMs = sec * 1000;
-        if (room.pausedAt !== null) {
-          room.remainingMsAtPause = (room.remainingMsAtPause ?? 0) + addMs;
-        } else if (room.roundEndsAt !== null) {
-          room.roundEndsAt += addMs;
-          this.scheduleRoundEnd(room);
+        if (
+          (room.mode ?? 'geo') === 'music' &&
+          (room.phase === 'music_part1' || room.phase === 'music_part2') &&
+          room.roundEndsAt !== null
+        ) {
+          const sec =
+            typeof body.seconds === 'number' && Number.isFinite(body.seconds)
+              ? Math.min(120, Math.max(5, Math.round(body.seconds)))
+              : 10;
+          const baseEndsAt = Math.max(nowMs, room.roundEndsAt);
+          room.roundEndsAt = baseEndsAt + sec * 1000;
+          room.musicCountdownDurationSeconds = Math.max(
+            room.musicCountdownDurationSeconds ?? sec,
+            Math.ceil((room.roundEndsAt - nowMs) / 1000)
+          );
+          this.scheduleMusicCountdownEnd(room);
+          this.persist(room);
+          this.broadcast(room);
+          break;
         }
-        this.persist(room);
-        this.broadcast(room);
-        break;
+        throw new LiveHttpError(409, 'Can only add time during an active countdown');
       }
 
       case 'end_round': {
@@ -1122,10 +1253,37 @@ export class LiveRoomManager {
         break;
       }
 
+      case 'start_music_countdown': {
+        if ((room.mode ?? 'geo') !== 'music' || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
+          throw new LiveHttpError(409, 'Can only start music countdown during Intro or Chorus');
+        }
+        const sec =
+          typeof body.seconds === 'number' && Number.isFinite(body.seconds)
+            ? Math.min(MUSIC_COUNTDOWN_MAX_SECONDS, Math.max(MUSIC_COUNTDOWN_MIN_SECONDS, Math.round(body.seconds)))
+            : MUSIC_COUNTDOWN_SECONDS;
+        room.roundEndsAt = nowMs + sec * 1000;
+        room.musicCountdownDurationSeconds = sec;
+        this.scheduleMusicCountdownEnd(room);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'cancel_music_countdown': {
+        if ((room.mode ?? 'geo') !== 'music' || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
+          throw new LiveHttpError(409, 'Can only cancel music countdown during Intro or Chorus');
+        }
+        this.clearMusicCountdown(room);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
       case 'start_music_part2': {
         if ((room.mode ?? 'geo') !== 'music' || room.phase !== 'music_part1') {
           throw new LiveHttpError(409, 'Can only start Part 2 from Part 1');
         }
+        this.clearMusicCountdown(room);
         room.phase = 'music_part2';
         this.persist(room);
         this.broadcast(room);
@@ -1139,6 +1297,7 @@ export class LiveRoomManager {
         if (!room.musicTracks?.[room.musicRoundIndex ?? 0]) {
           throw new LiveHttpError(409, 'Missing music track');
         }
+        this.clearMusicCountdown(room);
         this.evaluateAndScoreCurrentMusicRound(room);
         room.phase = 'music_grading';
         this.persist(room);
@@ -1254,6 +1413,7 @@ export class LiveRoomManager {
         ) {
           this.evaluateAndScoreCurrentMusicRound(room);
         }
+        this.clearMusicCountdown(room);
         room.phase = nextPhase;
         this.persist(room);
         this.broadcast(room);
@@ -1331,6 +1491,7 @@ export class LiveRoomManager {
           room.phase = 'finished';
           room.roundStartedAt = null;
           room.roundEndsAt = null;
+          room.musicCountdownDurationSeconds = null;
           room.pausedAt = null;
           room.remainingMsAtPause = null;
           room.autoEndAt = null;
@@ -1374,6 +1535,108 @@ export class LiveRoomManager {
         room.phase = 'finished';
         room.roundStartedAt = null;
         room.roundEndsAt = null;
+        room.musicCountdownDurationSeconds = null;
+        room.pausedAt = null;
+        room.remainingMsAtPause = null;
+        room.autoEndAt = null;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'skip_geo_round': {
+        if ((room.mode ?? 'geo') !== 'geo' || room.phase === 'finished') {
+          throw new LiveHttpError(409, 'Can only skip rounds during an active geo quiz');
+        }
+        const hasExplicitIdx = typeof body.roundIndex === 'number';
+        if (
+          hasExplicitIdx &&
+          (!Number.isInteger(body.roundIndex) ||
+            body.roundIndex! < 0 ||
+            body.roundIndex! >= room.personIds.length)
+        ) {
+          throw new LiveHttpError(400, 'Invalid roundIndex');
+        }
+        const targetIdx = hasExplicitIdx ? body.roundIndex! : room.roundIndex;
+        if (room.phase !== 'lobby' && targetIdx < room.roundIndex) {
+          throw new LiveHttpError(409, 'Cannot skip an already completed round');
+        }
+        const isActiveSkip = room.phase !== 'lobby' && targetIdx === room.roundIndex;
+        if (isActiveSkip && room.phase !== 'question') {
+          throw new LiveHttpError(409, 'Can only skip current round while active');
+        }
+        if (room.phase === 'lobby' && room.personIds.length <= 1) {
+          throw new LiveHttpError(409, 'Cannot remove the last remaining round in lobby');
+        }
+        if (isActiveSkip && room.personIds.length <= 1) {
+          throw new LiveHttpError(409, 'Cannot skip the only round');
+        }
+
+        const [removedId] = room.personIds.splice(targetIdx, 1);
+        if (removedId) {
+          room.livingPersonIds = room.livingPersonIds.filter((id) => id !== removedId);
+        }
+        for (const team of room.teams) {
+          const reindexed: Record<number, TeamRoundRecord> = {};
+          for (const [k, v] of Object.entries(team.rounds)) {
+            const idx = Number(k);
+            if (idx < targetIdx) reindexed[idx] = v;
+            else if (idx > targetIdx) reindexed[idx - 1] = v;
+          }
+          team.rounds = reindexed;
+        }
+
+        if (!isActiveSkip) {
+          if (room.phase === 'leaderboard' && room.roundIndex + 1 >= room.personIds.length) {
+            room.phase = 'finished';
+          }
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
+
+        if (room.roundIndex >= room.personIds.length) {
+          this.clearRoomTimers(room.code);
+          room.roundIndex = Math.max(0, room.personIds.length - 1);
+          room.phase = 'finished';
+          room.roundStartedAt = null;
+          room.roundEndsAt = null;
+          room.pausedAt = null;
+          room.remainingMsAtPause = null;
+          room.autoEndAt = null;
+          room.activityFeed = [];
+          this.persist(room);
+          this.broadcast(room);
+        } else {
+          this.beginRound(room, room.roundIndex, nowMs);
+        }
+        break;
+      }
+
+      case 'finish_geo_quiz': {
+        if ((room.mode ?? 'geo') !== 'geo' || room.phase === 'lobby' || room.phase === 'finished') {
+          throw new LiveHttpError(409, 'Can only finish an active geo quiz');
+        }
+        const isCurrentCompleted = room.phase === 'reveal' || room.phase === 'leaderboard';
+        if (!isCurrentCompleted && room.roundIndex <= 0) {
+          throw new LiveHttpError(409, 'Complete at least one round before finishing early');
+        }
+        this.clearRoomTimers(room.code);
+        const keepCount = isCurrentCompleted
+          ? Math.min(room.personIds.length, room.roundIndex + 1)
+          : room.roundIndex;
+        room.personIds.length = keepCount;
+        const keptSet = new Set(room.personIds);
+        room.livingPersonIds = room.livingPersonIds.filter((id) => keptSet.has(id));
+        for (const team of room.teams) {
+          for (const k of Object.keys(team.rounds)) {
+            if (Number(k) >= keepCount) delete team.rounds[Number(k)];
+          }
+        }
+        room.roundIndex = Math.max(0, keepCount - 1);
+        room.phase = 'finished';
+        room.roundStartedAt = null;
+        room.roundEndsAt = null;
         room.pausedAt = null;
         room.remainingMsAtPause = null;
         room.autoEndAt = null;
@@ -1384,12 +1647,18 @@ export class LiveRoomManager {
 
       case 'switch_to_music': {
         const tracks = this.validateMusicTracks(body.tracks);
-        // Spara alla lags befintliga poäng som carryOverScores så slutställningen bygger vidare!
-        const rankedBefore = this.computeRankedTeams(room);
+        // Spara alla lags befintliga poäng som carryOverScores om inte resetScores är valt
         const carryOver: Record<string, number> = {};
-        for (const entry of rankedBefore) {
-          carryOver[entry.team.id] = entry.totalScore;
-          entry.team.prevRank = entry.rank;
+        if (body.resetScores === true) {
+          for (const team of room.teams) {
+            team.prevRank = null;
+          }
+        } else {
+          const rankedBefore = this.computeRankedTeams(room);
+          for (const entry of rankedBefore) {
+            carryOver[entry.team.id] = entry.totalScore;
+            entry.team.prevRank = entry.rank;
+          }
         }
         this.clearRoomTimers(room.code);
         room.mode = 'music';
@@ -1405,6 +1674,7 @@ export class LiveRoomManager {
         room.phase = 'lobby';
         room.roundStartedAt = null;
         room.roundEndsAt = null;
+        room.musicCountdownDurationSeconds = null;
         room.pausedAt = null;
         room.remainingMsAtPause = null;
         room.autoEndAt = null;
@@ -1468,8 +1738,8 @@ export class LiveRoomManager {
     this.clearRoomTimers(room.code);
     room.roundIndex = nextIndex;
     room.phase = 'question';
-    room.roundStartedAt = nowMs;
-    room.roundEndsAt = nowMs + room.roundDurationSeconds * 1000;
+    room.roundStartedAt = nowMs + this.geoReadyCountdownMs;
+    room.roundEndsAt = room.roundStartedAt + room.roundDurationSeconds * 1000;
     room.pausedAt = null;
     room.remainingMsAtPause = null;
     room.totalPausedMs = 0;
@@ -1741,6 +2011,9 @@ export class LiveRoomManager {
     }
 
     if (role === 'host') {
+      if (mode === 'geo') {
+        snapshot.hostPersonIds = [...room.personIds];
+      }
       const hostTeams: LiveHostTeamDetail[] = ranked.map(({ team, totalScore, solvedCount, rank }) => {
         const rec = team.rounds[room.roundIndex] ?? createEmptyRoundRecord();
         return {
@@ -1810,6 +2083,7 @@ export class LiveRoomManager {
     if (mode === 'music') {
       snapshot.musicTrackIndex = mIdx;
       snapshot.musicTotalTracks = tracks.length;
+      snapshot.musicCountdownDurationSeconds = room.musicCountdownDurationSeconds ?? null;
       const track = tracks[mIdx];
       const revealTrack =
         role === 'host' || room.phase === 'reveal' || room.phase === 'leaderboard' || room.phase === 'finished';

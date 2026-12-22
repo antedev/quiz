@@ -29,8 +29,9 @@ export const DEFAULT_ROUND_SECONDS = 120;
 export const MIN_ROUND_SECONDS = 15;
 export const MAX_ROUND_SECONDS = 600;
 
-export const TIME_BONUS_POINTS_PER_SECOND = 2;
-export const AUTO_END_DELAY_MS = 2000;
+export const FIRST_SOLVE_BONUS = 50;
+export const GEO_READY_COUNTDOWN_MS = 3000;
+export const AUTO_END_DELAY_MS = 3500;
 
 export const MAX_TEAMS_PER_ROOM = 30;
 export const MAX_TEAM_NAME_LENGTH = 28;
@@ -233,6 +234,8 @@ export interface LiveRoomSnapshot {
   roundHistory?: LiveRoundHistorySummary[];
   /** Fun superlatives computed across completed rounds (leaderboard / finished). */
   highlights?: LiveHighlightStats;
+  /** Full ordered person IDs in the room (populated ONLY for role === 'host' in geo mode). */
+  hostPersonIds?: string[];
   /** Active quiz mode for this room ('geo' = Livslinjen, 'music' = Musikquiz). */
   mode?: LiveMode;
   /** Music quiz state (populated when mode === 'music'). */
@@ -244,6 +247,7 @@ export interface LiveRoomSnapshot {
   musicGradingTeams?: MusicGradingTeamRow[];
   musicSelfAnswer?: MusicTeamRoundAnswer;
   musicRoundHistory?: MusicRoundHistorySummary[];
+  musicCountdownDurationSeconds?: number | null;
 }
 
 export interface LiveRoomPublicInfo {
@@ -291,17 +295,23 @@ export interface HostActionRequest {
     | 'next_round'
     | 'kick_team'
     | 'start_music_part2'
+    | 'start_music_countdown'
+    | 'cancel_music_countdown'
     | 'lock_music_round'
     | 'grade_music_field'
     | 'grade_music_text'
     | 'reveal_music_round'
     | 'skip_music_track'
     | 'finish_music_quiz'
+    | 'skip_geo_round'
+    | 'finish_geo_quiz'
     | 'set_music_phase'
     | 'switch_to_music';
   teamId?: string;
   seconds?: number;
   trackIndex?: number;
+  roundIndex?: number;
+  resetScores?: boolean;
   field?: 'artist' | 'title';
   grade?: MusicFieldGrade;
   phase?: 'music_part1' | 'music_part2' | 'music_grading' | 'reveal' | 'leaderboard';
@@ -324,19 +334,14 @@ export function isValidTeamPin(raw: unknown): raw is string {
   return typeof raw === 'string' && /^\d{4}$/.test(raw);
 }
 
-export function computeTimeBonus(remainingMs: number): number {
-  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return 0;
-  return Math.max(0, Math.round((remainingMs / 1000) * TIME_BONUS_POINTS_PER_SECOND));
-}
-
 export function computeLiveRoundScore(
   tier: string,
   purchasedClues: Iterable<ClueType>,
   wrongGuessesCount: number,
-  remainingMs: number
+  isFirstSolve: boolean
 ): { baseScore: number; timeBonus: number; totalScore: number } {
   const baseScore = computeRoundScore(tier, purchasedClues, wrongGuessesCount);
-  const timeBonus = computeTimeBonus(remainingMs);
+  const timeBonus = isFirstSolve ? FIRST_SOLVE_BONUS : 0;
   return {
     baseScore,
     timeBonus,

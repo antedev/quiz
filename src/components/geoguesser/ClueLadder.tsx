@@ -18,6 +18,7 @@ interface ClueLadderProps {
   sanitizedWikiSummary: string;
   wikiUrl?: string;
   confirmingSurrender: boolean;
+  pendingClue?: ClueType | null;
   onToggleClue: (clue: ClueType) => void;
   onSetConfirmingSurrender: (confirming: boolean) => void;
   onSurrender: () => void;
@@ -36,6 +37,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
   sanitizedWikiSummary,
   wikiUrl,
   confirmingSurrender,
+  pendingClue = null,
   onToggleClue,
   onSetConfirmingSurrender,
   onSurrender,
@@ -92,6 +94,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
             freeLabel={freeClues.has('profile') ? (isSv ? 'Gratis' : 'Free') : null}
             isExpanded={expandedClues.has('profile')}
             isRoundEnded={false}
+            isLoading={pendingClue === 'profile'}
             isSv={isSv}
             borderColor="#0891b2"
             iconBg="#ecfeff"
@@ -179,6 +182,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
               isPurchased={purchasedClues.has('occupation')}
               isExpanded={expandedClues.has('occupation')}
               isRoundEnded={false}
+              isLoading={pendingClue === 'occupation'}
               isSv={isSv}
               borderColor="#16a34a"
               iconBg="#f0fdf4"
@@ -234,6 +238,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
               isPurchased={purchasedClues.has('initials')}
               isExpanded={expandedClues.has('initials')}
               isRoundEnded={false}
+              isLoading={pendingClue === 'initials'}
               isSv={isSv}
               borderColor="#d97706"
               iconBg="#fffbeb"
@@ -272,6 +277,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
             isPurchased={purchasedClues.has('wikiSummary')}
             isExpanded={expandedClues.has('wikiSummary')}
             isRoundEnded={false}
+            isLoading={pendingClue === 'wikiSummary'}
             isSv={isSv}
             borderColor="#2563eb"
             iconBg="#eff6ff"
@@ -336,6 +342,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
               isPurchased={purchasedClues.has('portrait')}
               isExpanded={expandedClues.has('portrait')}
               isRoundEnded={false}
+              isLoading={pendingClue === 'portrait'}
               isSv={isSv}
               borderColor="#c026d3"
               iconBg="#fdf4ff"

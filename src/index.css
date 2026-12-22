@@ -484,3 +484,51 @@ button, input, select {
 .live-clock-urgent {
   animation: liveClockUrgent 1s ease-in-out infinite;
 }
+
+@keyframes musicCountdownStartFlash {
+  0% { transform: scale(1.03); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.9), 0 0 36px rgba(251, 191, 36, 0.55); }
+  25% { transform: scale(1.01); box-shadow: 0 0 0 12px rgba(251, 191, 36, 0.35), 0 0 48px rgba(245, 158, 11, 0.45); }
+  60% { transform: scale(1); box-shadow: 0 0 0 18px rgba(251, 191, 36, 0.08); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+}
+
+.music-countdown-start-flash {
+  animation: musicCountdownStartFlash 1.2s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@keyframes musicCountdownUrgentPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+  50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0.12); }
+}
+
+.music-countdown-urgent {
+  animation: musicCountdownUrgentPulse 0.85s ease-in-out infinite;
+}
+
+@keyframes musicScreenEdgeAmber {
+  0%, 100% { box-shadow: inset 0 0 0 6px rgba(245, 158, 11, 0.42), inset 0 0 48px rgba(245, 158, 11, 0.22); }
+  50% { box-shadow: inset 0 0 0 10px rgba(251, 191, 36, 0.72), inset 0 0 80px rgba(251, 191, 36, 0.34); }
+}
+
+.music-screen-edge-amber {
+  animation: musicScreenEdgeAmber 1.4s ease-in-out infinite;
+}
+
+@keyframes musicScreenEdgeRed {
+  0%, 100% { box-shadow: inset 0 0 0 8px rgba(239, 68, 68, 0.52), inset 0 0 60px rgba(239, 68, 68, 0.28); }
+  50% { box-shadow: inset 0 0 0 14px rgba(248, 113, 113, 0.92), inset 0 0 110px rgba(239, 68, 68, 0.48); }
+}
+
+.music-screen-edge-red {
+  animation: musicScreenEdgeRed 0.75s ease-in-out infinite;
+}
+
+@keyframes readyPop {
+  0% { opacity: 0; transform: scale(0.55); }
+  60% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.live-ready-number {
+  animation: readyPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

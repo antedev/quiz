@@ -1,23 +1,41 @@
 import React from 'react';
-import { ExternalLink, Lock, Music, Sparkles, Trophy } from 'lucide-react';
+import { Clock, ExternalLink, Lock, Music, Sparkles, Trophy } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
-import { resolveSpotifyTrackUrl } from '../../../shared/musicQuiz.ts';
+import { MUSIC_COUNTDOWN_SECONDS, resolveSpotifyTrackUrl } from '../../../shared/musicQuiz.ts';
+import { useLiveCountdown } from '../../hooks/useLiveRoom.ts';
+
+function formatCountdown(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
 interface MusicBigScreenPanelProps {
   snapshot: LiveRoomSnapshot;
   isSv: boolean;
+  clockOffsetMs: number;
   utilityBar: React.ReactNode;
 }
 
 export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
   snapshot,
   isSv,
+  clockOffsetMs,
   utilityBar,
 }) => {
   const track = snapshot.musicCurrentTrack;
   const trackIdx = snapshot.musicTrackIndex ?? snapshot.roundIndex;
   const total = snapshot.musicTotalTracks ?? snapshot.totalRounds;
   const statuses = snapshot.musicTeamStatuses ?? [];
+  const { remainingMs, remainingSeconds, isCountdownActive } = useLiveCountdown(
+    snapshot,
+    clockOffsetMs
+  );
+  const countdownDurationSec = snapshot.musicCountdownDurationSeconds || MUSIC_COUNTDOWN_SECONDS;
+  const countdownProgressPct =
+    isCountdownActive && countdownDurationSec > 0
+      ? Math.min(100, Math.max(0, (remainingMs / (countdownDurationSec * 1000)) * 100))
+      : 0;
+  const isCountdownUrgent = isCountdownActive && remainingSeconds <= 10;
 
   const isPart1 = snapshot.phase === 'music_part1';
   const isPart2 = snapshot.phase === 'music_part2';
@@ -72,6 +90,20 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
         {utilityBar}
       </header>
 
+      {/* Visuell kantpuls på storskärmen när nedräkning pågår */}
+      {(isPart1 || isPart2) && isCountdownActive && (
+        <div
+          aria-hidden="true"
+          className={isCountdownUrgent ? 'music-screen-edge-red' : 'music-screen-edge-amber'}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 40,
+          }}
+        />
+      )}
+
       {/* DEL 1 & DEL 2: LIVE LOCK-IN BOARD + STÄLLNING SIDEBAR */}
       {(isPart1 || isPart2) && (
         <div
@@ -87,6 +119,68 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
           }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
+            {isCountdownActive && (
+              <div
+                key={snapshot.roundEndsAt ?? 'cd'}
+                className={`music-countdown-start-flash${isCountdownUrgent ? ' music-countdown-urgent' : ''}`}
+                style={{
+                  borderRadius: '20px',
+                  padding: '18px 26px',
+                  background: isCountdownUrgent
+                    ? 'linear-gradient(135deg, rgba(220, 38, 38, 0.92), rgba(153, 27, 27, 0.92))'
+                    : 'linear-gradient(135deg, rgba(217, 119, 6, 0.92), rgba(180, 83, 9, 0.92))',
+                  border: `2.5px solid ${isCountdownUrgent ? '#fecaca' : '#fde68a'}`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  boxShadow: isCountdownUrgent
+                    ? '0 12px 38px rgba(220, 38, 38, 0.45)'
+                    : '0 12px 38px rgba(217, 119, 6, 0.38)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <Clock size={30} color="#fff" />
+                    <div>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 900, color: 'rgba(255,255,255,0.88)', textTransform: 'uppercase', letterSpacing: '0.09em' }}>
+                        {isPart1
+                          ? isSv ? 'INTRO AVSLUTAS' : 'INTRO ENDING'
+                          : isSv ? 'SISTA CHANSEN' : 'LAST CHANCE'}
+                      </div>
+                      <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#fff', lineHeight: 1.15 }}>
+                        {isPart1
+                          ? isSv ? 'Lås in era 200 p-svar innan refrängen!' : 'Lock in your 200 p answers before chorus!'
+                          : isSv ? 'Svaren låses snart inför rättning!' : 'Answers lock soon for grading!'}
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: 'ui-monospace, monospace',
+                      fontVariantNumeric: 'tabular-nums',
+                      fontSize: '3.2rem',
+                      fontWeight: 900,
+                      color: '#fff',
+                      lineHeight: 1,
+                      textShadow: '0 2px 12px rgba(0,0,0,0.28)',
+                    }}
+                  >
+                    {formatCountdown(remainingSeconds)}
+                  </div>
+                </div>
+                <div style={{ height: '10px', background: 'rgba(255,255,255,0.25)', borderRadius: '999px', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${countdownProgressPct}%`,
+                      height: '100%',
+                      background: '#ffffff',
+                      transition: 'width 0.15s linear',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
             <div
               style={{
                 textAlign: 'center',
@@ -358,21 +452,24 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
           {snapshot.musicGradingTeams && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '14px' }}>
               {snapshot.musicGradingTeams.map((row) => {
-                const artistText =
+                const artistOld =
                   row.part1Artist && row.part2Artist && row.part1Artist !== row.part2Artist
-                    ? `${row.part1Artist} → ${row.part2Artist}`
-                    : row.part2Artist || row.part1Artist || '';
-                const titleText =
+                    ? row.part1Artist
+                    : null;
+                const artistFinal = row.part2Artist || row.part1Artist || '';
+                const titleOld =
                   row.part1Title && row.part2Title && row.part1Title !== row.part2Title
-                    ? `${row.part1Title} → ${row.part2Title}`
-                    : row.part2Title || row.part1Title || '';
+                    ? row.part1Title
+                    : null;
+                const titleFinal = row.part2Title || row.part1Title || '';
 
                 const fields = [
                   {
                     key: 'artist',
                     icon: '🎤',
                     label: 'Artist',
-                    text: artistText,
+                    oldText: artistOld,
+                    finalText: artistFinal,
                     grade: row.artistGrade,
                     speedBonus: row.artistSpeedBonus,
                     speedRank: row.artistSpeedRank ?? null,
@@ -381,7 +478,8 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                     key: 'title',
                     icon: '🎵',
                     label: isSv ? 'Låttitel' : 'Title',
-                    text: titleText,
+                    oldText: titleOld,
+                    finalText: titleFinal,
                     grade: row.titleGrade,
                     speedBonus: row.titleSpeedBonus,
                     speedRank: row.titleSpeedRank ?? null,
@@ -427,29 +525,58 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                             key={f.key}
                             style={{
                               display: 'flex',
-                              alignItems: 'center',
+                              alignItems: f.oldText ? 'flex-start' : 'center',
                               justifyContent: 'space-between',
                               gap: '10px',
-                              padding: '7px 10px',
+                              padding: '8px 11px',
                               borderRadius: '10px',
                               background: 'rgba(15, 23, 42, 0.45)',
                               border: `1px solid ${isRight ? 'rgba(134, 239, 172, 0.25)' : 'rgba(255, 255, 255, 0.08)'}`,
                             }}
                           >
-                            <div style={{ minWidth: 0, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <div style={{ minWidth: 0, flex: 1, fontSize: '0.92rem' }}>
                               <span style={{ color: '#94a3b8', fontWeight: 700 }}>
-                                {f.icon} {f.label}:{' '}
+                                {f.icon} {f.label}
+                                {f.oldText ? '' : ': '}
                               </span>
-                              <span
-                                style={{
-                                  fontWeight: 800,
-                                  color: f.text ? (isRight ? '#ffffff' : '#fca5a5') : '#64748b',
-                                  fontStyle: f.text ? 'normal' : 'italic',
-                                }}
-                                title={f.text || undefined}
-                              >
-                                {f.text || (isSv ? 'Ej svarat' : 'No answer')}
-                              </span>
+                              {f.oldText ? (
+                                <div style={{ marginTop: '2px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                  <div
+                                    style={{
+                                      fontSize: '0.84rem',
+                                      color: '#94a3b8',
+                                      textDecoration: 'line-through',
+                                      textDecorationColor: 'rgba(248, 113, 113, 0.85)',
+                                      lineHeight: 1.25,
+                                      wordBreak: 'break-word',
+                                    }}
+                                  >
+                                    {f.oldText}
+                                  </div>
+                                  <div
+                                    style={{
+                                      fontSize: '0.98rem',
+                                      fontWeight: 800,
+                                      color: isRight ? '#ffffff' : '#fca5a5',
+                                      lineHeight: 1.25,
+                                      wordBreak: 'break-word',
+                                    }}
+                                  >
+                                    {f.finalText}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span
+                                  style={{
+                                    fontWeight: 800,
+                                    color: f.finalText ? (isRight ? '#ffffff' : '#fca5a5') : '#64748b',
+                                    fontStyle: f.finalText ? 'normal' : 'italic',
+                                    wordBreak: 'break-word',
+                                  }}
+                                >
+                                  {f.finalText || (isSv ? 'Ej svarat' : 'No answer')}
+                                </span>
+                              )}
                             </div>
                             <span
                               style={{

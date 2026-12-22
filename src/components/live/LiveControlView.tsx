@@ -4,27 +4,31 @@ import {
   ArrowLeft,
   ArrowUp,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Dices,
   ExternalLink,
+  Eye,
   Globe,
   ListChecks,
   Music,
   Pencil,
+  RefreshCw,
   Shuffle,
   SlidersHorizontal,
   Sparkles,
   Tv,
 } from 'lucide-react';
-import type { Lang, Person, Tier } from '../../types/person.ts';
+import { loc, type Lang, type Person, type Tier } from '../../types/person.ts';
 import { resolveMusicAudioUrl, type MusicTrack } from '../../../shared/musicQuiz.ts';
 import {
   ALLOWED_ROUND_SECONDS,
   DEFAULT_LIVE_ROUNDS,
   DEFAULT_ROUND_SECONDS,
+  FIRST_SOLVE_BONUS,
   MAX_ROUND_SECONDS,
   MIN_ROUND_SECONDS,
-  TIME_BONUS_POINTS_PER_SECOND,
 } from '../../../shared/liveRoom.ts';
 import { generateRandomQuizName } from '../../../shared/randomName.ts';
 import {
@@ -67,6 +71,15 @@ type QuestionSource = 'filters' | 'custom';
 type LibraryMusicTrack = MusicTrack & { enabled: boolean; isCustom?: boolean };
 
 const ROUND_COUNT_OPTIONS = [5, 8, 10, 12, 15] as const;
+
+function samplePeople(pool: Person[], count: number): Person[] {
+  const copy = [...pool];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+  }
+  return copy.slice(0, Math.min(count, copy.length));
+}
 
 export const LiveControlView: React.FC<LiveControlViewProps> = ({
   allPeople,
@@ -116,6 +129,12 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
 
   const peopleById = useMemo(() => new Map(allPeople.map((p) => [p.id, p])), [allPeople]);
   const matchingPeople = useMemo(() => filterPlayablePeople(allPeople, filters), [allPeople, filters]);
+  const [previewPeople, setPreviewPeople] = useState<Person[]>([]);
+  const [showGeoPreview, setShowGeoPreview] = useState(false);
+
+  useEffect(() => {
+    setPreviewPeople(samplePeople(matchingPeople, roundCount));
+  }, [matchingPeople, roundCount]);
 
   const extractQuizId = (raw: string): string => {
     const trimmed = raw.trim();
@@ -268,12 +287,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
         setCreateError(isSv ? 'Inga personer matchar dina filter.' : 'No people match your filters.');
         return;
       }
-      const pool = [...matchingPeople];
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [pool[i], pool[j]] = [pool[j]!, pool[i]!];
-      }
-      selectedPeople = pool.slice(0, Math.min(roundCount, pool.length));
+      selectedPeople =
+        previewPeople.length > 0 ? previewPeople : samplePeople(matchingPeople, roundCount);
     }
 
     const personIds = selectedPeople.map((p) => p.id);
@@ -384,17 +399,17 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
         </div>
       </header>
 
-      <main style={{ maxWidth: '820px', margin: '0 auto', padding: isMobile ? '16px 14px' : '28px 24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      <main style={{ maxWidth: '820px', margin: '0 auto', padding: isMobile ? '14px 12px' : '18px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <section
           style={{
             background: '#fff',
             border: '1.5px solid var(--border-color)',
             borderRadius: '18px',
-            padding: '20px',
+            padding: isMobile ? '16px' : '18px 20px',
             boxShadow: 'var(--shadow-md)',
             display: 'flex',
             flexDirection: 'column',
-            gap: '16px',
+            gap: '12px',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -844,14 +859,14 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
           ) : (
             <>
               {/* Tid per fråga */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
               <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '5px' }}>
                 <Clock size={14} />
-                {isSv ? 'Tid per fråga & tidsbonus' : 'Time per question & time pot'}
+                {isSv ? 'Tid per fråga' : 'Time per question'}
               </label>
               <span style={{ fontSize: '0.76rem', color: 'var(--accent-blue)', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-                {Math.floor(roundSeconds / 60)}:{String(roundSeconds % 60).padStart(2, '0')} · +{roundSeconds * TIME_BONUS_POINTS_PER_SECOND} p ({TIME_BONUS_POINTS_PER_SECOND} p/s)
+                {Math.floor(roundSeconds / 60)}:{String(roundSeconds % 60).padStart(2, '0')} · ⚡ +{FIRST_SOLVE_BONUS} p {isSv ? 'först rätt' : 'fastest'}
               </span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
@@ -948,47 +963,49 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
           </div>
 
           {source === 'filters' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px', borderRadius: '12px', background: '#faf6ed', border: '1px solid var(--border-color)' }}>
-              <div>
-                <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  {isSv ? 'Antal frågor' : 'Number of rounds'}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', borderRadius: '12px', background: '#faf6ed', border: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                    {isSv ? 'Antal frågor' : 'Number of rounds'}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                    {ROUND_COUNT_OPTIONS.map((n) => (
+                      <button key={n} type="button" onClick={() => setRoundCount(n)} style={chipStyle(roundCount === n)}>
+                        {n}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {ROUND_COUNT_OPTIONS.map((n) => (
-                    <button key={n} type="button" onClick={() => setRoundCount(n)} style={chipStyle(roundCount === n)}>
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
-              <div>
-                <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  {isSv ? 'Personer' : 'Pool'}
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {(['historical', 'living'] as LifeStatusOption[]).map((ls) => (
+                <div>
+                  <div style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                    {isSv ? 'Personer' : 'Pool'}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                    {(['historical', 'living'] as LifeStatusOption[]).map((ls) => (
+                      <button
+                        key={ls}
+                        type="button"
+                        onClick={() => setFilters((f) => ({ ...f, lifeStatuses: toggleLifeStatus(f.lifeStatuses, ls) }))}
+                        style={chipStyle(filters.lifeStatuses.includes(ls))}
+                      >
+                        {ls === 'historical' ? (isSv ? '🏛️ Historiska' : '🏛️ Historical') : isSv ? '🌟 Nu levande' : '🌟 Living'}
+                      </button>
+                    ))}
                     <button
-                      key={ls}
                       type="button"
-                      onClick={() => setFilters((f) => ({ ...f, lifeStatuses: toggleLifeStatus(f.lifeStatuses, ls) }))}
-                      style={chipStyle(filters.lifeStatuses.includes(ls))}
+                      onClick={() =>
+                        setFilters((f) => ({
+                          ...f,
+                          countries: f.countries.includes('Q34') ? [] : ['Q34'],
+                        }))
+                      }
+                      style={chipStyle(filters.countries.includes('Q34'))}
                     >
-                      {ls === 'historical' ? (isSv ? '🏛️ Historiska' : '🏛️ Historical') : isSv ? '🌟 Nu levande' : '🌟 Living'}
+                      🇸🇪 {isSv ? 'Endast Sverige' : 'Sweden only'}
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFilters((f) => ({
-                        ...f,
-                        countries: f.countries.includes('Q34') ? [] : ['Q34'],
-                      }))
-                    }
-                    style={chipStyle(filters.countries.includes('Q34'))}
-                  >
-                    🇸🇪 {isSv ? 'Endast Sverige' : 'Sweden only'}
-                  </button>
+                  </div>
                 </div>
               </div>
 
@@ -1040,11 +1057,171 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                 </div>
               </div>
 
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: matchingPeople.length > 0 ? '#166534' : '#b91c1c' }}>
-                {isSv
-                  ? `${matchingPeople.length} personer matchar filtren`
-                  : `${matchingPeople.length} people match your filters`}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingTop: '2px' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: matchingPeople.length > 0 ? '#166534' : '#b91c1c' }}>
+                  {isSv
+                    ? `${matchingPeople.length} matchar · Urval: ${previewPeople.length} frågor`
+                    : `${matchingPeople.length} match · Selected: ${previewPeople.length} rounds`}
+                </div>
+                {matchingPeople.length > 0 && (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPeople(samplePeople(matchingPeople, roundCount))}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: '7px',
+                        border: '1px solid #cbd5e1',
+                        background: '#fff',
+                        color: '#334155',
+                        fontWeight: 700,
+                        fontSize: '0.74rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <Shuffle size={12} />
+                      {isSv ? 'Slumpa nya' : 'Reshuffle'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowGeoPreview((v) => !v)}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: '7px',
+                        border: `1px solid ${showGeoPreview ? 'var(--accent-blue)' : '#cbd5e1'}`,
+                        background: showGeoPreview ? '#eff6ff' : '#fff',
+                        color: showGeoPreview ? 'var(--accent-blue)' : '#334155',
+                        fontWeight: 800,
+                        fontSize: '0.74rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <Eye size={12} />
+                      {isSv ? 'Förhandsgranska / byt ut' : 'Preview / swap'}
+                      {showGeoPreview ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {showGeoPreview && previewPeople.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '240px', overflowY: 'auto', paddingTop: '4px' }}>
+                  {previewPeople.map((p, idx) => {
+                    const pName = loc(p.name, lang, p.id);
+                    const tierLabel =
+                      p.tier === 'easy'
+                        ? isSv ? '🌱 Lätt' : '🌱 Easy'
+                        : p.tier === 'very_hard'
+                          ? isSv ? '⚡ Mycket svår' : '⚡ Very hard'
+                          : p.tier === 'hard'
+                            ? isSv ? '🔥 Svår' : '🔥 Hard'
+                            : '⭐ Standard';
+                    const usedIds = new Set(previewPeople.map((x) => x.id));
+                    const canSwap = matchingPeople.some((cand) => !usedIds.has(cand.id));
+                    return (
+                      <div
+                        key={p.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          background: '#fff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '9px',
+                          padding: '5px 8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                          <span style={{ width: '22px', fontSize: '0.74rem', fontWeight: 800, color: 'var(--accent-blue)', textAlign: 'center', flexShrink: 0 }}>
+                            #{idx + 1}
+                          </span>
+                          {p.image?.thumb ? (
+                            <img
+                              src={p.image.thumb}
+                              alt={pName}
+                              style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover', objectPosition: 'center 20%', flexShrink: 0 }}
+                            />
+                          ) : (
+                            <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', flexShrink: 0 }}>
+                              👤
+                            </div>
+                          )}
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {pName}
+                            </div>
+                            <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>
+                              {p.birthDate.year}–{p.deathDate?.year ?? (isSv ? 'nu' : 'now')} · {tierLabel}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            disabled={!canSwap}
+                            onClick={() => {
+                              setPreviewPeople((prev) => {
+                                const used = new Set(prev.map((x) => x.id));
+                                const candidates = matchingPeople.filter((cand) => !used.has(cand.id));
+                                if (candidates.length === 0) return prev;
+                                const pick = candidates[Math.floor(Math.random() * candidates.length)]!;
+                                const next = [...prev];
+                                next[idx] = pick;
+                                return next;
+                              });
+                            }}
+                            title={isSv ? 'Byt ut mot annan person' : 'Swap person'}
+                            style={{ border: '1px solid #cbd5e1', background: '#fff', color: canSwap ? '#2563eb' : '#cbd5e1', borderRadius: '6px', padding: '3px 6px', cursor: canSwap ? 'pointer' : 'default', display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.7rem', fontWeight: 700 }}
+                          >
+                            <RefreshCw size={11} />
+                            <span>{isSv ? 'Byt' : 'Swap'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() =>
+                              setPreviewPeople((prev) => {
+                                if (idx === 0) return prev;
+                                const copy = [...prev];
+                                [copy[idx - 1], copy[idx]] = [copy[idx]!, copy[idx - 1]!];
+                                return copy;
+                              })
+                            }
+                            title={isSv ? 'Flytta upp' : 'Move up'}
+                            style={{ border: '1px solid #e2e8f0', background: '#fff', color: idx === 0 ? '#cbd5e1' : '#475569', borderRadius: '6px', padding: '3px', cursor: idx === 0 ? 'default' : 'pointer', display: 'inline-flex' }}
+                          >
+                            <ArrowUp size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === previewPeople.length - 1}
+                            onClick={() =>
+                              setPreviewPeople((prev) => {
+                                if (idx === prev.length - 1) return prev;
+                                const copy = [...prev];
+                                [copy[idx], copy[idx + 1]] = [copy[idx + 1]!, copy[idx]!];
+                                return copy;
+                              })
+                            }
+                            title={isSv ? 'Flytta ner' : 'Move down'}
+                            style={{ border: '1px solid #e2e8f0', background: '#fff', color: idx === previewPeople.length - 1 ? '#cbd5e1' : '#475569', borderRadius: '6px', padding: '3px', cursor: idx === previewPeople.length - 1 ? 'default' : 'pointer', display: 'inline-flex' }}
+                          >
+                            <ArrowDown size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', borderRadius: '12px', background: '#faf6ed', border: '1px solid var(--border-color)' }}>

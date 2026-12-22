@@ -119,6 +119,9 @@ export const MUSIC_SPEED_BONUS_START = 50;
 export const MUSIC_SPEED_BONUS_STEP = 10;
 export const MAX_MUSIC_TRACKS = 30;
 export const MAX_MUSIC_ANSWER_LENGTH = 100;
+export const MUSIC_COUNTDOWN_SECONDS = 20;
+export const MUSIC_COUNTDOWN_MIN_SECONDS = 5;
+export const MUSIC_COUNTDOWN_MAX_SECONDS = 120;
 
 export function createEmptyMusicAnswer(): MusicTeamRoundAnswer {
   return {
