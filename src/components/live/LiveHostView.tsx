@@ -43,6 +43,23 @@ function formatTime(seconds: number): string {
   return `${m}:${String(rem).padStart(2, '0')}`;
 }
 
+function formatClueLabel(clue: string | undefined, isSv: boolean): string {
+  switch (clue) {
+    case 'profile':
+      return isSv ? 'Profil' : 'Profile';
+    case 'occupation':
+      return isSv ? 'Yrke' : 'Occupation';
+    case 'initials':
+      return isSv ? 'Initialer' : 'Initials';
+    case 'wikiSummary':
+      return 'Wikipedia';
+    case 'portrait':
+      return isSv ? 'Porträtt' : 'Portrait';
+    default:
+      return clue ?? (isSv ? 'ledtråd' : 'clue');
+  }
+}
+
 export const LiveHostView: React.FC<LiveHostViewProps> = ({
   code,
   tokenFromUrl,
@@ -483,7 +500,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                         <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
                           {t.cluesUsed.length > 0 && (
                             <span style={{ marginRight: '10px' }}>
-                              🔍 {t.cluesUsed.join(', ')}
+                              🔍 {t.cluesUsed.map((c) => formatClueLabel(c, isSv)).join(', ')}
                             </span>
                           )}
                           {wrongNames.length > 0 && (
@@ -542,7 +559,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
               {snapshot.activityFeed!.map((ev) => {
                 let text = '';
                 if (ev.type === 'joined') text = isSv ? 'gick med i rummet' : 'joined the room';
-                else if (ev.type === 'clue') text = isSv ? `öppnade ledtråd (${ev.detail})` : `unlocked clue (${ev.detail})`;
+                else if (ev.type === 'clue') text = isSv ? `öppnade ledtråd (${formatClueLabel(ev.detail, true)})` : `unlocked clue (${formatClueLabel(ev.detail, false)})`;
                 else if (ev.type === 'wrong_guess') {
                   const gp = ev.detail ? peopleById.get(ev.detail) : undefined;
                   const gName = gp ? loc(gp.name, lang) : ev.detail ?? '';

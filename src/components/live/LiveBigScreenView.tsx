@@ -1283,7 +1283,14 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                   border: '1px solid rgba(255,255,255,0.18)',
                 }}
               >
-                👻 {isSv ? `${teamGhostGuesses.length} felgissningar utplacerade på kartan` : `${teamGhostGuesses.length} team wrong guesses plotted`}
+                👻{' '}
+                {teamGhostGuesses.length === 1
+                  ? isSv
+                    ? '1 felgissning utplacerad på kartan'
+                    : '1 team wrong guess plotted'
+                  : isSv
+                    ? `${teamGhostGuesses.length} felgissningar utplacerade på kartan`
+                    : `${teamGhostGuesses.length} team wrong guesses plotted`}
               </div>
             )}
           </div>
@@ -1778,7 +1785,10 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                         </span>
                       </div>
                       <div style={{ fontSize: '0.78rem', color: '#93c5fd', fontWeight: 700, marginTop: '2px' }}>
-                        {snapshot.highlights.sharpestTeam.avgClues} {isSv ? 'ledtrådar/rätt' : 'clues/solve'}
+                        {snapshot.highlights.sharpestTeam.avgClues}{' '}
+                        {snapshot.highlights.sharpestTeam.avgClues === 1
+                          ? isSv ? 'ledtråd/rätt' : 'clue/solve'
+                          : isSv ? 'ledtrådar/rätt' : 'clues/solve'}
                       </div>
                     </div>
                   )}
@@ -1826,7 +1836,10 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                         </span>
                       </div>
                       <div style={{ fontSize: '0.78rem', color: '#fca5a5', fontWeight: 700, marginTop: '2px' }}>
-                        {snapshot.highlights.mostGuessesTeam.wrongGuesses} {isSv ? 'felgissningar' : 'wrong guesses'}
+                        {snapshot.highlights.mostGuessesTeam.wrongGuesses}{' '}
+                        {snapshot.highlights.mostGuessesTeam.wrongGuesses === 1
+                          ? isSv ? 'felgissning' : 'wrong guess'
+                          : isSv ? 'felgissningar' : 'wrong guesses'}
                       </div>
                     </div>
                   )}

@@ -192,7 +192,10 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
       mapRef.current = map;
 
       const timer = setTimeout(() => {
-        mapRef.current?.invalidateSize();
+        try {
+          const m = mapRef.current;
+          if (m && m.getContainer()?.isConnected) m.invalidateSize();
+        } catch {}
       }, 150);
 
       return () => {
@@ -204,7 +207,10 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
 
     useEffect(() => {
       const timer = setTimeout(() => {
-        mapRef.current?.invalidateSize();
+        try {
+          const m = mapRef.current;
+          if (m && m.getContainer()?.isConnected) m.invalidateSize();
+        } catch {}
       }, 60);
       return () => clearTimeout(timer);
     }, [isMobile, bottomOffsetPx, wrongGuesses.length, isSolved, isSurrendered]);
