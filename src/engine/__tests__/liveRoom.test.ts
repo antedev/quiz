@@ -142,25 +142,25 @@ describe('shared liveRoom helpers', () => {
   it('computes first-solve bonus and combined round score', () => {
     expect(FIRST_SOLVE_BONUS).toBe(50);
 
-    // Easy (800) - profile (75) = 725 base + 50 first-solve = 775
+    // Easy (400) - profile (50) = 350 base + 50 first-solve = 400
     expect(computeLiveRoundScore('easy', ['profile'], 0, true)).toEqual({
-      baseScore: 725,
+      baseScore: 350,
       timeBonus: 50,
-      totalScore: 775,
+      totalScore: 400,
     });
 
-    // Standard (1000) - profile (75) - 1 wrong (100) = 825 base + 0 (not first) = 825
+    // Standard (500) - profile (50) - 1 wrong (50) = 400 base + 0 (not first) = 400
     expect(computeLiveRoundScore('standard', ['profile'], 1, false)).toEqual({
-      baseScore: 825,
+      baseScore: 400,
       timeBonus: 0,
-      totalScore: 825,
+      totalScore: 400,
     });
 
-    // Base score floors at 100, first-solve bonus adds on top
+    // Base score floors at 50, first-solve bonus adds on top
     expect(computeLiveRoundScore('standard', ['profile', 'occupation', 'initials', 'wikiSummary', 'portrait'], 5, true)).toEqual({
-      baseScore: 100,
+      baseScore: 50,
       timeBonus: 50,
-      totalScore: 150,
+      totalScore: 100,
     });
   });
 
@@ -368,10 +368,10 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': join1.body.teamToken }
       );
       expect(solve1.status).toBe(200);
-      // 1000 - 150 (occupation) - 100 (1 wrong) = 750 base + 50 (first solve) = 800
-      expect(solve1.body.selfTeam.currentRound.baseScore).toBe(750);
+      // 500 - 75 (occupation) - 50 (1 wrong) = 375 base + 50 (first solve) = 425
+      expect(solve1.body.selfTeam.currentRound.baseScore).toBe(375);
       expect(solve1.body.selfTeam.currentRound.timeBonus).toBe(50);
-      expect(solve1.body.selfTeam.currentRound.roundScore).toBe(800);
+      expect(solve1.body.selfTeam.currentRound.roundScore).toBe(425);
 
       // 7. Team 2 surrenders -> auto-end triggers transition to reveal!
       const surr2 = await makeRequest(
@@ -461,10 +461,10 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': newTeam1Token }
       );
       expect(solve2.status).toBe(200);
-      // Q22686 is 'hard' (1200 base), profile was free -> 1200 base + 50 (first solve) = 1250
-      expect(solve2.body.selfTeam.currentRound.baseScore).toBe(1200);
+      // Q22686 is 'hard' (600 base), profile was free -> 600 base + 50 (first solve) = 650
+      expect(solve2.body.selfTeam.currentRound.baseScore).toBe(600);
       expect(solve2.body.selfTeam.currentRound.timeBonus).toBe(50);
-      expect(solve2.body.selfTeam.currentRound.roundScore).toBe(1250);
+      expect(solve2.body.selfTeam.currentRound.roundScore).toBe(650);
 
       // Second team solving Round 2 gets 0 first-solve bonus
       const solve2Beta = await makeRequest(
@@ -475,9 +475,9 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': join2.body.teamToken }
       );
       expect(solve2Beta.status).toBe(200);
-      expect(solve2Beta.body.selfTeam.currentRound.baseScore).toBe(1200);
+      expect(solve2Beta.body.selfTeam.currentRound.baseScore).toBe(600);
       expect(solve2Beta.body.selfTeam.currentRound.timeBonus).toBe(0);
-      expect(solve2Beta.body.selfTeam.currentRound.roundScore).toBe(1200);
+      expect(solve2Beta.body.selfTeam.currentRound.roundScore).toBe(600);
 
       // 11. End round early & show final podium
       await makeRequest(
@@ -538,17 +538,24 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         name: 'Ready & Queue Test',
         personIds: ['Q1', 'Q2', 'Q3', 'Q4'],
         roundDurationSeconds: 60,
+        queuedMusicTracks: [
+          { id: 'qm1', title: 'Queued Track 1', artist: 'Queued Artist 1' },
+          { id: 'qm2', title: 'Queued Track 2', artist: 'Queued Artist 2' },
+        ],
       });
       const { code, hostToken } = createRes.body;
       const join1 = await makeRequest(server, 'POST', `/api/live/rooms/${code}/join`, { name: 'Alpha' });
 
-      // hostPersonIds is ONLY exposed to host
+      // hostPersonIds & hostQueuedMusicTracks are ONLY exposed to host
       const hostLobby = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=host`, undefined, { 'X-Live-Token': hostToken });
       const screenLobby = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=screen`);
       const teamLobby = await makeRequest(server, 'GET', `/api/live/rooms/${code}/state?role=team`, undefined, { 'X-Live-Token': join1.body.teamToken });
       expect(hostLobby.body.hostPersonIds).toEqual(['Q1', 'Q2', 'Q3', 'Q4']);
+      expect(hostLobby.body.hostQueuedMusicTracks?.map((t: any) => t.id)).toEqual(['qm1', 'qm2']);
       expect(screenLobby.body.hostPersonIds).toBeUndefined();
+      expect(screenLobby.body.hostQueuedMusicTracks).toBeUndefined();
       expect(teamLobby.body.hostPersonIds).toBeUndefined();
+      expect(teamLobby.body.hostQueuedMusicTracks).toBeUndefined();
 
       // Lobby skip removes Q2
       const skipLobby = await makeRequest(
@@ -608,7 +615,7 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': join1.body.teamToken }
       );
       expect(solveQ3.status).toBe(200);
-      expect(solveQ3.body.selfTeam.currentRound.roundScore).toBe(1250);
+      expect(solveQ3.body.selfTeam.currentRound.roundScore).toBe(650);
 
       // End round & finish early (truncates Q4)
       await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'end_round' }, { 'X-Live-Token': hostToken });
@@ -616,9 +623,9 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       expect(fin.status).toBe(200);
       expect(fin.body.phase).toBe('finished');
       expect(fin.body.totalRounds).toBe(1);
-      expect(fin.body.teams[0].totalScore).toBe(1250);
+      expect(fin.body.teams[0].totalScore).toBe(650);
 
-      // Switch to music with resetScores: true
+      // Switch to music with resetScores: true and omitted tracks -> uses queuedMusicTracks automatically
       const sw = await makeRequest(
         server,
         'POST',
@@ -626,12 +633,13 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         {
           action: 'switch_to_music',
           resetScores: true,
-          tracks: [{ id: 'm1', title: 'Test', artist: 'Artist' }],
         },
         { 'X-Live-Token': hostToken }
       );
       expect(sw.status).toBe(200);
       expect(sw.body.mode).toBe('music');
+      expect(sw.body.musicTotalTracks).toBe(2);
+      expect(sw.body.musicHostTracks?.map((t: any) => t.id)).toEqual(['qm1', 'qm2']);
       expect(sw.body.teams.length).toBe(1);
       expect(sw.body.teams[0].totalScore).toBe(0);
     } finally {

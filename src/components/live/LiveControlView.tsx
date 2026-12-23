@@ -103,6 +103,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [musicLoading, setMusicLoading] = useState(false);
   const [missingAudioUrls, setMissingAudioUrls] = useState<Record<string, boolean>>({});
+  const [queueMusicAfterGeo, setQueueMusicAfterGeo] = useState(false);
+  const [showQueuedMusicList, setShowQueuedMusicList] = useState(true);
   const [roomName, setRoomName] = useState('');
   const [placeholderName, setPlaceholderName] = useState(() => generateRandomQuizName());
   const [roundSeconds, setRoundSeconds] = useState<number>(DEFAULT_ROUND_SECONDS);
@@ -189,7 +191,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   };
 
   useEffect(() => {
-    if (quizMode !== 'music' || musicTracks.length === 0) return;
+    if ((quizMode !== 'music' && !queueMusicAfterGeo) || musicTracks.length === 0) return;
     let cancelled = false;
     const urls = new Set<string>();
     for (const tr of musicTracks) {
@@ -226,16 +228,16 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [quizMode, musicTracks]);
+  }, [quizMode, queueMusicAfterGeo, musicTracks]);
 
   useEffect(() => {
-    if (quizMode !== 'music' || musicTracks.length > 0) return;
+    if ((quizMode !== 'music' && !queueMusicAfterGeo) || musicTracks.length > 0) return;
     setMusicLoading(true);
     fetchDefaultMusicTracks()
       .then((tracks) => setMusicTracks(tracks.map((t) => ({ ...t, enabled: true }))))
       .catch(() => {})
       .finally(() => setMusicLoading(false));
-  }, [quizMode, musicTracks.length]);
+  }, [quizMode, queueMusicAfterGeo, musicTracks.length]);
 
   const handleCreateRoom = async () => {
     setCreateError(null);
@@ -294,6 +296,22 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
     const personIds = selectedPeople.map((p) => p.id);
     const livingPersonIds = selectedPeople.filter((p) => !p.deathDate).map((p) => p.id);
 
+    let queuedMusicTracks: MusicTrack[] | undefined;
+    if (queueMusicAfterGeo) {
+      const validQueued: MusicTrack[] = musicTracks
+        .filter((t) => t.enabled && t.title.trim() && t.artist.trim())
+        .map(({ enabled: _enabled, isCustom: _isCustom, ...rest }) => rest);
+      if (validQueued.length === 0) {
+        setCreateError(
+          isSv
+            ? 'Välj minst en låt till det efterföljande musikquizet, eller bocka ur rutan.'
+            : 'Select at least one track for the follow-up music quiz, or uncheck the option.'
+        );
+        return;
+      }
+      queuedMusicTracks = validQueued;
+    }
+
     setCreating(true);
     try {
       const res = await createLiveRoom({
@@ -301,6 +319,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
         personIds,
         livingPersonIds,
         roundDurationSeconds: roundSeconds,
+        ...(queuedMusicTracks ? { queuedMusicTracks } : {}),
       });
       saveHostSession(res.code, res.hostToken, res.name);
       onNavigate(`/live/${res.code}/host`);
@@ -1281,6 +1300,189 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
               )}
             </div>
           )}
+
+          {/* Valfritt: förvälj låtar till ett sammanhängande Musikquiz efter Livslinjen */}
+          <div style={{ padding: '12px', borderRadius: '12px', background: '#f5f3ff', border: '1px solid #ddd6fe', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 800, color: '#4c1d95' }}>
+                <input
+                  type="checkbox"
+                  checked={queueMusicAfterGeo}
+                  onChange={(e) => {
+                    setQueueMusicAfterGeo(e.target.checked);
+                    if (e.target.checked) setShowQueuedMusicList(true);
+                  }}
+                  style={{ width: '16px', height: '16px', accentColor: '#7c3aed', cursor: 'pointer' }}
+                />
+                <Music size={15} />
+                <span>
+                  {isSv
+                    ? 'Fortsätt med Musikquiz efteråt (förvälj låtar)'
+                    : 'Follow up with Music Quiz (pre-select tracks)'}
+                </span>
+              </label>
+              {queueMusicAfterGeo && musicTracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowQueuedMusicList((v) => !v)}
+                  style={{
+                    padding: '3px 9px',
+                    borderRadius: '7px',
+                    border: '1px solid #c4b5fd',
+                    background: '#fff',
+                    color: '#5b21b6',
+                    fontWeight: 800,
+                    fontSize: '0.74rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <span>
+                    {musicTracks.filter((t) => t.enabled).length}/{musicTracks.length} {isSv ? 'valda' : 'selected'}
+                  </span>
+                  {showQueuedMusicList ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                </button>
+              )}
+            </div>
+
+            {queueMusicAfterGeo && (
+              <>
+                <div style={{ fontSize: '0.76rem', color: '#6d28d9' }}>
+                  {isSv
+                    ? 'Samma lag och poäng följer med (Livslinjen ger 400–750 p/fråga, Musikquiz max 500 p/låt). Du kan även justera låtarna i halvtid.'
+                    : 'Same teams and scores carry over (Livslinjen awards 400–750 pts/round, Music Quiz max 500 pts/track). You can also tweak tracks at halftime.'}
+                </div>
+
+                {musicLoading ? (
+                  <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                    {isSv ? 'Laddar /music/tracks.json...' : 'Loading /music/tracks.json...'}
+                  </div>
+                ) : (
+                  showQueuedMusicList &&
+                  musicTracks.length > 0 && (
+                    <div style={{ background: '#fff', border: '1px solid #ddd6fe', borderRadius: '10px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => setMusicTracks((prev) => prev.map((t) => ({ ...t, enabled: true })))}
+                          style={{ padding: '4px 9px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}
+                        >
+                          {isSv ? 'Välj alla' : 'Select all'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMusicTracks((prev) => prev.map((t) => ({ ...t, enabled: false })))}
+                          style={{ padding: '4px 9px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', color: '#64748b', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}
+                        >
+                          {isSv ? 'Avmarkera' : 'Clear'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMusicTracks((prev) => {
+                              const copy = [...prev];
+                              for (let i = copy.length - 1; i > 0; i--) {
+                                const j = Math.floor(Math.random() * (i + 1));
+                                [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+                              }
+                              return copy;
+                            })
+                          }
+                          style={{ padding: '4px 9px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                        >
+                          <Shuffle size={12} />
+                          {isSv ? 'Slumpa' : 'Shuffle'}
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '240px', overflowY: 'auto' }}>
+                        {musicTracks.map((tr, idx) => {
+                          const u1 = resolveMusicAudioUrl(tr.part1File);
+                          const u2 = resolveMusicAudioUrl(tr.part2File);
+                          const missingAudio = Boolean((u1 && missingAudioUrls[u1]) || (u2 && missingAudioUrls[u2]));
+                          return (
+                            <div
+                              key={tr.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '8px',
+                                padding: '6px 8px',
+                                borderRadius: '8px',
+                                background: tr.enabled ? '#faf5ff' : '#f8fafc',
+                                border: `1px solid ${tr.enabled ? '#ddd6fe' : '#e2e8f0'}`,
+                                opacity: tr.enabled ? 1 : 0.65,
+                              }}
+                            >
+                              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, cursor: 'pointer' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={tr.enabled}
+                                  onChange={(e) =>
+                                    setMusicTracks((prev) =>
+                                      prev.map((x, i) => (i === idx ? { ...x, enabled: e.target.checked } : x))
+                                    )
+                                  }
+                                  style={{ width: '15px', height: '15px', accentColor: '#7c3aed', flexShrink: 0, cursor: 'pointer' }}
+                                />
+                                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#7c3aed', width: '22px', flexShrink: 0 }}>
+                                  #{idx + 1}
+                                </span>
+                                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {tr.title}{' '}
+                                  <span style={{ fontWeight: 500, color: '#64748b' }}>— {tr.artist}</span>
+                                  {missingAudio && (
+                                    <span style={{ marginLeft: '6px', fontSize: '0.7rem', fontWeight: 800, color: '#b91c1c' }}>
+                                      ⚠ {isSv ? 'MP3 saknas' : 'MP3 missing'}
+                                    </span>
+                                  )}
+                                </span>
+                              </label>
+                              <div style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() =>
+                                    setMusicTracks((prev) => {
+                                      if (idx === 0) return prev;
+                                      const copy = [...prev];
+                                      [copy[idx - 1], copy[idx]] = [copy[idx]!, copy[idx - 1]!];
+                                      return copy;
+                                    })
+                                  }
+                                  style={{ padding: '3px 5px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#fff', color: '#475569', opacity: idx === 0 ? 0.35 : 1, cursor: idx === 0 ? 'not-allowed' : 'pointer' }}
+                                >
+                                  <ArrowUp size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === musicTracks.length - 1}
+                                  onClick={() =>
+                                    setMusicTracks((prev) => {
+                                      if (idx === prev.length - 1) return prev;
+                                      const copy = [...prev];
+                                      [copy[idx], copy[idx + 1]] = [copy[idx + 1]!, copy[idx]!];
+                                      return copy;
+                                    })
+                                  }
+                                  style={{ padding: '3px 5px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#fff', color: '#475569', opacity: idx === musicTracks.length - 1 ? 0.35 : 1, cursor: idx === musicTracks.length - 1 ? 'not-allowed' : 'pointer' }}
+                                >
+                                  <ArrowDown size={12} />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )
+                )}
+              </>
+            )}
+          </div>
             </>
           )}
 

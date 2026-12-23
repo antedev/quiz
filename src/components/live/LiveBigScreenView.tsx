@@ -593,8 +593,8 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     </div>
                     <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
                       {isSv
-                        ? 'Köp ledtrådar (−75 till −350 p). Fel gissning ger −100 p men avslöjar spår och en spöknål på kartan.'
-                        : 'Unlock clues (−75 to −350 pts). Wrong guesses cost −100 pts but reveal trail clues and ghost pins.'}
+                        ? 'Köp ledtrådar (−50 till −175 p). Fel gissning ger −50 p men avslöjar spår och en spöknål på kartan.'
+                        : 'Unlock clues (−50 to −175 pts). Wrong guesses cost −50 pts but reveal trail clues and ghost pins.'}
                     </div>
                   </div>
 

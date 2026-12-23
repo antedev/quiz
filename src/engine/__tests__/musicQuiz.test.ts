@@ -227,7 +227,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(sw.status).toBe(200);
       expect(sw.body.mode).toBe('music');
       expect(sw.body.phase).toBe('lobby');
-      expect(sw.body.teams[0].totalScore).toBe(850);
+      expect(sw.body.teams[0].totalScore).toBe(450);
 
       // 4. Start Track 1 (Part 1): screen must NOT see title/artist
       await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'start' }, { 'X-Live-Token': hostToken });
@@ -312,7 +312,7 @@ describe('Music Quiz HTTP integration + Geo-to-Music continuation', () => {
       expect(lbRes.body.musicRoundHistory?.[0]?.title).toBe('Fångad av en stormvind');
       expect(lbRes.body.musicRoundHistory?.[0]?.imageUrl).toBe('/music/artists/carola.jpg');
       expect(lbRes.body.musicRoundHistory?.[0]?.spotifyUrl).toBe('https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE');
-      expect(lbRes.body.teams[0].totalScore).toBe(850 + 500);
+      expect(lbRes.body.teams[0].totalScore).toBe(450 + 500);
       expect(lbRes.body.teams[1].totalScore).toBe(100);
     } finally {
       handler.dispose();

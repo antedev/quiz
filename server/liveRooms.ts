@@ -9,7 +9,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { QuizStore } from './db.ts';
 import { MAX_QUIZ_NAME_LENGTH, sanitizeDisplayName } from '../shared/customQuiz.ts';
 import { generateRandomPlayerName, generateRandomQuizName } from '../shared/randomName.ts';
-import { CLUE_COSTS, type ClueType } from '../shared/scoring.ts';
+import type { ClueType } from '../shared/scoring.ts';
 import {
   AUTO_END_DELAY_MS,
   DEFAULT_ROUND_SECONDS,
@@ -124,6 +124,7 @@ interface StoredRoom {
   teams: StoredTeam[];
   activityFeed: LiveActivityEvent[];
   musicTracks?: MusicTrack[];
+  queuedMusicTracks?: MusicTrack[];
   musicRoundIndex?: number;
   musicRounds?: Record<number, Record<string, MusicTeamRoundAnswer>>;
   musicOverrides?: Record<number, MusicTextOverrides>;
@@ -591,6 +592,7 @@ export class LiveRoomManager {
     let personIds: string[] = [];
     let livingPersonIds: string[] = [];
     let musicTracks: MusicTrack[] | undefined;
+    let queuedMusicTracks: MusicTrack[] | undefined;
 
     if (mode === 'music') {
       musicTracks = this.validateMusicTracks(body.musicTracks);
@@ -626,6 +628,9 @@ export class LiveRoomManager {
             livingPersonIds.push(id);
           }
         }
+      }
+      if (Array.isArray(body.queuedMusicTracks) && body.queuedMusicTracks.length > 0) {
+        queuedMusicTracks = this.validateMusicTracks(body.queuedMusicTracks);
       }
     }
 
@@ -680,6 +685,7 @@ export class LiveRoomManager {
       teams: [],
       activityFeed: [],
       ...(musicTracks ? { musicTracks, musicRoundIndex: 0, musicRounds: {}, carryOverScores: {} } : {}),
+      ...(queuedMusicTracks ? { queuedMusicTracks } : {}),
       createdAt: nowMs,
       updatedAt: nowMs,
     };
@@ -1646,7 +1652,11 @@ export class LiveRoomManager {
       }
 
       case 'switch_to_music': {
-        const tracks = this.validateMusicTracks(body.tracks);
+        const rawTracks =
+          Array.isArray(body.tracks) && body.tracks.length > 0
+            ? body.tracks
+            : room.queuedMusicTracks;
+        const tracks = this.validateMusicTracks(rawTracks);
         // Spara alla lags befintliga poäng som carryOverScores om inte resetScores är valt
         const carryOver: Record<string, number> = {};
         if (body.resetScores === true) {
@@ -1663,6 +1673,7 @@ export class LiveRoomManager {
         this.clearRoomTimers(room.code);
         room.mode = 'music';
         room.musicTracks = tracks;
+        delete room.queuedMusicTracks;
         room.musicRoundIndex = 0;
         room.roundIndex = 0;
         room.musicRounds = {};
@@ -2013,6 +2024,9 @@ export class LiveRoomManager {
     if (role === 'host') {
       if (mode === 'geo') {
         snapshot.hostPersonIds = [...room.personIds];
+        if (room.queuedMusicTracks && room.queuedMusicTracks.length > 0) {
+          snapshot.hostQueuedMusicTracks = [...room.queuedMusicTracks];
+        }
       }
       const hostTeams: LiveHostTeamDetail[] = ranked.map(({ team, totalScore, solvedCount, rank }) => {
         const rec = team.rounds[room.roundIndex] ?? createEmptyRoundRecord();

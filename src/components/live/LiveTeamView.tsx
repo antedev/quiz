@@ -14,14 +14,16 @@ import {
 } from 'lucide-react';
 import { loc, type Lang, type Person } from '../../types/person.ts';
 import {
-  computeRoundDeductions,
-  computeRoundScore,
-  getBasePoints,
   getFreeClues,
   type ClueType,
 } from '../../../shared/scoring.ts';
 import {
+  computeLiveBaseRoundScore,
+  computeLiveRoundDeductions,
   FIRST_SOLVE_BONUS,
+  getLiveBasePoints,
+  LIVE_CLUE_COSTS,
+  LIVE_WRONG_GUESS_PENALTY,
   normalizeRoomCode,
   MAX_TEAM_NAME_LENGTH,
   TEAM_COLORS,
@@ -929,9 +931,9 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
             <div>
               🔍{' '}
               {isSv ? (
-                <>Ledtrådar kostar <strong>−75 till −350 p</strong>. Fel gissning ger <strong>−100 p</strong> men visar spår och spöknål.</>
+                <>Ledtrådar kostar <strong>−{LIVE_CLUE_COSTS.profile} till −{LIVE_CLUE_COSTS.portrait} p</strong>. Fel gissning ger <strong>−{LIVE_WRONG_GUESS_PENALTY} p</strong> men visar spår och spöknål.</>
               ) : (
-                <>Clues cost <strong>−75 to −350 pts</strong>. Wrong guess costs <strong>−100 pts</strong> and reveals trail clues.</>
+                <>Clues cost <strong>−{LIVE_CLUE_COSTS.profile} to −{LIVE_CLUE_COSTS.portrait} pts</strong>. Wrong guess costs <strong>−{LIVE_WRONG_GUESS_PENALTY} pts</strong> and reveals trail clues.</>
               )}
             </div>
             <div>
@@ -976,7 +978,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
   // ACTIVE QUESTION (THINKING)
   // ---------------------------------------------------------------------------
   if (snapshot.phase === 'question' && currentPerson && selfTeam.currentRound.status === 'thinking') {
-    const basePotential = computeRoundScore(
+    const basePotential = computeLiveBaseRoundScore(
       currentPerson.tier,
       purchasedCluesSet,
       wrongGuesses.length
@@ -1361,6 +1363,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
                     wikiUrl={wikiData ? `https://${wikiData.lang}.wikipedia.org/wiki/${encodeURIComponent(wikiData.title)}` : undefined}
                     confirmingSurrender={confirmingSurrender}
                     pendingClue={pendingClue}
+                    clueCosts={LIVE_CLUE_COSTS}
                     onToggleClue={handleToggleClue}
                     onSetConfirmingSurrender={setConfirmingSurrender}
                     onSurrender={handleSurrender}
@@ -1378,6 +1381,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
             suggestions={suggestions}
             wrongGuesses={wrongGuesses}
             guessFeedbacks={guessFeedbacks}
+            wrongGuessPenalty={LIVE_WRONG_GUESS_PENALTY}
             onQueryChange={setSearchQuery}
             onSelectGuess={handleSelectGuess}
             onFocusPerson={(p) => mapHandleRef.current?.focusPerson(p)}
@@ -1429,6 +1433,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
                 suggestions={suggestions}
                 showSuggestions={showSuggestions}
                 wrongGuesses={wrongGuesses}
+                wrongGuessPenalty={LIVE_WRONG_GUESS_PENALTY}
                 onQueryChange={(q) => {
                   setSearchQuery(q);
                   setShowSuggestions(true);
@@ -1461,6 +1466,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
                 wikiUrl={wikiData ? `https://${wikiData.lang}.wikipedia.org/wiki/${encodeURIComponent(wikiData.title)}` : undefined}
                 confirmingSurrender={confirmingSurrender}
                 pendingClue={pendingClue}
+                clueCosts={LIVE_CLUE_COSTS}
                 onToggleClue={handleToggleClue}
                 onSetConfirmingSurrender={setConfirmingSurrender}
                 onSurrender={handleSurrender}
@@ -1479,8 +1485,8 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     const rec = selfTeam.currentRound;
     const solved = rec.status === 'solved';
     const remainingThinking = snapshot.teams.filter((t) => t.currentStatus === 'thinking').length;
-    const basePoints = getBasePoints(currentPerson.tier);
-    const deductionsAtEnd = computeRoundDeductions(purchasedCluesSet, wrongGuesses.length);
+    const basePoints = getLiveBasePoints(currentPerson.tier);
+    const deductionsAtEnd = computeLiveRoundDeductions(purchasedCluesSet, wrongGuesses.length);
     const wikiTitle = wikiData?.title || currentPerson.wiki[lang] || currentPerson.wiki.sv || currentPerson.wiki.en;
     const wikiDomain = wikiData?.lang || (currentPerson.wiki[lang] ? lang : currentPerson.wiki.sv ? 'sv' : 'en');
     const wikiUrl = wikiTitle

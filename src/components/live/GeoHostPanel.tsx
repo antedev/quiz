@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -11,6 +13,7 @@ import {
   Pause,
   Play,
   Plus,
+  Shuffle,
   SkipForward,
   Trophy,
   Zap,
@@ -18,12 +21,16 @@ import {
 import { loc, QUIZ_CATEGORIES, type Lang, type Person } from '../../types/person.ts';
 import {
   FIRST_SOLVE_BONUS,
+  getLiveBasePoints,
   type HostActionRequest,
   type LiveRoomSnapshot,
 } from '../../../shared/liveRoom.ts';
-import { getBasePoints } from '../../../shared/scoring.ts';
+import type { MusicTrack } from '../../../shared/musicQuiz.ts';
+import { fetchDefaultMusicTracks } from '../../engine/liveClient.ts';
 import { haversineKm } from '../../engine/guessFeedback.ts';
 import { useLiveCountdown } from '../../hooks/useLiveRoom.ts';
+
+type SelectableMusicTrack = MusicTrack & { enabled: boolean };
 
 interface GeoHostPanelProps {
   snapshot: LiveRoomSnapshot;
@@ -34,7 +41,7 @@ interface GeoHostPanelProps {
   musicSwitchBusy: boolean;
   clockOffsetMs: number;
   onAction: (action: HostActionRequest) => Promise<void>;
-  onSwitchToMusic: (resetScores: boolean) => Promise<void>;
+  onSwitchToMusic: (resetScores: boolean, selectedTracks?: MusicTrack[]) => Promise<void>;
   onCreateNew: () => void;
 }
 
@@ -84,7 +91,44 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
   const [confirmSkipRound, setConfirmSkipRound] = useState(false);
   const [confirmFinishEarly, setConfirmFinishEarly] = useState(false);
   const [resetScoresForMusic, setResetScoresForMusic] = useState(false);
+  const [showMusicPicker, setShowMusicPicker] = useState(false);
+  const [halftimeTracks, setHalftimeTracks] = useState<SelectableMusicTrack[] | null>(null);
+  const [halftimeTracksLoading, setHalftimeTracksLoading] = useState(false);
   const [failedImgId, setFailedImgId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showMusicPicker || halftimeTracks !== null) return;
+    let cancelled = false;
+    setHalftimeTracksLoading(true);
+    fetchDefaultMusicTracks()
+      .then((defaultTracks) => {
+        if (cancelled) return;
+        const queued = snapshot.hostQueuedMusicTracks;
+        if (queued && queued.length > 0) {
+          const queuedIds = new Set(queued.map((t) => t.id));
+          const merged: SelectableMusicTrack[] = [
+            ...queued.map((t) => ({ ...t, enabled: true })),
+            ...defaultTracks
+              .filter((t) => !queuedIds.has(t.id))
+              .map((t) => ({ ...t, enabled: false })),
+          ];
+          setHalftimeTracks(merged);
+        } else {
+          setHalftimeTracks(defaultTracks.map((t) => ({ ...t, enabled: true })));
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const queued = snapshot.hostQueuedMusicTracks ?? [];
+        setHalftimeTracks(queued.map((t) => ({ ...t, enabled: true })));
+      })
+      .finally(() => {
+        if (!cancelled) setHalftimeTracksLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showMusicPicker, halftimeTracks, snapshot.hostQueuedMusicTracks]);
 
   const prevPhaseRef = useRef(snapshot.phase);
   const [forwardGuardActive, setForwardGuardActive] = useState(false);
@@ -295,6 +339,11 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                   🌟 {livingCount} {isSv ? 'nu levande' : 'living'}
                 </span>
               )}
+              {snapshot.hostQueuedMusicTracks && snapshot.hostQueuedMusicTracks.length > 0 && (
+                <span style={{ padding: '4px 10px', borderRadius: '999px', background: '#f5f3ff', border: '1px solid #ddd6fe', color: '#6d28d9', fontSize: '0.76rem', fontWeight: 800 }}>
+                  🎵 +{snapshot.hostQueuedMusicTracks.length} {isSv ? 'förvalda låtar' : 'queued tracks'}
+                </span>
+              )}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
@@ -374,6 +423,162 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                 </div>
 
                 <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#f5f3ff', border: '1px solid #ddd6fe', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#4c1d95', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Music size={15} />
+                      <span>
+                        {halftimeTracks !== null
+                          ? isSv
+                            ? `${halftimeTracks.filter((t) => t.enabled).length} av ${halftimeTracks.length} låtar valda`
+                            : `${halftimeTracks.filter((t) => t.enabled).length} of ${halftimeTracks.length} tracks selected`
+                          : snapshot.hostQueuedMusicTracks && snapshot.hostQueuedMusicTracks.length > 0
+                            ? isSv
+                              ? `${snapshot.hostQueuedMusicTracks.length} förvalda låtar redo`
+                              : `${snapshot.hostQueuedMusicTracks.length} pre-selected tracks ready`
+                            : isSv
+                              ? 'Musikquiz · Standardlåtar (alla)'
+                              : 'Music Quiz · Default tracks (all)'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowMusicPicker((v) => !v)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #c4b5fd',
+                        background: '#fff',
+                        color: '#5b21b6',
+                        fontWeight: 800,
+                        fontSize: '0.76rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <span>{showMusicPicker ? (isSv ? 'Dölj låtlista' : 'Hide tracks') : isSv ? 'Välj / ändra låtar' : 'Pick / edit tracks'}</span>
+                      {showMusicPicker ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                    </button>
+                  </div>
+
+                  {showMusicPicker && (
+                    <div style={{ background: '#fff', border: '1px solid #ddd6fe', borderRadius: '10px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {halftimeTracksLoading || halftimeTracks === null ? (
+                        <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                          {isSv ? 'Laddar låtbibliotek...' : 'Loading track library...'}
+                        </div>
+                      ) : (
+                        <>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => setHalftimeTracks((prev) => prev ? prev.map((t) => ({ ...t, enabled: true })) : prev)}
+                              style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: '0.72rem', cursor: 'pointer' }}
+                            >
+                              {isSv ? 'Välj alla' : 'Select all'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setHalftimeTracks((prev) => prev ? prev.map((t) => ({ ...t, enabled: false })) : prev)}
+                              style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', color: '#64748b', fontWeight: 700, fontSize: '0.72rem', cursor: 'pointer' }}
+                            >
+                              {isSv ? 'Avmarkera' : 'Clear'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setHalftimeTracks((prev) => {
+                                  if (!prev) return prev;
+                                  const copy = [...prev];
+                                  for (let i = copy.length - 1; i > 0; i--) {
+                                    const j = Math.floor(Math.random() * (i + 1));
+                                    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
+                                  }
+                                  return copy;
+                                })
+                              }
+                              style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: '0.72rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                            >
+                              <Shuffle size={11} />
+                              {isSv ? 'Slumpa' : 'Shuffle'}
+                            </button>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '220px', overflowY: 'auto' }}>
+                            {halftimeTracks.map((tr, idx) => (
+                              <div
+                                key={tr.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: '8px',
+                                  padding: '5px 8px',
+                                  borderRadius: '8px',
+                                  background: tr.enabled ? '#faf5ff' : '#f8fafc',
+                                  border: `1px solid ${tr.enabled ? '#ddd6fe' : '#e2e8f0'}`,
+                                  opacity: tr.enabled ? 1 : 0.65,
+                                }}
+                              >
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={tr.enabled}
+                                    onChange={(e) =>
+                                      setHalftimeTracks((prev) =>
+                                        prev ? prev.map((x, i) => (i === idx ? { ...x, enabled: e.target.checked } : x)) : prev
+                                      )
+                                    }
+                                    style={{ width: '15px', height: '15px', accentColor: '#7c3aed', flexShrink: 0, cursor: 'pointer' }}
+                                  />
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#7c3aed', width: '20px', flexShrink: 0 }}>
+                                    #{idx + 1}
+                                  </span>
+                                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {tr.title}{' '}
+                                    <span style={{ fontWeight: 500, color: '#64748b' }}>— {tr.artist}</span>
+                                  </span>
+                                </label>
+                                <div style={{ display: 'flex', gap: '2px', flexShrink: 0 }}>
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    onClick={() =>
+                                      setHalftimeTracks((prev) => {
+                                        if (!prev || idx === 0) return prev;
+                                        const copy = [...prev];
+                                        [copy[idx - 1], copy[idx]] = [copy[idx]!, copy[idx - 1]!];
+                                        return copy;
+                                      })
+                                    }
+                                    style={{ padding: '2px 4px', borderRadius: '5px', border: '1px solid #e2e8f0', background: '#fff', color: '#475569', opacity: idx === 0 ? 0.35 : 1, cursor: idx === 0 ? 'not-allowed' : 'pointer' }}
+                                  >
+                                    <ArrowUp size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === halftimeTracks.length - 1}
+                                    onClick={() =>
+                                      setHalftimeTracks((prev) => {
+                                        if (!prev || idx === prev.length - 1) return prev;
+                                        const copy = [...prev];
+                                        [copy[idx], copy[idx + 1]] = [copy[idx + 1]!, copy[idx]!];
+                                        return copy;
+                                      })
+                                    }
+                                    style={{ padding: '2px 4px', borderRadius: '5px', border: '1px solid #e2e8f0', background: '#fff', color: '#475569', opacity: idx === halftimeTracks.length - 1 ? 0.35 : 1, cursor: idx === halftimeTracks.length - 1 ? 'not-allowed' : 'pointer' }}
+                                  >
+                                    <ArrowDown size={12} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.84rem', fontWeight: 700, color: '#4c1d95' }}>
                     <input
                       type="checkbox"
@@ -389,43 +594,58 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                   </label>
                   <div style={{ fontSize: '0.75rem', color: '#6d28d9' }}>
                     {isSv
-                      ? 'Tips: Livslinjen ger ca 1 000 p/fråga medan Musikquiz ger max 500 p/låt.'
-                      : 'Tip: Livslinjen awards ~1,000 pts/round while Music Quiz awards max 500 pts/track.'}
+                      ? 'Livslinjen ger 400–750 p/fråga (oftast 400–550 p), i nivå med Musikquizets max 500 p/låt.'
+                      : 'Livslinjen awards 400–750 pts/round (typically 400–550), matching Music Quiz (max 500 pts/track).'}
                   </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      disabled={actionBusy || musicSwitchBusy}
-                      onClick={() => void onSwitchToMusic(resetScoresForMusic)}
-                      style={{
-                        padding: '10px 18px',
-                        borderRadius: '10px',
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #7c3aed, #5b21b6)',
-                        color: '#fff',
-                        fontWeight: 800,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        opacity: actionBusy || musicSwitchBusy ? 0.65 : 1,
-                        cursor: actionBusy || musicSwitchBusy ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      <Music size={16} />
-                      {musicSwitchBusy
-                        ? isSv ? 'Laddar låtar...' : 'Loading tracks...'
-                        : resetScoresForMusic
-                          ? isSv ? 'Fortsätt till Musikquiz (ny poängstart)' : 'Continue to Music Quiz (fresh scores)'
-                          : isSv ? 'Fortsätt till Musikquiz (behåll poäng)' : 'Continue to Music Quiz (keep scores)'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onCreateNew}
-                      style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
-                    >
-                      {isSv ? 'Skapa nytt spel' : 'Host New Game'}
-                    </button>
-                  </div>
+                  {(() => {
+                    const selectedFromPicker: MusicTrack[] | undefined =
+                      halftimeTracks !== null
+                        ? halftimeTracks
+                            .filter((t) => t.enabled)
+                            .map(({ enabled: _enabled, ...rest }) => rest)
+                        : snapshot.hostQueuedMusicTracks;
+                    const noTracksSelected = halftimeTracks !== null && (selectedFromPicker?.length ?? 0) === 0;
+                    return (
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          disabled={actionBusy || musicSwitchBusy || noTracksSelected}
+                          onClick={() => void onSwitchToMusic(resetScoresForMusic, selectedFromPicker)}
+                          style={{
+                            padding: '10px 18px',
+                            borderRadius: '10px',
+                            border: 'none',
+                            background: noTracksSelected
+                              ? '#cbd5e1'
+                              : 'linear-gradient(135deg, #7c3aed, #5b21b6)',
+                            color: '#fff',
+                            fontWeight: 800,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            opacity: actionBusy || musicSwitchBusy || noTracksSelected ? 0.65 : 1,
+                            cursor: actionBusy || musicSwitchBusy || noTracksSelected ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          <Music size={16} />
+                          {musicSwitchBusy
+                            ? isSv ? 'Laddar låtar...' : 'Loading tracks...'
+                            : noTracksSelected
+                              ? isSv ? 'Välj minst 1 låt' : 'Select at least 1 track'
+                              : resetScoresForMusic
+                                ? isSv ? 'Fortsätt till Musikquiz (ny poängstart)' : 'Continue to Music Quiz (fresh scores)'
+                                : isSv ? 'Fortsätt till Musikquiz (behåll poäng)' : 'Continue to Music Quiz (keep scores)'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onCreateNew}
+                          style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                        >
+                          {isSv ? 'Skapa nytt spel' : 'Host New Game'}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             ) : (
@@ -907,7 +1127,7 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
           .map((w) => loc(w.name, lang))
           .filter(Boolean)
           .slice(0, 5);
-        const basePts = getBasePoints(currentPerson.tier);
+        const basePts = getLiveBasePoints(currentPerson.tier);
 
         return (
           <section

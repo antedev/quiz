@@ -5,7 +5,7 @@
  * beroenden utanför shared/ och måste vara kompatibel med Node 22 --experimental-strip-types.
  */
 
-import { computeRoundScore, type ClueType } from './scoring.ts';
+import type { ClueType } from './scoring.ts';
 import type {
   MusicFieldGrade,
   MusicGradingTeamRow,
@@ -32,6 +32,28 @@ export const MAX_ROUND_SECONDS = 600;
 export const FIRST_SOLVE_BONUS = 50;
 export const GEO_READY_COUNTDOWN_MS = 3000;
 export const AUTO_END_DELAY_MS = 3500;
+
+/**
+ * Balanserad poängskala för Livslinjen Live (matchar Musikquizets max 500 p/låt).
+ * Solo-läget och delade solo-quiz (/q/...) behåller sin egen skala i shared/scoring.ts.
+ */
+export const LIVE_TIER_BASE_POINTS: Record<string, number> = {
+  easy: 400,
+  standard: 500,
+  hard: 600,
+  very_hard: 750,
+};
+
+export const LIVE_CLUE_COSTS: Record<ClueType, number> = {
+  profile: 50,
+  occupation: 75,
+  initials: 100,
+  wikiSummary: 150,
+  portrait: 175,
+};
+
+export const LIVE_WRONG_GUESS_PENALTY = 50;
+export const LIVE_MIN_SOLVED_ROUND_SCORE = 50;
 
 export const MAX_TEAMS_PER_ROOM = 30;
 export const MAX_TEAM_NAME_LENGTH = 28;
@@ -236,6 +258,8 @@ export interface LiveRoomSnapshot {
   highlights?: LiveHighlightStats;
   /** Full ordered person IDs in the room (populated ONLY for role === 'host' in geo mode). */
   hostPersonIds?: string[];
+  /** Pre-selected Music Quiz tracks queued for after Geo finishes (populated ONLY for role === 'host' in geo mode). */
+  hostQueuedMusicTracks?: MusicTrack[];
   /** Active quiz mode for this room ('geo' = Livslinjen, 'music' = Musikquiz). */
   mode?: LiveMode;
   /** Music quiz state (populated when mode === 'music'). */
@@ -267,6 +291,8 @@ export interface CreateLiveRoomRequest {
   livingPersonIds?: string[];
   roundDurationSeconds?: number;
   musicTracks?: MusicTrack[];
+  /** Optional pre-selected Music Quiz tracks to use when switching from Geo to Music. */
+  queuedMusicTracks?: MusicTrack[];
 }
 
 export interface CreateLiveRoomResponse {
@@ -334,13 +360,39 @@ export function isValidTeamPin(raw: unknown): raw is string {
   return typeof raw === 'string' && /^\d{4}$/.test(raw);
 }
 
+export function getLiveBasePoints(tier: string): number {
+  return LIVE_TIER_BASE_POINTS[tier] ?? LIVE_TIER_BASE_POINTS.standard!;
+}
+
+export function computeLiveRoundDeductions(
+  purchasedClues: Iterable<ClueType>,
+  wrongGuessesCount: number
+): { cluesCost: number; wrongCost: number } {
+  let cluesCost = 0;
+  for (const clue of purchasedClues) {
+    cluesCost += LIVE_CLUE_COSTS[clue] ?? 0;
+  }
+  const wrongCost = Math.max(0, wrongGuessesCount) * LIVE_WRONG_GUESS_PENALTY;
+  return { cluesCost, wrongCost };
+}
+
+export function computeLiveBaseRoundScore(
+  tier: string,
+  purchasedClues: Iterable<ClueType>,
+  wrongGuessesCount: number
+): number {
+  const base = getLiveBasePoints(tier);
+  const { cluesCost, wrongCost } = computeLiveRoundDeductions(purchasedClues, wrongGuessesCount);
+  return Math.max(LIVE_MIN_SOLVED_ROUND_SCORE, base - cluesCost - wrongCost);
+}
+
 export function computeLiveRoundScore(
   tier: string,
   purchasedClues: Iterable<ClueType>,
   wrongGuessesCount: number,
   isFirstSolve: boolean
 ): { baseScore: number; timeBonus: number; totalScore: number } {
-  const baseScore = computeRoundScore(tier, purchasedClues, wrongGuessesCount);
+  const baseScore = computeLiveBaseRoundScore(tier, purchasedClues, wrongGuessesCount);
   const timeBonus = isFirstSolve ? FIRST_SOLVE_BONUS : 0;
   return {
     baseScore,

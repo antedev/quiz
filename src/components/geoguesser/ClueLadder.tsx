@@ -19,6 +19,7 @@ interface ClueLadderProps {
   wikiUrl?: string;
   confirmingSurrender: boolean;
   pendingClue?: ClueType | null;
+  clueCosts?: Record<ClueType, number>;
   onToggleClue: (clue: ClueType) => void;
   onSetConfirmingSurrender: (confirming: boolean) => void;
   onSurrender: () => void;
@@ -38,6 +39,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
   wikiUrl,
   confirmingSurrender,
   pendingClue = null,
+  clueCosts = CLUE_COSTS,
   onToggleClue,
   onSetConfirmingSurrender,
   onSurrender,
@@ -89,7 +91,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
           {/* 1. Profil (-75 p) */}
           <ClueCard
             title={isSv ? 'Profil (kategori, kön, land)' : 'Profile (category, gender, country)'}
-            cost={CLUE_COSTS.profile}
+            cost={clueCosts.profile}
             isPurchased={purchasedClues.has('profile') || freeClues.has('profile')}
             freeLabel={freeClues.has('profile') ? (isSv ? 'Gratis' : 'Free') : null}
             isExpanded={expandedClues.has('profile')}
@@ -178,7 +180,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
           {availableClues.includes('occupation') && (
             <ClueCard
               title={isSv ? 'Yrke & roll' : 'Occupation & role'}
-              cost={CLUE_COSTS.occupation}
+              cost={clueCosts.occupation}
               isPurchased={purchasedClues.has('occupation')}
               isExpanded={expandedClues.has('occupation')}
               isRoundEnded={false}
@@ -234,7 +236,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
           {availableClues.includes('initials') && (
             <ClueCard
               title={isSv ? 'Initialer' : 'Initials'}
-              cost={CLUE_COSTS.initials}
+              cost={clueCosts.initials}
               isPurchased={purchasedClues.has('initials')}
               isExpanded={expandedClues.has('initials')}
               isRoundEnded={false}
@@ -273,7 +275,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
           {/* 4. Biografi (Wikipedia) (-300 p) + Kända verk invävda */}
           <ClueCard
             title={isSv ? 'Biografi (Wikipedia)' : 'Biography (Wikipedia)'}
-            cost={CLUE_COSTS.wikiSummary}
+            cost={clueCosts.wikiSummary}
             isPurchased={purchasedClues.has('wikiSummary')}
             isExpanded={expandedClues.has('wikiSummary')}
             isRoundEnded={false}
@@ -338,7 +340,7 @@ export const ClueLadder: React.FC<ClueLadderProps> = ({
           {availableClues.includes('portrait') && person.image?.thumb && (
             <ClueCard
               title={isSv ? 'Porträtt' : 'Portrait'}
-              cost={CLUE_COSTS.portrait}
+              cost={clueCosts.portrait}
               isPurchased={purchasedClues.has('portrait')}
               isExpanded={expandedClues.has('portrait')}
               isRoundEnded={false}

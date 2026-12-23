@@ -115,11 +115,16 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [snapshot?.phase]);
 
-  const handleSwitchToMusic = async (resetScores = false) => {
+  const handleSwitchToMusic = async (resetScores = false, selectedTracks?: MusicTrack[]) => {
     setMusicSwitchBusy(true);
     setActionError(null);
     try {
-      const tracks: MusicTrack[] = await fetchDefaultMusicTracks();
+      const tracks: MusicTrack[] =
+        selectedTracks && selectedTracks.length > 0
+          ? selectedTracks
+          : snapshot?.hostQueuedMusicTracks && snapshot.hostQueuedMusicTracks.length > 0
+            ? snapshot.hostQueuedMusicTracks
+            : await fetchDefaultMusicTracks();
       await runAction({ action: 'switch_to_music', tracks, resetScores });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Kunde inte starta musikquiz');

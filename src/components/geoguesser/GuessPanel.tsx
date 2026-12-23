@@ -12,6 +12,7 @@ interface GuessInputProps {
   wrongGuesses: Person[];
   isMobile?: boolean;
   autoFocus?: boolean;
+  wrongGuessPenalty?: number;
   onQueryChange: (q: string) => void;
   onFocus: () => void;
   onCloseSuggestions: () => void;
@@ -29,6 +30,7 @@ export const GuessInput: React.FC<GuessInputProps> = ({
   wrongGuesses,
   isMobile = false,
   autoFocus = false,
+  wrongGuessPenalty = 100,
   onQueryChange,
   onFocus,
   onCloseSuggestions,
@@ -148,7 +150,9 @@ export const GuessInput: React.FC<GuessInputProps> = ({
       {/* Subtil engångsnotis under sökfältet när man skriver */}
       {!isMobile && (isFocused || searchQuery.trim().length > 0) && (
         <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '4px', paddingLeft: '2px' }}>
-          {isSv ? 'Fel gissning ger -100 p och spår på kartan.' : 'Wrong guess: -100 p and adds a trail clue.'}
+          {isSv
+            ? `Fel gissning ger -${wrongGuessPenalty} p och spår på kartan.`
+            : `Wrong guess: -${wrongGuessPenalty} p and adds a trail clue.`}
         </div>
       )}
 
@@ -557,6 +561,7 @@ interface MobileGuessOverlayProps {
   suggestions: Person[];
   wrongGuesses: Person[];
   guessFeedbacks: GuessFeedback[];
+  wrongGuessPenalty?: number;
   onQueryChange: (q: string) => void;
   onSelectGuess: (person: Person) => void;
   onFocusPerson: (person: Person) => void;
@@ -574,6 +579,7 @@ export const MobileGuessOverlay: React.FC<MobileGuessOverlayProps> = ({
   suggestions,
   wrongGuesses,
   guessFeedbacks,
+  wrongGuessPenalty = 100,
   onQueryChange,
   onSelectGuess,
   onFocusPerson,
@@ -690,8 +696,8 @@ export const MobileGuessOverlay: React.FC<MobileGuessOverlayProps> = ({
         }}
       >
         {isSv
-          ? 'Fel gissning kostar -100 p och visar ledtrådar på kartan.'
-          : 'Wrong guess costs -100 p and reveals clues on the map.'}
+          ? `Fel gissning kostar -${wrongGuessPenalty} p och visar ledtrådar på kartan.`
+          : `Wrong guess costs -${wrongGuessPenalty} p and reveals clues on the map.`}
       </div>
 
       {/* Rullningsbar förslagslista eller tidigare gissningar */}
