@@ -393,9 +393,20 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
                             className={`nyar-score-pop ${showScoreState ? 'nyar-score-pop--visible' : ''}`}
                             style={{
                               color: r.hit ? '#10e89b' : '#94a3b8',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.45rem',
                             }}
                           >
-                            {r.hit ? `+${r.points} p!` : '0 p'}
+                            {r.exactHit && (
+                              <span
+                                className="nyar-pill nyar-pill--gold"
+                                style={{ padding: '0.14rem 0.55rem', fontSize: '0.76rem' }}
+                              >
+                                🎯 Exakt +1p
+                              </span>
+                            )}
+                            <span>{r.hit ? `+${r.points} p!` : '0 p'}</span>
                           </div>
                         </div>
 

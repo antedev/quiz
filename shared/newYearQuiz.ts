@@ -82,6 +82,21 @@ export function isConfidenceHit(answer: number, interval: Pick<ConfidenceInterva
   return answer >= interval.low && answer <= interval.high;
 }
 
+export const CONFIDENCE_EXACT_BONUS = 1;
+
+export function scoreConfidenceGuess(
+  value: number,
+  marginPct: ConfidenceMarginPct,
+  answer: number,
+  options: { allowNegative?: boolean } = {}
+): { interval: ConfidenceInterval; hit: boolean; exactHit: boolean; points: number } {
+  const interval = computeConfidenceInterval(value, marginPct, options);
+  const hit = isConfidenceHit(answer, interval);
+  const exactHit = Math.round(value) === Math.round(answer);
+  const points = hit ? interval.points + (exactHit ? CONFIDENCE_EXACT_BONUS : 0) : 0;
+  return { interval, hit, exactHit, points };
+}
+
 export function formatNyarNumber(n: number): string {
   return new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 }).format(n);
 }
@@ -115,6 +130,7 @@ export interface ConfidenceTeamResult {
   low: number;
   high: number;
   hit?: boolean;
+  exactHit?: boolean;
   points: number;
 }
 

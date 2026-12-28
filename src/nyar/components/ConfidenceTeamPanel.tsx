@@ -252,7 +252,11 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
             >
               <div>
                 <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>
-                  {myResult.hit ? 'Mitt i spannet! Träff!' : 'Utanför spannet denna gång'}
+                  {myResult.exactHit
+                    ? '🎯 Mitt i prick! (+1p exaktbonus)'
+                    : myResult.hit
+                      ? 'Mitt i spannet! Träff!'
+                      : 'Utanför spannet denna gång'}
                 </div>
                 <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
                   {formatNyarNumber(myResult.value)} → {formatNyarNumber(myResult.low)} –{' '}

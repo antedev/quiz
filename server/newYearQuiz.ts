@@ -17,10 +17,10 @@ import {
   NEW_YEAR_TEAM_COLORS,
   computeConfidenceInterval,
   getConfidenceRevealTimings,
-  isConfidenceHit,
   isValidConfidenceMargin,
   isValidNewYearPhase,
   sanitizeNyarText,
+  scoreConfidenceGuess,
   type ConfidenceSubmission,
   type ConfidenceTeamResult,
   type JoinNewYearTeamResponse,
@@ -606,11 +606,12 @@ export class NewYearQuizManager {
           for (const team of this.state.teams) {
             const sub = round.submissions[team.id];
             if (!sub) continue;
-            const interval = computeConfidenceInterval(sub.value, sub.marginPct, {
-              allowNegative: round.allowNegative,
-            });
-            const hit = isConfidenceHit(round.answer, interval);
-            const points = hit ? interval.points : 0;
+            const { interval, hit, exactHit, points } = scoreConfidenceGuess(
+              sub.value,
+              sub.marginPct,
+              round.answer,
+              { allowNegative: round.allowNegative }
+            );
             if (points > 0) {
               team.score += points;
             }
@@ -623,6 +624,7 @@ export class NewYearQuizManager {
               low: interval.low,
               high: interval.high,
               hit,
+              ...(exactHit ? { exactHit: true } : {}),
               points,
             });
           }

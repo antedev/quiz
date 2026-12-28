@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeConfidenceInterval,
   isConfidenceHit,
+  scoreConfidenceGuess,
 } from '../../../shared/newYearQuiz.ts';
 import { NewYearQuizManager } from '../../../server/newYearQuiz.ts';
 
@@ -27,6 +28,13 @@ describe('Nyårsquiz – Intervallgissning (Confidence Interval)', () => {
     expect(isConfidenceHit(110, interval)).toBe(true);
     expect(isConfidenceHit(89, interval)).toBe(false);
     expect(isConfidenceHit(111, interval)).toBe(false);
+  });
+
+  it('ger +1p exaktbonus om man prickar exakt rätt svar oavsett valt intervall', () => {
+    expect(scoreConfidenceGuess(100, 0, 100)).toMatchObject({ hit: true, exactHit: true, points: 16 });
+    expect(scoreConfidenceGuess(100, 10, 100)).toMatchObject({ hit: true, exactHit: true, points: 9 });
+    expect(scoreConfidenceGuess(100, 75, 100)).toMatchObject({ hit: true, exactHit: true, points: 2 });
+    expect(scoreConfidenceGuess(98, 10, 100)).toMatchObject({ hit: true, exactHit: false, points: 8 });
   });
 
   it('döljer facit före reveal, tillåter sena svar för lag som inte svarat, och delar ut poäng exakt en gång', () => {
@@ -92,16 +100,16 @@ describe('Nyårsquiz – Intervallgissning (Confidence Interval)', () => {
       expect(screenGuesses.activeConfidenceRound?.results?.[0]?.hit).toBeUndefined();
       expect(screenGuesses.teams.find((t) => t.id === t1.team.id)?.score).toBe(0);
 
-      // Steg 2: Avslöja facit -> poäng delas ut
+      // Steg 2: Avslöja facit -> poäng delas ut (Lag A exakt 100 med 0% = 15 + 1 exaktbonus = 16p)
       const revealed = manager.adminAction('2027', { type: 'reveal_confidence_round' });
       expect(revealed.activeConfidenceRound?.status).toBe('revealed');
       expect(revealed.activeConfidenceRound?.answer).toBe(100);
-      expect(revealed.teams.find((t) => t.id === t1.team.id)?.score).toBe(15);
+      expect(revealed.teams.find((t) => t.id === t1.team.id)?.score).toBe(16);
       expect(revealed.teams.find((t) => t.id === t2.team.id)?.score).toBe(8);
 
       // Att spela upp reveal igen får INTE dubbelräkna poängen
       const replayed = manager.adminAction('2027', { type: 'reveal_confidence_round' });
-      expect(replayed.teams.find((t) => t.id === t1.team.id)?.score).toBe(15);
+      expect(replayed.teams.find((t) => t.id === t1.team.id)?.score).toBe(16);
       expect(replayed.teams.find((t) => t.id === t2.team.id)?.score).toBe(8);
     } finally {
       manager.dispose();
