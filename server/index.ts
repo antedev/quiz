@@ -17,6 +17,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { QuizStore } from './db.ts';
 import { LiveHttpError, LiveRoomManager } from './liveRooms.ts';
+import { NewYearHttpError, NewYearQuizManager } from './newYearQuiz.ts';
 import {
   LEADERBOARD_LIMIT,
   MAX_PLAYER_NAME_LENGTH,
@@ -27,6 +28,12 @@ import {
   validateRoundResults,
 } from '../shared/customQuiz.ts';
 import type { CreateLiveRoomRequest, HostActionRequest, LiveRole } from '../shared/liveRoom.ts';
+import {
+  isValidNewYearRole,
+  type JoinNewYearTeamRequest,
+  type NewYearAdminAction,
+  type SubmitConfidenceAnswerRequest,
+} from '../shared/newYearQuiz.ts';
 import { generateRandomPlayerName, generateRandomQuizName } from '../shared/randomName.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -44,11 +51,16 @@ export interface ApiOptions {
   geoReadyCountdownMs?: number;
   /** Test-hook för musiknedräkningens grace-period i LiveRoomManager. */
   musicCountdownGraceMs?: number;
+  /** Sökväg för Nyårsquiz state-fil (null = rent minnesläge i tester). */
+  nyarStatePath?: string | null;
+  /** Admin-PIN för Nyårsquiz (/nyar/admin). */
+  nyarAdminPin?: string;
 }
 
 export type ApiHandler = ((req: IncomingMessage, res: ServerResponse) => void) & {
   dispose: () => void;
   liveManager: LiveRoomManager;
+  nyarManager: NewYearQuizManager;
 };
 
 class HttpError extends Error {
@@ -140,6 +152,11 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
     geoReadyCountdownMs: options.geoReadyCountdownMs,
     musicCountdownGraceMs: options.musicCountdownGraceMs,
   });
+  const nyarManager = new NewYearQuizManager({
+    statePath: options.nyarStatePath,
+    adminPin: options.nyarAdminPin,
+    now: options.now,
+  });
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -150,6 +167,68 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
 
     if (parts[1] === 'health' && parts.length === 2) {
       return sendJson(res, 200, { ok: true });
+    }
+
+    // Nyårsquiz endpoints: /api/nyar/...
+    if (parts[1] === 'nyar') {
+      const sub = parts[2];
+      // GET /api/nyar/state?role=screen|team|admin&teamId=...
+      if (parts.length === 3 && sub === 'state') {
+        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        const rawRole = url.searchParams.get('role') ?? 'screen';
+        if (!isValidNewYearRole(rawRole)) throw new HttpError(400, 'Invalid role');
+        if (rawRole === 'admin') {
+          const pin = typeof req.headers['x-admin-pin'] === 'string' ? req.headers['x-admin-pin'] : undefined;
+          nyarManager.verifyAdminPin(pin);
+        }
+        const teamId = url.searchParams.get('teamId') ?? undefined;
+        return sendJson(res, 200, nyarManager.getSnapshot(rawRole, teamId));
+      }
+      // GET /api/nyar/stream?role=screen|team|admin&teamId=...&pin=...
+      if (parts.length === 3 && sub === 'stream') {
+        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        const rawRole = url.searchParams.get('role') ?? 'screen';
+        if (!isValidNewYearRole(rawRole)) throw new HttpError(400, 'Invalid role');
+        if (rawRole === 'admin') {
+          const pin = url.searchParams.get('pin') ?? undefined;
+          nyarManager.verifyAdminPin(pin);
+        }
+        const teamId = url.searchParams.get('teamId') ?? undefined;
+        nyarManager.subscribe(rawRole, teamId, req, res);
+        return;
+      }
+      // POST /api/nyar/teams/join
+      if (parts.length === 4 && sub === 'teams' && parts[3] === 'join') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const body = (await readJsonBody(req)) as JoinNewYearTeamRequest;
+        return sendJson(res, 201, nyarManager.joinTeam(body.name, body.color, body.isKidsTeam));
+      }
+      // POST /api/nyar/teams/confidence-answer
+      if (parts.length === 4 && sub === 'teams' && parts[3] === 'confidence-answer') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const teamToken = typeof req.headers['x-team-token'] === 'string' ? req.headers['x-team-token'] : undefined;
+        const body = (await readJsonBody(req)) as SubmitConfidenceAnswerRequest;
+        return sendJson(
+          res,
+          200,
+          nyarManager.submitConfidenceAnswer(teamToken, body.teamId, body.value, body.marginPct)
+        );
+      }
+      // POST /api/nyar/admin/verify
+      if (parts.length === 4 && sub === 'admin' && parts[3] === 'verify') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const pin = typeof req.headers['x-admin-pin'] === 'string' ? req.headers['x-admin-pin'] : undefined;
+        nyarManager.verifyAdminPin(pin);
+        return sendJson(res, 200, { ok: true, snapshot: nyarManager.getSnapshot('admin') });
+      }
+      // POST /api/nyar/admin/action
+      if (parts.length === 4 && sub === 'admin' && parts[3] === 'action') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const pin = typeof req.headers['x-admin-pin'] === 'string' ? req.headers['x-admin-pin'] : undefined;
+        const body = (await readJsonBody(req)) as NewYearAdminAction;
+        return sendJson(res, 200, nyarManager.adminAction(pin, body));
+      }
+      throw new HttpError(404, 'Not found');
     }
 
     // Live Team Mode endpoints: /api/live/rooms...
@@ -292,7 +371,7 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
 
   const handler = ((req: IncomingMessage, res: ServerResponse): void => {
     handle(req, res).catch((err: unknown) => {
-      if (err instanceof HttpError || err instanceof LiveHttpError) {
+      if (err instanceof HttpError || err instanceof LiveHttpError || err instanceof NewYearHttpError) {
         if (!res.headersSent) sendJson(res, err.status, { error: err.message });
       } else {
         console.error('[api] Unexpected error:', err);
@@ -301,8 +380,12 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
     });
   }) as ApiHandler;
 
-  handler.dispose = () => liveManager.dispose();
+  handler.dispose = () => {
+    liveManager.dispose();
+    nyarManager.dispose();
+  };
   handler.liveManager = liveManager;
+  handler.nyarManager = nyarManager;
   return handler;
 }
 
@@ -344,9 +427,11 @@ if (isMain) {
   }
 
   const store = new QuizStore(dbPath);
+  const nyarStatePath = resolve(process.env.NYAR_STATE_PATH ?? 'server-data/nyar-state.json');
   const apiHandler = createApiHandler(store, {
     personTiers,
     writesPerHour: Number(process.env.WRITES_PER_HOUR ?? 60),
+    nyarStatePath,
   });
   const server = createServer(apiHandler);
   server.listen(port, () => console.log(`[api] Listening on :${port} (db: ${dbPath})`));

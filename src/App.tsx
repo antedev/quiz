@@ -5,6 +5,7 @@ import { GeoGuesserView } from './components/GeoGuesserView.tsx';
 import { Search, Shuffle, Users, ChevronDown, LayoutGrid, Clock, Compass, Pencil, SlidersHorizontal, Globe, X } from 'lucide-react';
 import { fetchCustomQuiz, parseQuizIdFromPath, type CustomQuiz } from './engine/customQuiz.ts';
 import { parseLiveRoute, type LiveRoute } from './engine/liveClient.ts';
+import { parseNewYearRoute, type NewYearRoute } from './nyar/nyarClient.ts';
 import { CENTURY_OPTIONS, yearInCentury } from './engine/filters.ts';
 import { hydratePeopleDataset, type CompactPeopleDataset } from './engine/dataset.ts';
 import { useIsMobile } from './hooks/useMediaQuery.ts';
@@ -25,6 +26,9 @@ const CustomQuizBuilder = lazy(() =>
 );
 const LiveApp = lazy(() =>
   import('./components/live/LiveApp.tsx').then((m) => ({ default: m.LiveApp }))
+);
+const NewYearApp = lazy(() =>
+  import('./nyar/NewYearApp.tsx').then((m) => ({ default: m.NewYearApp }))
 );
 
 import { loadAppState, saveAppState } from './engine/sessionPersistence.ts';
@@ -72,6 +76,25 @@ export const App: React.FC = () => {
     typeof window !== 'undefined' ? parseLiveRoute(window.location.pathname, window.location.search) : null
   );
 
+  // Nyårsquiz (/nyar, /nyar/tv, /nyar/admin)
+  const [nyarRoute, setNyarRoute] = useState<NewYearRoute | null>(() =>
+    typeof window !== 'undefined' ? parseNewYearRoute(window.location.pathname) : null
+  );
+
+  const navigateToNyar = (path: string) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', path);
+      setNyarRoute(parseNewYearRoute(window.location.pathname));
+    }
+  };
+
+  const handleExitNyar = () => {
+    setNyarRoute(null);
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/nyar')) {
+      window.history.pushState(null, '', '/');
+    }
+  };
+
   const navigateToLive = (path: string) => {
     if (typeof window !== 'undefined') {
       window.history.pushState(null, '', path);
@@ -86,10 +109,17 @@ export const App: React.FC = () => {
     }
   };
 
-  // Känner av /q/<id> och /live* vid start och historiknavigering
+  // Känner av /nyar*, /q/<id> och /live* vid start och historiknavigering
   useEffect(() => {
     const handleUrl = () => {
       if (typeof window === 'undefined') return;
+      const nyar = parseNewYearRoute(window.location.pathname);
+      setNyarRoute(nyar);
+      if (nyar) {
+        setLiveRoute(null);
+        return;
+      }
+
       const live = parseLiveRoute(window.location.pathname, window.location.search);
       setLiveRoute(live);
       if (live) return;
@@ -251,6 +281,18 @@ export const App: React.FC = () => {
   };
 
   const isSv = lang === 'sv';
+
+  if (nyarRoute) {
+    return (
+      <Suspense fallback={null}>
+        <NewYearApp
+          route={nyarRoute}
+          onNavigate={navigateToNyar}
+          onExit={handleExitNyar}
+        />
+      </Suspense>
+    );
+  }
 
   if (loading) {
     return (

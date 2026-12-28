@@ -1,0 +1,671 @@
+/**
+ * Server-side state, atomisk filpersistens och SSE-realtidssynk för Nyårsquiz (/api/nyar/*).
+ * Samma beprövade SSE-mönster som juljakt (X-Accel-Buffering: no + 20 s heartbeat).
+ */
+
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  MAX_NYAR_ANNOUNCEMENT_LENGTH,
+  MAX_NYAR_PROMPT_LENGTH,
+  MAX_NYAR_TEAM_NAME_LENGTH,
+  MAX_NYAR_TITLE_LENGTH,
+  MAX_NYAR_UNIT_LENGTH,
+  NEW_YEAR_TEAM_COLORS,
+  computeConfidenceInterval,
+  getConfidenceRevealTimings,
+  isConfidenceHit,
+  isValidConfidenceMargin,
+  isValidNewYearPhase,
+  sanitizeNyarText,
+  type ConfidenceSubmission,
+  type ConfidenceTeamResult,
+  type JoinNewYearTeamResponse,
+  type NewYearAdminAction,
+  type NewYearAnnouncement,
+  type NewYearConfidenceQuestion,
+  type NewYearConfidenceRoundView,
+  type NewYearConfidenceStatus,
+  type NewYearPhase,
+  type NewYearRole,
+  type NewYearSnapshot,
+  type NewYearTeam,
+} from '../shared/newYearQuiz.ts';
+
+const SSE_HEARTBEAT_MS = 20_000;
+const MAX_TEAMS = 16;
+
+export class NewYearHttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+interface StoredTeam {
+  id: string;
+  name: string;
+  color: string;
+  score: number;
+  isKidsTeam?: boolean;
+  token: string;
+  joinedAt: number;
+}
+
+interface StoredConfidenceRound {
+  questionId: string;
+  prompt: string;
+  unit: string;
+  hint?: string;
+  explanation?: string;
+  answer: number;
+  allowNegative?: boolean;
+  status: NewYearConfidenceStatus;
+  startedAt: number;
+  endsAt: number | null;
+  revealNonce: number;
+  revealAnswerAt: number | null;
+  submissions: Record<string, ConfidenceSubmission>;
+  results: ConfidenceTeamResult[] | null;
+  scored: boolean;
+}
+
+interface StoredState {
+  version: number;
+  title: string;
+  subtitle: string;
+  phase: NewYearPhase;
+  teams: StoredTeam[];
+  announcement: NewYearAnnouncement | null;
+  confidenceQuestions: NewYearConfidenceQuestion[];
+  activeConfidenceRound: StoredConfidenceRound | null;
+  updatedAt: number;
+}
+
+interface SseClient {
+  id: string;
+  role: NewYearRole;
+  teamId?: string;
+  res: ServerResponse;
+}
+
+export interface NewYearManagerOptions {
+  /** Sökväg till JSON-fil för persistens. Sätt till null för rent minnesläge (t.ex. i tester). */
+  statePath?: string | null;
+  /** Admin-PIN för /nyar/admin (standard: process.env.NYAR_ADMIN_PIN ?? '2027'). */
+  adminPin?: string;
+  now?: () => number;
+}
+
+const DEFAULT_CONFIDENCE_QUESTIONS: NewYearConfidenceQuestion[] = [
+  {
+    id: 'demo-conf-1',
+    kind: 'confidence',
+    prompt: 'Hur många kilometer lång är Sveriges längsta landsvägsbro (Ölandsbron)?',
+    unit: 'meter',
+    answer: 6072,
+    hint: 'Tänk i meter, inte kilometer!',
+    explanation: 'Ölandsbron är exakt 6 072 meter lång och invigdes 1972.',
+  },
+  {
+    id: 'demo-conf-2',
+    kind: 'confidence',
+    prompt: 'Hur många miljoner kronor kostade det ungefär att bygga Turning Torso i Malmö?',
+    unit: 'Mkr',
+    answer: 1600,
+    hint: 'Slutnotan landade långt över den ursprungliga budgeten.',
+    explanation: 'Turning Torso beräknades kosta ca 1,6 miljarder kronor (1 600 Mkr) när den stod klar 2005.',
+  },
+  {
+    id: 'demo-conf-3',
+    kind: 'confidence',
+    prompt: 'Hur många slag slår ett mänskligt hjärta ungefär under ett helt dygn (i vilopuls ~70 slag/min)?',
+    unit: 'slag',
+    answer: 100800,
+    hint: '70 slag i minuten × 60 minuter × 24 timmar.',
+    explanation: '70 × 60 × 24 = 100 800 hjärtslag per dygn.',
+  },
+  {
+    id: 'demo-conf-4',
+    kind: 'confidence',
+    prompt: 'Hur många olika kommuner finns det i Sverige?',
+    unit: 'kommuner',
+    answer: 290,
+    hint: 'Knivsta blev den senaste när den bröt sig ur Uppsala 2003.',
+    explanation: 'Sverige har 290 kommuner fördelade på 21 län.',
+  },
+];
+
+function createInitialState(now: number): StoredState {
+  return {
+    version: 1,
+    title: 'Nyårsquiz 2026',
+    subtitle: 'Året som gick — på ett lite roligare sätt',
+    phase: 'lobby',
+    teams: [],
+    announcement: null,
+    confidenceQuestions: DEFAULT_CONFIDENCE_QUESTIONS.map((q) => ({ ...q })),
+    activeConfidenceRound: null,
+    updatedAt: now,
+  };
+}
+
+function randomId(bytes = 6): string {
+  return randomBytes(bytes).toString('hex');
+}
+
+export class NewYearQuizManager {
+  private readonly statePath: string | null;
+  private readonly adminPin: string;
+  private readonly now: () => number;
+  private state: StoredState;
+  private readonly clients = new Map<string, SseClient>();
+  private readonly heartbeatTimer: ReturnType<typeof setInterval>;
+
+  constructor(options: NewYearManagerOptions = {}) {
+    this.statePath = options.statePath === undefined ? null : options.statePath;
+    this.adminPin = (options.adminPin ?? process.env.NYAR_ADMIN_PIN ?? '2027').trim() || '2027';
+    this.now = options.now ?? (() => Date.now());
+    this.state = this.loadState();
+
+    this.heartbeatTimer = setInterval(() => {
+      for (const [id, client] of this.clients) {
+        if (client.res.writableEnded) {
+          this.clients.delete(id);
+          continue;
+        }
+        try {
+          client.res.write(': ping\n\n');
+        } catch {
+          this.clients.delete(id);
+        }
+      }
+    }, SSE_HEARTBEAT_MS);
+    this.heartbeatTimer.unref();
+  }
+
+  private loadState(): StoredState {
+    if (!this.statePath || !existsSync(this.statePath)) {
+      return createInitialState(this.now());
+    }
+    try {
+      const raw = JSON.parse(readFileSync(this.statePath, 'utf8')) as Partial<StoredState>;
+      const initial = createInitialState(this.now());
+      return {
+        version: typeof raw.version === 'number' ? raw.version : initial.version,
+        title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : initial.title,
+        subtitle: typeof raw.subtitle === 'string' ? raw.subtitle : initial.subtitle,
+        phase: isValidNewYearPhase(raw.phase) ? raw.phase : initial.phase,
+        teams: Array.isArray(raw.teams) ? raw.teams : [],
+        announcement:
+          raw.announcement && typeof raw.announcement.text === 'string'
+            ? raw.announcement
+            : null,
+        confidenceQuestions:
+          Array.isArray(raw.confidenceQuestions) && raw.confidenceQuestions.length > 0
+            ? raw.confidenceQuestions
+            : initial.confidenceQuestions,
+        activeConfidenceRound: raw.activeConfidenceRound ?? null,
+        updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : initial.updatedAt,
+      };
+    } catch (err) {
+      console.warn('[nyar] Kunde inte läsa sparad nyårsstatus, startar rent:', err);
+      return createInitialState(this.now());
+    }
+  }
+
+  private persist(): void {
+    if (!this.statePath) return;
+    try {
+      mkdirSync(dirname(this.statePath), { recursive: true });
+      const tmpPath = `${this.statePath}.tmp`;
+      writeFileSync(tmpPath, JSON.stringify(this.state, null, 2), 'utf8');
+      renameSync(tmpPath, this.statePath);
+    } catch (err) {
+      console.error('[nyar] Kunde inte spara nyårsstatus:', err);
+    }
+  }
+
+  private getConnectedTeamIds(): Set<string> {
+    const connected = new Set<string>();
+    for (const client of this.clients.values()) {
+      if (client.role === 'team' && client.teamId) {
+        connected.add(client.teamId);
+      }
+    }
+    return connected;
+  }
+
+  private getConnectedScreenCount(): number {
+    let count = 0;
+    for (const client of this.clients.values()) {
+      if (client.role === 'screen') count++;
+    }
+    return count;
+  }
+
+  private projectConfidenceRound(
+    role: NewYearRole,
+    teamId?: string
+  ): NewYearConfidenceRoundView | null {
+    const round = this.state.activeConfidenceRound;
+    if (!round) return null;
+
+    const revealed = round.status === 'revealed';
+    const view: NewYearConfidenceRoundView = {
+      questionId: round.questionId,
+      prompt: round.prompt,
+      unit: round.unit,
+      ...(round.hint ? { hint: round.hint } : {}),
+      ...(round.allowNegative ? { allowNegative: true } : {}),
+      status: round.status,
+      startedAt: round.startedAt,
+      endsAt: round.endsAt,
+      revealNonce: round.revealNonce,
+      revealAnswerAt: round.revealAnswerAt ?? null,
+      answeredTeamIds: Object.keys(round.submissions),
+    };
+
+    if (role === 'team' && teamId) {
+      view.mySubmission = round.submissions[teamId] ?? null;
+    }
+
+    if (role === 'admin' || revealed) {
+      view.answer = round.answer;
+      if (round.explanation) view.explanation = round.explanation;
+    }
+
+    if (revealed && round.results) {
+      view.results = round.results;
+    }
+
+    return view;
+  }
+
+  public getSnapshot(role: NewYearRole = 'screen', teamId?: string): NewYearSnapshot {
+    const connectedTeams = this.getConnectedTeamIds();
+    const teams: NewYearTeam[] = this.state.teams.map((t) => ({
+      id: t.id,
+      name: t.name,
+      color: t.color,
+      score: t.score,
+      ...(t.isKidsTeam ? { isKidsTeam: true } : {}),
+      connected: connectedTeams.has(t.id),
+      joinedAt: t.joinedAt,
+    }));
+
+    return {
+      version: this.state.version,
+      title: this.state.title,
+      subtitle: this.state.subtitle,
+      phase: this.state.phase,
+      teams,
+      announcement: this.state.announcement,
+      activeConfidenceRound: this.projectConfidenceRound(role, teamId),
+      ...(role === 'admin' ? { confidenceQuestions: this.state.confidenceQuestions } : {}),
+      connectedScreens: this.getConnectedScreenCount(),
+      updatedAt: this.state.updatedAt,
+    };
+  }
+
+  private broadcast(): void {
+    for (const [id, client] of this.clients) {
+      if (client.res.writableEnded) {
+        this.clients.delete(id);
+        continue;
+      }
+      try {
+        const snap = this.getSnapshot(client.role, client.teamId);
+        client.res.write(`event: state\ndata: ${JSON.stringify(snap)}\n\n`);
+      } catch {
+        this.clients.delete(id);
+      }
+    }
+  }
+
+  private touchAndBroadcast(): void {
+    this.state.version += 1;
+    this.state.updatedAt = this.now();
+    this.persist();
+    this.broadcast();
+  }
+
+  public verifyAdminPin(pin: string | undefined): void {
+    if (!pin || pin.trim() !== this.adminPin) {
+      throw new NewYearHttpError(401, 'Fel admin-PIN');
+    }
+  }
+
+  public joinTeam(rawName: unknown, rawColor?: unknown, rawIsKidsTeam?: unknown): JoinNewYearTeamResponse {
+    const name = sanitizeNyarText(rawName, MAX_NYAR_TEAM_NAME_LENGTH);
+    if (!name) {
+      throw new NewYearHttpError(400, 'Ange ett lagnamn');
+    }
+    if (this.state.teams.length >= MAX_TEAMS) {
+      throw new NewYearHttpError(409, 'Max antal lag är redan anslutna');
+    }
+
+    const duplicate = this.state.teams.find(
+      (t) => t.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE')
+    );
+    if (duplicate) {
+      throw new NewYearHttpError(409, 'Det finns redan ett lag med det namnet');
+    }
+
+    const requestedColor = typeof rawColor === 'string' ? rawColor.trim() : '';
+    const palette: readonly string[] = NEW_YEAR_TEAM_COLORS;
+    const color = palette.includes(requestedColor)
+      ? requestedColor
+      : NEW_YEAR_TEAM_COLORS[this.state.teams.length % NEW_YEAR_TEAM_COLORS.length]!;
+
+    const stored: StoredTeam = {
+      id: randomId(6),
+      name,
+      color,
+      score: 0,
+      ...(rawIsKidsTeam === true ? { isKidsTeam: true } : {}),
+      token: randomId(16),
+      joinedAt: this.now(),
+    };
+
+    this.state.teams.push(stored);
+    this.touchAndBroadcast();
+
+    const snapshot = this.getSnapshot('team', stored.id);
+    const team = snapshot.teams.find((t) => t.id === stored.id)!;
+    return { team, teamToken: stored.token, snapshot };
+  }
+
+  public submitConfidenceAnswer(
+    teamToken: string | undefined,
+    rawTeamId: unknown,
+    rawValue: unknown,
+    rawMarginPct: unknown
+  ): NewYearSnapshot {
+    const teamId = typeof rawTeamId === 'string' ? rawTeamId.trim() : '';
+    const team = this.state.teams.find((t) => t.id === teamId);
+    if (!team) {
+      throw new NewYearHttpError(404, 'Laget hittades inte');
+    }
+    if (!teamToken || teamToken.trim() !== team.token) {
+      throw new NewYearHttpError(401, 'Ogiltig lag-session');
+    }
+
+    const round = this.state.activeConfidenceRound;
+    if (!round) {
+      throw new NewYearHttpError(409, 'Ingen aktiv fråga just nu');
+    }
+    if (round.status !== 'answering') {
+      throw new NewYearHttpError(409, 'Frågan är låst');
+    }
+
+    const existing = round.submissions[team.id];
+    const timerExpired = round.endsAt !== null && this.now() >= round.endsAt;
+    if (timerExpired && existing) {
+      throw new NewYearHttpError(409, 'Tiden har gått ut — ditt skickade svar är låst');
+    }
+
+    const value = Number(rawValue);
+    if (!Number.isFinite(value)) {
+      throw new NewYearHttpError(400, 'Ange ett giltigt tal');
+    }
+    if (!round.allowNegative && value < 0) {
+      throw new NewYearHttpError(400, 'Talet kan inte vara negativt');
+    }
+    if (!isValidConfidenceMargin(rawMarginPct)) {
+      throw new NewYearHttpError(400, 'Ogiltig marginal');
+    }
+
+    round.submissions[team.id] = {
+      teamId: team.id,
+      value: Math.round(value),
+      marginPct: rawMarginPct,
+      submittedAt: this.now(),
+    };
+
+    this.touchAndBroadcast();
+    return this.getSnapshot('team', team.id);
+  }
+
+  public adminAction(pin: string | undefined, action: NewYearAdminAction): NewYearSnapshot {
+    this.verifyAdminPin(pin);
+
+    if (!action || typeof action !== 'object' || typeof action.type !== 'string') {
+      throw new NewYearHttpError(400, 'Ogiltig åtgärd');
+    }
+
+    switch (action.type) {
+      case 'set_phase': {
+        if (!isValidNewYearPhase(action.phase)) {
+          throw new NewYearHttpError(400, 'Ogiltig fas');
+        }
+        this.state.phase = action.phase;
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'set_meta': {
+        if (action.title !== undefined) {
+          const cleanTitle = sanitizeNyarText(action.title, MAX_NYAR_TITLE_LENGTH);
+          if (cleanTitle) this.state.title = cleanTitle;
+        }
+        if (action.subtitle !== undefined) {
+          this.state.subtitle = sanitizeNyarText(action.subtitle, MAX_NYAR_ANNOUNCEMENT_LENGTH);
+        }
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'announce': {
+        const text = sanitizeNyarText(action.text, MAX_NYAR_ANNOUNCEMENT_LENGTH);
+        if (!text) {
+          throw new NewYearHttpError(400, 'Meddelandet kan inte vara tomt');
+        }
+        this.state.announcement = {
+          id: randomId(4),
+          text,
+          sentAt: this.now(),
+        };
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'clear_announcement': {
+        this.state.announcement = null;
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'adjust_score': {
+        const team = this.state.teams.find((t) => t.id === action.teamId);
+        if (!team) throw new NewYearHttpError(404, 'Laget hittades inte');
+        const delta = Number(action.delta);
+        if (!Number.isFinite(delta)) throw new NewYearHttpError(400, 'Ogiltig poängändring');
+        team.score = Math.max(0, Math.round(team.score + delta));
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'remove_team': {
+        const idx = this.state.teams.findIndex((t) => t.id === action.teamId);
+        if (idx === -1) throw new NewYearHttpError(404, 'Laget hittades inte');
+        const [removed] = this.state.teams.splice(idx, 1);
+        if (removed && this.state.activeConfidenceRound) {
+          delete this.state.activeConfidenceRound.submissions[removed.id];
+        }
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'add_confidence_question': {
+        const prompt = sanitizeNyarText(action.prompt, MAX_NYAR_PROMPT_LENGTH);
+        const unit = sanitizeNyarText(action.unit, MAX_NYAR_UNIT_LENGTH) || 'st';
+        const answer = Number(action.answer);
+        if (!prompt) throw new NewYearHttpError(400, 'Ange en frågetext');
+        if (!Number.isFinite(answer)) throw new NewYearHttpError(400, 'Ange ett giltigt sifferfacit');
+        const hint = sanitizeNyarText(action.hint, MAX_NYAR_ANNOUNCEMENT_LENGTH) || undefined;
+        const explanation = sanitizeNyarText(action.explanation, MAX_NYAR_PROMPT_LENGTH) || undefined;
+
+        const created: NewYearConfidenceQuestion = {
+          id: `custom-${randomId(4)}`,
+          kind: 'confidence',
+          prompt,
+          unit,
+          answer: Math.round(answer),
+          ...(hint ? { hint } : {}),
+          ...(explanation ? { explanation } : {}),
+          ...(answer < 0 ? { allowNegative: true } : {}),
+        };
+        this.state.confidenceQuestions.unshift(created);
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'start_confidence_round': {
+        const q = this.state.confidenceQuestions.find((item) => item.id === action.questionId);
+        if (!q) throw new NewYearHttpError(404, 'Frågan hittades inte');
+        const now = this.now();
+        const limitSec =
+          typeof action.timeLimitSec === 'number' && Number.isFinite(action.timeLimitSec) && action.timeLimitSec > 0
+            ? Math.min(300, Math.round(action.timeLimitSec))
+            : null;
+
+        this.state.phase = 'active';
+        this.state.activeConfidenceRound = {
+          questionId: q.id,
+          prompt: q.prompt,
+          unit: q.unit,
+          ...(q.hint ? { hint: q.hint } : {}),
+          ...(q.explanation ? { explanation: q.explanation } : {}),
+          answer: q.answer,
+          ...(q.allowNegative ? { allowNegative: true } : {}),
+          status: 'answering',
+          startedAt: now,
+          endsAt: limitSec ? now + limitSec * 1000 : null,
+          revealNonce: 0,
+          revealAnswerAt: null,
+          submissions: {},
+          results: null,
+          scored: false,
+        };
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'lock_confidence_round': {
+        const round = this.state.activeConfidenceRound;
+        if (!round) throw new NewYearHttpError(409, 'Ingen aktiv fråga');
+        if (round.status === 'answering') {
+          round.status = 'locked';
+          this.touchAndBroadcast();
+        }
+        return this.getSnapshot('admin');
+      }
+      case 'reveal_confidence_round': {
+        const round = this.state.activeConfidenceRound;
+        if (!round) throw new NewYearHttpError(409, 'Ingen aktiv fråga');
+
+        if (!round.scored) {
+          const results: ConfidenceTeamResult[] = [];
+          for (const team of this.state.teams) {
+            const sub = round.submissions[team.id];
+            if (!sub) continue;
+            const interval = computeConfidenceInterval(sub.value, sub.marginPct, {
+              allowNegative: round.allowNegative,
+            });
+            const hit = isConfidenceHit(round.answer, interval);
+            const points = hit ? interval.points : 0;
+            if (points > 0) {
+              team.score += points;
+            }
+            results.push({
+              teamId: team.id,
+              teamName: team.name,
+              teamColor: team.color,
+              value: sub.value,
+              marginPct: sub.marginPct,
+              low: interval.low,
+              high: interval.high,
+              hit,
+              points,
+            });
+          }
+          round.results = results;
+          round.scored = true;
+        }
+
+        const timings = getConfidenceRevealTimings(round.results?.length ?? 0);
+        round.status = 'revealed';
+        round.revealNonce += 1;
+        round.revealAnswerAt = this.now() + timings.scorePopMs;
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'close_confidence_round': {
+        this.state.activeConfidenceRound = null;
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'reset': {
+        const prevTeams = action.keepTeams
+          ? this.state.teams.map((t) => ({ ...t, score: 0 }))
+          : [];
+        const prevTitle = this.state.title;
+        const prevSubtitle = this.state.subtitle;
+        const prevQuestions = this.state.confidenceQuestions;
+        const prevVersion = this.state.version;
+        this.state = {
+          ...createInitialState(this.now()),
+          version: prevVersion,
+          title: prevTitle,
+          subtitle: prevSubtitle,
+          teams: prevTeams,
+          confidenceQuestions: prevQuestions,
+        };
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      default:
+        throw new NewYearHttpError(400, 'Okänd admin-åtgärd');
+    }
+  }
+
+  public subscribe(
+    role: NewYearRole,
+    teamId: string | undefined,
+    req: IncomingMessage,
+    res: ServerResponse
+  ): void {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+
+    const clientId = randomId(8);
+    const validTeamId =
+      role === 'team' && teamId && this.state.teams.some((t) => t.id === teamId)
+        ? teamId
+        : undefined;
+
+    this.clients.set(clientId, { id: clientId, role, teamId: validTeamId, res });
+
+    // Skicka nuvarande state direkt och uppdatera närvaro till övriga
+    res.write(`event: state\ndata: ${JSON.stringify(this.getSnapshot(role, validTeamId))}\n\n`);
+    this.broadcast();
+
+    req.on('close', () => {
+      if (this.clients.delete(clientId)) {
+        this.broadcast();
+      }
+    });
+  }
+
+  public dispose(): void {
+    clearInterval(this.heartbeatTimer);
+    for (const client of this.clients.values()) {
+      try {
+        client.res.end();
+      } catch {
+        // ignore
+      }
+    }
+    this.clients.clear();
+  }
+}
