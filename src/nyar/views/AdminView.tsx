@@ -179,7 +179,14 @@ export const AdminView: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
               <div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--nyar-gold-soft)', fontWeight: 700, textTransform: 'uppercase' }}>
-                  Aktiv fråga · {snapshot.activeConfidenceRound.status === 'answering' ? 'Svar öppna' : snapshot.activeConfidenceRound.status === 'locked' ? 'Låst' : 'Avslöjad'}
+                  Aktiv fråga ·{' '}
+                  {snapshot.activeConfidenceRound.status === 'answering'
+                    ? 'Svar öppna'
+                    : snapshot.activeConfidenceRound.status === 'locked'
+                      ? 'Låst'
+                      : snapshot.activeConfidenceRound.status === 'guesses_revealed'
+                        ? 'Gissningar visade (paus före facit)'
+                        : 'Facit avslöjat'}
                 </div>
                 <div style={{ fontWeight: 700, fontSize: '1.05rem', marginTop: '0.2rem' }}>
                   {snapshot.activeConfidenceRound.prompt}
@@ -202,15 +209,28 @@ export const AdminView: React.FC = () => {
                     Lås svar
                   </button>
                 )}
+                {snapshot.activeConfidenceRound.status !== 'revealed' && (
+                  <button
+                    type="button"
+                    className={`nyar-btn ${snapshot.activeConfidenceRound.status !== 'guesses_revealed' ? 'nyar-btn--primary' : ''}`}
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'reveal_confidence_guesses' })}
+                  >
+                    <Eye size={15} />
+                    {snapshot.activeConfidenceRound.status === 'guesses_revealed'
+                      ? 'Spela upp staplar igen'
+                      : '1. Visa gissningar (paus före facit)'}
+                  </button>
+                )}
                 {snapshot.activeConfidenceRound.status !== 'revealed' ? (
                   <button
                     type="button"
-                    className="nyar-btn nyar-btn--primary"
+                    className={`nyar-btn ${snapshot.activeConfidenceRound.status === 'guesses_revealed' ? 'nyar-btn--primary' : ''}`}
                     disabled={busy}
                     onClick={() => runAction({ type: 'reveal_confidence_round' })}
                   >
                     <Eye size={15} />
-                    Avslöja på TV & ge poäng
+                    2. Avslöja facit & ge poäng
                   </button>
                 ) : (
                   <button

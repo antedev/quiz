@@ -29,6 +29,20 @@
   box-sizing: border-box;
 }
 
+/* Överstyr global Small Caps / serif från ordinarie app så långa meningar blir lättlästa */
+.nyar-root h1,
+.nyar-root h2,
+.nyar-root h3,
+.nyar-root h4,
+.nyar-root p,
+.nyar-root button,
+.nyar-root input {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-variant: normal;
+  font-variant-caps: normal;
+  text-transform: none;
+}
+
 .nyar-topbar {
   display: flex;
   align-items: center;
@@ -421,16 +435,26 @@
 
 .nyar-conf-meter {
   position: relative;
-  height: 20px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.nyar-conf-meter--draggable {
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.nyar-conf-meter--dragging .nyar-conf-meter-fill {
+  transition: none;
+}
+
 .nyar-conf-meter-track {
   position: absolute;
   inset: 50% 0 auto 0;
-  height: 4px;
+  height: 5px;
   transform: translateY(-50%);
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.28);
@@ -438,10 +462,30 @@
 
 .nyar-conf-meter-fill {
   position: relative;
-  height: 12px;
+  height: 14px;
   border-radius: 999px;
   opacity: 0.95;
-  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nyar-conf-drag-handle {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 20px;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 2px solid #080d1e;
+  transform: translateY(-50%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.nyar-conf-drag-handle--left {
+  left: -4px;
+}
+
+.nyar-conf-drag-handle--right {
+  right: -4px;
 }
 
 .nyar-conf-meter-center {
@@ -482,11 +526,9 @@
 
 .nyar-margin-seg {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
-  padding: 0.36rem 0.1rem;
+  padding: 0.42rem 0.1rem;
   border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
@@ -639,7 +681,11 @@
   bottom: 4px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.45);
-  transition: left 3200ms cubic-bezier(0.32, 0.04, 0.32, 1), width 3200ms cubic-bezier(0.32, 0.04, 0.32, 1), opacity 350ms ease;
+  transition: left 850ms cubic-bezier(0.25, 0.1, 0.25, 1), width 850ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity 300ms ease;
+}
+
+.nyar-axis-bar--locked {
+  border-color: rgba(255, 255, 255, 0.85);
 }
 
 .nyar-axis-dot {

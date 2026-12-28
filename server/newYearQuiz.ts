@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  CONFIDENCE_MARGIN_TIERS,
   MAX_NYAR_ANNOUNCEMENT_LENGTH,
   MAX_NYAR_PROMPT_LENGTH,
   MAX_NYAR_TEAM_NAME_LENGTH,
@@ -255,6 +256,7 @@ export class NewYearQuizManager {
     if (!round) return null;
 
     const revealed = round.status === 'revealed';
+    const guessesRevealed = round.status === 'guesses_revealed';
     const view: NewYearConfidenceRoundView = {
       questionId: round.questionId,
       prompt: round.prompt,
@@ -280,9 +282,34 @@ export class NewYearQuizManager {
 
     if (revealed && round.results) {
       view.results = round.results;
+    } else if (guessesRevealed) {
+      // Skicka lagens gissningar & intervall UTAN facit eller träff-status!
+      view.results = this.buildGuessPreviewResults(round);
     }
 
     return view;
+  }
+
+  private buildGuessPreviewResults(round: StoredConfidenceRound): ConfidenceTeamResult[] {
+    const list: ConfidenceTeamResult[] = [];
+    for (const team of this.state.teams) {
+      const sub = round.submissions[team.id];
+      if (!sub) continue;
+      const interval = computeConfidenceInterval(sub.value, sub.marginPct, {
+        allowNegative: round.allowNegative,
+      });
+      list.push({
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+        value: sub.value,
+        marginPct: sub.marginPct,
+        low: interval.low,
+        high: interval.high,
+        points: interval.points,
+      });
+    }
+    return list;
   }
 
   public getSnapshot(role: NewYearRole = 'screen', teamId?: string): NewYearSnapshot {
@@ -556,9 +583,23 @@ export class NewYearQuizManager {
         }
         return this.getSnapshot('admin');
       }
+      case 'reveal_confidence_guesses': {
+        const round = this.state.activeConfidenceRound;
+        if (!round) throw new NewYearHttpError(409, 'Ingen aktiv fråga');
+        if (round.status === 'revealed') {
+          throw new NewYearHttpError(409, 'Facit är redan avslöjat');
+        }
+        round.status = 'guesses_revealed';
+        round.revealNonce += 1;
+        round.revealAnswerAt = null;
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
       case 'reveal_confidence_round': {
         const round = this.state.activeConfidenceRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv fråga');
+
+        const guessesAlreadyShown = round.status === 'guesses_revealed';
 
         if (!round.scored) {
           const results: ConfidenceTeamResult[] = [];
@@ -589,7 +630,15 @@ export class NewYearQuizManager {
           round.scored = true;
         }
 
-        const timings = getConfidenceRevealTimings(round.results?.length ?? 0);
+        const maxTierIndex = (round.results ?? []).reduce((max, r) => {
+          const idx = CONFIDENCE_MARGIN_TIERS.findIndex((t) => t.marginPct === r.marginPct);
+          return Math.max(max, idx);
+        }, 0);
+        const timings = getConfidenceRevealTimings(
+          round.results?.length ?? 0,
+          maxTierIndex,
+          guessesAlreadyShown
+        );
         round.status = 'revealed';
         round.revealNonce += 1;
         round.revealAnswerAt = this.now() + timings.scorePopMs;

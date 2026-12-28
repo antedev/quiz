@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Clock, Lock, Minus, Monitor, Plus, Send, Sparkles, Target } from 'lucide-react';
 import {
   CONFIDENCE_MARGIN_TIERS,
@@ -30,6 +30,8 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [dragging, setDragging] = useState(false);
+  const meterRef = useRef<HTMLDivElement | null>(null);
 
   // Återställ formuläret när en ny fråga startar
   useEffect(() => {
@@ -63,11 +65,12 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
   const isLockedForTeam =
     round.status !== 'answering' || (timerExpired && hasSubmitted);
 
-  // Mobilen väntar tills TV-animationen har avslöjat facit
+  // Mobilen väntar både under 'guesses_revealed' (paus före facit) och tills TV:n avslöjat facit
   const isWaitingForTvReveal =
-    round.status === 'revealed' &&
-    round.revealAnswerAt !== null &&
-    now < round.revealAnswerAt;
+    round.status === 'guesses_revealed' ||
+    (round.status === 'revealed' &&
+      round.revealAnswerAt !== null &&
+      now < round.revealAnswerAt);
   const canShowMobileResult = round.status === 'revealed' && !isWaitingForTvReveal;
 
   const parsedValue = useMemo(() => {
@@ -99,6 +102,41 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
     setMarginPct(CONFIDENCE_MARGIN_TIERS[nextIdx]!.marginPct);
   };
 
+  // Dra i stapeln: avstånd från mitten mappar smidigt till de 7 stegen (0..6)
+  const updateMarginFromPointer = (clientX: number) => {
+    const el = meterRef.current;
+    if (!el || isLockedForTeam) return;
+    const rect = el.getBoundingClientRect();
+    const halfWidth = Math.max(1, rect.width / 2);
+    const center = rect.left + halfWidth;
+    const ratio = Math.min(1, Math.abs(clientX - center) / halfWidth);
+    const idx = Math.min(
+      CONFIDENCE_MARGIN_TIERS.length - 1,
+      Math.max(0, Math.round(ratio * (CONFIDENCE_MARGIN_TIERS.length - 1)))
+    );
+    setMarginPct(CONFIDENCE_MARGIN_TIERS[idx]!.marginPct);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isLockedForTeam) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    updateMarginFromPointer(e.clientX);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging || isLockedForTeam) return;
+    updateMarginFromPointer(e.clientX);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging) return;
+    setDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (parsedValue === null || isLockedForTeam) return;
@@ -119,7 +157,10 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
     }
   };
 
-  const barWidthPct = marginPct === 0 ? 3 : Math.max(10, Math.round((marginPct / 75) * 96));
+  const barWidthPct =
+    tierIndex <= 0
+      ? 4
+      : Math.round((tierIndex / (CONFIDENCE_MARGIN_TIERS.length - 1)) * 96);
 
   return (
     <div className="nyar-card nyar-card--hero nyar-conf-mobile-card">
@@ -174,12 +215,14 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
             Titta på storskärmen!
           </div>
           <div style={{ fontSize: '0.88rem', color: 'var(--nyar-text-muted)' }}>
-            Lagens gissningar och intervall ritas upp nu — resultatet visas här så fort facit avslöjats på TV:n.
+            {round.status === 'guesses_revealed'
+              ? 'Lagens gissningar och staplar visas nu — invänta facit på TV:n.'
+              : 'Facit avslöjas på storskärmen just nu!'}
           </div>
           {round.mySubmission && (
             <div className="nyar-pill" style={{ marginTop: '0.25rem' }}>
               Ert svar: <strong style={{ color: '#fff' }}>{formatNyarNumber(round.mySubmission.value)}</strong> (
-              {round.mySubmission.marginPct === 0 ? 'Exakt' : `±${round.mySubmission.marginPct}%`})
+              {CONFIDENCE_MARGIN_TIERS.find((t) => t.marginPct === round.mySubmission?.marginPct)?.points ?? 0} p)
             </div>
           )}
         </div>
@@ -212,8 +255,8 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
                   {myResult.hit ? 'Mitt i spannet! Träff!' : 'Utanför spannet denna gång'}
                 </div>
                 <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
-                  {formatNyarNumber(myResult.value)} ({myResult.marginPct === 0 ? 'Exakt' : `±${myResult.marginPct}%`}) →{' '}
-                  {formatNyarNumber(myResult.low)} – {formatNyarNumber(myResult.high)} {round.unit}
+                  {formatNyarNumber(myResult.value)} → {formatNyarNumber(myResult.low)} –{' '}
+                  {formatNyarNumber(myResult.high)} {round.unit}
                 </div>
               </div>
               <span className="nyar-pill nyar-pill--gold" style={{ fontSize: '0.98rem' }}>
@@ -248,7 +291,7 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
             <span className="nyar-conf-unit-tag">{round.unit}</span>
           </div>
 
-          {/* Sammanhållen kompakt intervall-kontroll: spann + linje med +/- + 7-stegs rad tätt under */}
+          {/* Dragbar intervall-kontroll utan % -brus */}
           <div className="nyar-conf-control">
             <div className="nyar-conf-control-head">
               <div className="nyar-conf-range-inline">
@@ -265,27 +308,40 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
                   )
                 ) : (
                   <span style={{ color: 'var(--nyar-text-muted)', fontSize: '0.86rem' }}>
-                    Ange tal för att se spannet
+                    Ange tal och dra i stapeln
                   </span>
                 )}
               </div>
               <span className="nyar-conf-pts-badge">{currentTier.points} p</span>
             </div>
 
-            {/* Linjen med - / + kloss an på sidorna */}
+            {/* Dragbar stapel med - / + på sidorna */}
             <div className="nyar-conf-line-wrap">
               <button
                 type="button"
                 className="nyar-step-btn"
                 disabled={isLockedForTeam || tierIndex <= 0}
                 onClick={() => stepMargin(-1)}
-                aria-label="Minska marginal"
+                aria-label="Smalare spann (fler poäng)"
               >
                 <Minus size={15} />
               </button>
 
               <div className="nyar-conf-meter-col">
-                <div className="nyar-conf-meter" aria-hidden="true">
+                <div
+                  ref={meterRef}
+                  className={`nyar-conf-meter nyar-conf-meter--draggable ${dragging ? 'nyar-conf-meter--dragging' : ''}`}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  role="slider"
+                  aria-label="Dra för att ändra bredd på svarsintervallet"
+                  aria-valuemin={0}
+                  aria-valuemax={CONFIDENCE_MARGIN_TIERS.length - 1}
+                  aria-valuenow={tierIndex}
+                  tabIndex={isLockedForTeam ? -1 : 0}
+                >
                   <div className="nyar-conf-meter-track" />
                   <div
                     className="nyar-conf-meter-fill"
@@ -294,16 +350,27 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
                       background: teamColor,
                       boxShadow: `0 0 16px ${teamColor}88`,
                     }}
-                  />
+                  >
+                    {tierIndex > 0 && (
+                      <>
+                        <span className="nyar-conf-drag-handle nyar-conf-drag-handle--left" />
+                        <span className="nyar-conf-drag-handle nyar-conf-drag-handle--right" />
+                      </>
+                    )}
+                  </div>
                   <div className="nyar-conf-meter-center" />
                 </div>
-                {interval && (
+                {interval ? (
                   <div className="nyar-conf-meter-labels">
                     <span>{formatNyarNumber(interval.low)}</span>
                     <span className="nyar-conf-meter-mid">
                       {parsedValue !== null ? formatNyarNumber(parsedValue) : ''}
                     </span>
                     <span>{formatNyarNumber(interval.high)}</span>
+                  </div>
+                ) : (
+                  <div className="nyar-conf-meter-labels" style={{ justifyContent: 'center' }}>
+                    <span>Dra utåt för bredare spann</span>
                   </div>
                 )}
               </div>
@@ -313,14 +380,14 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
                 className="nyar-step-btn"
                 disabled={isLockedForTeam || tierIndex >= CONFIDENCE_MARGIN_TIERS.length - 1}
                 onClick={() => stepMargin(1)}
-                aria-label="Öka marginal"
+                aria-label="Bredare spann (färre poäng)"
               >
                 <Plus size={15} />
               </button>
             </div>
 
-            {/* 7 kompakta segment direkt under linjen */}
-            <div className="nyar-margin-strip" role="radiogroup" aria-label="Säkerhetsmarginal">
+            {/* 7 rena poäng-segment utan ±XX% brus */}
+            <div className="nyar-margin-strip" role="radiogroup" aria-label="Poängnivå">
               {CONFIDENCE_MARGIN_TIERS.map((tier) => {
                 const active = tier.marginPct === marginPct;
                 return (
@@ -333,10 +400,7 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
                     className={`nyar-margin-seg ${active ? 'nyar-margin-seg--active' : ''}`}
                     onClick={() => setMarginPct(tier.marginPct)}
                   >
-                    <span className="nyar-margin-seg-pct">
-                      {tier.marginPct === 0 ? '0%' : `±${tier.marginPct}`}
-                    </span>
-                    <span className="nyar-margin-seg-pts">{tier.points}p</span>
+                    <span className="nyar-margin-seg-pct">{tier.points}p</span>
                   </button>
                 );
               })}

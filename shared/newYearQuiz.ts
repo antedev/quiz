@@ -97,7 +97,7 @@ export interface NewYearConfidenceQuestion {
   allowNegative?: boolean;
 }
 
-export type NewYearConfidenceStatus = 'answering' | 'locked' | 'revealed';
+export type NewYearConfidenceStatus = 'answering' | 'locked' | 'guesses_revealed' | 'revealed';
 
 export interface ConfidenceSubmission {
   teamId: string;
@@ -114,7 +114,7 @@ export interface ConfidenceTeamResult {
   marginPct: ConfidenceMarginPct;
   low: number;
   high: number;
-  hit: boolean;
+  hit?: boolean;
   points: number;
 }
 
@@ -136,7 +136,7 @@ export interface NewYearConfidenceRoundView {
   /** Endast ifyllt för admin, eller för alla när status === 'revealed'. */
   answer?: number;
   explanation?: string;
-  /** Endast ifyllt när status === 'revealed'. */
+  /** Ifyllt när status === 'guesses_revealed' (utan hit) eller 'revealed' (med hit & poäng). */
   results?: ConfidenceTeamResult[];
 }
 
@@ -199,6 +199,7 @@ export type NewYearAdminAction =
   | { type: 'reset'; keepTeams?: boolean }
   | { type: 'start_confidence_round'; questionId: string; timeLimitSec?: number | null }
   | { type: 'lock_confidence_round' }
+  | { type: 'reveal_confidence_guesses' }
   | { type: 'reveal_confidence_round' }
   | { type: 'close_confidence_round' }
   | {
@@ -213,33 +214,49 @@ export type NewYearAdminAction =
 export interface ConfidenceRevealTimings {
   firstDotMs: number;
   dotStepMs: number;
-  expandAllMs: number;
-  expandDurationMs: number;
+  firstGrowthMs: number;
+  growthStepMs: number;
   answerLineMs: number;
   scorePopMs: number;
 }
 
 /**
- * Gemensam koreografi-tidslinje för TV-reveal och mobilens fördröjda resultatvisning:
- * 1) Alla lags exakta gissningar (prickar) dyker upp en efter en
- * 2) Paus för att läsa av gissningarna -> sedan växer ALLA intervall ut samtidigt
- * 3) Spänningspaus -> dramatisk facitlinje skär igenom alla rader
- * 4) Poäng & träff-glow tänds (och mobilen låser upp resultatet)
+ * Gemensam koreografi-tidslinje för stegvis växande staplar:
+ * - När quizmaster kör 2-stegs reveal ("Visa gissningar" -> paus -> "Avslöja facit"):
+ *   Fas 1 (guesses_revealed): Prickar dyker upp -> staplar växer stegvis (0% -> 5% -> 10% -> ...) och stannar där.
+ *   Fas 2 (revealed): Facitlinjen faller direkt (efter 300 ms) och poängen tänds efter 950 ms!
+ * - Om quizmaster hoppar direkt till "Avslöja facit" utan att först visa gissningarna används hela sekvensen.
  */
-export function getConfidenceRevealTimings(teamCount: number): ConfidenceRevealTimings {
+export function getConfidenceRevealTimings(
+  teamCount: number,
+  maxTierIndex = 6,
+  guessesAlreadyShown = false
+): ConfidenceRevealTimings {
+  if (guessesAlreadyShown) {
+    return {
+      firstDotMs: 0,
+      dotStepMs: 0,
+      firstGrowthMs: 0,
+      growthStepMs: 0,
+      answerLineMs: 250,
+      scorePopMs: 1100,
+    };
+  }
   const count = Math.max(1, teamCount);
   const firstDotMs = 350;
   const dotStepMs = 420;
   const lastDotMs = firstDotMs + (count - 1) * dotStepMs;
-  const expandAllMs = lastDotMs + 1000;
-  const expandDurationMs = 3200;
-  const answerLineMs = expandAllMs + expandDurationMs + 1100;
+  const firstGrowthMs = lastDotMs + 950;
+  const growthStepMs = 950;
+  const tiers = Math.max(0, maxTierIndex);
+  const growthEndMs = firstGrowthMs + tiers * growthStepMs;
+  const answerLineMs = growthEndMs + 1100;
   const scorePopMs = answerLineMs + 850;
   return {
     firstDotMs,
     dotStepMs,
-    expandAllMs,
-    expandDurationMs,
+    firstGrowthMs,
+    growthStepMs,
     answerLineMs,
     scorePopMs,
   };

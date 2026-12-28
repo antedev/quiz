@@ -83,7 +83,16 @@ describe('Nyårsquiz – Intervallgissning (Confidence Interval)', () => {
         manager.submitConfidenceAnswer(t2.teamToken, t2.team.id, 100, 0)
       ).toThrow(/låst/);
 
-      // Avslöja -> poäng delas ut
+      // Steg 1: Visa gissningar (paus före facit) -> inga spoilers & inga poäng utdelade ännu
+      manager.adminAction('2027', { type: 'reveal_confidence_guesses' });
+      const screenGuesses = manager.getSnapshot('screen');
+      expect(screenGuesses.activeConfidenceRound?.status).toBe('guesses_revealed');
+      expect(screenGuesses.activeConfidenceRound?.answer).toBeUndefined();
+      expect(screenGuesses.activeConfidenceRound?.results).toHaveLength(2);
+      expect(screenGuesses.activeConfidenceRound?.results?.[0]?.hit).toBeUndefined();
+      expect(screenGuesses.teams.find((t) => t.id === t1.team.id)?.score).toBe(0);
+
+      // Steg 2: Avslöja facit -> poäng delas ut
       const revealed = manager.adminAction('2027', { type: 'reveal_confidence_round' });
       expect(revealed.activeConfidenceRound?.status).toBe('revealed');
       expect(revealed.activeConfidenceRound?.answer).toBe(100);

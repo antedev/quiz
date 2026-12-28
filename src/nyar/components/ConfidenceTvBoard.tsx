@@ -1,7 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, Lock, RotateCcw, Sparkles, Target } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Clock, Lock, Pause, RotateCcw, Sparkles, Target } from 'lucide-react';
 import {
+  CONFIDENCE_MARGIN_TIERS,
+  computeConfidenceInterval,
   formatNyarNumber,
+  getConfidenceMarginPoints,
   getConfidenceRevealTimings,
   type ConfidenceTeamResult,
   type NewYearConfidenceRoundView,
@@ -19,27 +22,35 @@ interface ScaleBounds {
   ticks: number[];
 }
 
-/**
- * Smart autoskalning av tallinjen med outlier-skydd:
- * Klämmer extrema avvikare snyggt vid kanten med pil så att rimliga gissningar får full upplösning.
- */
-function computeSmartScale(answer: number, results: ConfidenceTeamResult[]): ScaleBounds {
-  const distances = results.map((r) => Math.abs(r.value - answer)).sort((a, b) => a - b);
+function computeSmartScale(
+  answer: number | undefined,
+  results: ConfidenceTeamResult[]
+): ScaleBounds {
+  const values = results.map((r) => r.value).sort((a, b) => a - b);
+  const anchor =
+    answer !== undefined
+      ? answer
+      : values.length > 0
+        ? values[Math.floor(values.length / 2)]!
+        : 100;
+
+  const distances = results.map((r) => Math.abs(r.value - anchor)).sort((a, b) => a - b);
   const medianDist = distances.length > 0 ? distances[Math.floor(distances.length / 2)]! : 0;
-  const baseRadius = Math.max(Math.abs(answer) * 0.35, medianDist * 2.2, 10);
+  const baseRadius = Math.max(Math.abs(anchor) * 0.35, medianDist * 2.2, 10);
   const outlierCutoff = baseRadius * 3.5;
 
-  const corePoints: number[] = [answer];
+  const corePoints: number[] = answer !== undefined ? [answer] : [];
   for (const r of results) {
-    if (Math.abs(r.value - answer) <= outlierCutoff) {
+    if (Math.abs(r.value - anchor) <= outlierCutoff) {
       corePoints.push(r.value, r.low, r.high);
     }
   }
+  if (corePoints.length === 0) corePoints.push(anchor);
 
   let min = Math.min(...corePoints);
   let max = Math.max(...corePoints);
   if (min === max) {
-    const pad = Math.max(Math.abs(answer) * 0.25, 10);
+    const pad = Math.max(Math.abs(anchor) * 0.25, 10);
     min -= pad;
     max += pad;
   } else {
@@ -47,7 +58,7 @@ function computeSmartScale(answer: number, results: ConfidenceTeamResult[]): Sca
     min -= pad;
     max += pad;
   }
-  if (answer >= 0 && results.every((r) => r.low >= 0) && min < 0) {
+  if ((answer === undefined || answer >= 0) && results.every((r) => r.low >= 0) && min < 0) {
     min = 0;
   }
 
@@ -64,15 +75,26 @@ function toPct(value: number, bounds: ScaleBounds): number {
   return Math.max(0, Math.min(100, ((value - bounds.min) / span) * 100));
 }
 
-type RevealStage = 'idle' | 'dots' | 'expanding' | 'answer' | 'scored';
+function getTierIndex(marginPct: number): number {
+  const idx = CONFIDENCE_MARGIN_TIERS.findIndex((t) => t.marginPct === marginPct);
+  return idx === -1 ? 0 : idx;
+}
+
+type RevealStage = 'idle' | 'dots' | 'growing' | 'paused_for_answer' | 'answer' | 'scored';
 
 export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, teams }) => {
   const [now, setNow] = useState(() => Date.now());
   const [replayCount, setReplayCount] = useState(0);
   const [visibleDots, setVisibleDots] = useState(0);
+  const [growthTierIndex, setGrowthTierIndex] = useState(-1);
   const [stage, setStage] = useState<RevealStage>('idle');
+  const prevStatusRef = useRef(round.status);
 
   const results = round.results ?? [];
+  const maxTierIndex = useMemo(
+    () => results.reduce((m, r) => Math.max(m, getTierIndex(r.marginPct)), 0),
+    [results]
+  );
 
   useEffect(() => {
     if (!round.endsAt || round.status !== 'answering') return;
@@ -81,21 +103,39 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
     return () => window.clearInterval(id);
   }, [round.endsAt, round.status]);
 
-  // Koreografi (synkad med getConfidenceRevealTimings så mobilen väntar exakt lika länge):
-  // 1. Alla lags exakta gissningar dyker upp en efter en
-  // 2. Paus -> ALLA lags konfidensintervall växer ut samtidigt (1.5 s)
-  // 3. Spänningspaus -> Dramatisk guld-facitlinje skär ner genom alla rader
-  // 4. Träffar exploderar i grönt + poäng tänds
+  // Stegvis synkroniserad reveal-koreografi:
+  // - Vid 'guesses_revealed': prickar -> 0% -> 5% -> 10% -> ... -> stannar i 'paused_for_answer'!
+  // - Vid 'revealed':
+  //     * Om vi just kom från 'guesses_revealed' (utan replay): behåll alla staplar och släpp ner facitlinjen direkt!
+  //     * Annars (direkt reveal eller "Spela upp igen"): kör hela stegvisa sekvensen -> facitlinje -> poäng.
   useEffect(() => {
-    if (round.status !== 'revealed') {
+    const prevStatus = prevStatusRef.current;
+    prevStatusRef.current = round.status;
+
+    if (round.status !== 'guesses_revealed' && round.status !== 'revealed') {
       setVisibleDots(0);
+      setGrowthTierIndex(-1);
       setStage('idle');
       return;
     }
 
-    const timings = getConfidenceRevealTimings(results.length);
     const timers: number[] = [];
+
+    if (round.status === 'revealed' && prevStatus === 'guesses_revealed' && replayCount === 0) {
+      // Gissningarna & staplarna syns redan — gå direkt till dramatisk facitlinje!
+      setVisibleDots(results.length);
+      setGrowthTierIndex(maxTierIndex);
+      const timings = getConfidenceRevealTimings(results.length, maxTierIndex, true);
+      timers.push(window.setTimeout(() => setStage('answer'), timings.answerLineMs));
+      timers.push(window.setTimeout(() => setStage('scored'), timings.scorePopMs));
+      return () => {
+        for (const t of timers) window.clearTimeout(t);
+      };
+    }
+
+    const timings = getConfidenceRevealTimings(results.length, maxTierIndex, false);
     setVisibleDots(0);
+    setGrowthTierIndex(-1);
     setStage('dots');
 
     for (let i = 0; i < results.length; i++) {
@@ -103,35 +143,60 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
       timers.push(window.setTimeout(() => setVisibleDots(i + 1), at));
     }
 
-    timers.push(window.setTimeout(() => setStage('expanding'), timings.expandAllMs));
-    timers.push(window.setTimeout(() => setStage('answer'), timings.answerLineMs));
-    timers.push(window.setTimeout(() => setStage('scored'), timings.scorePopMs));
+    // Stega upp marginal-taket: 0% -> 5% -> 10% -> ... upp till högsta valda marginalen
+    for (let tierIdx = 0; tierIdx <= maxTierIndex; tierIdx++) {
+      const at = timings.firstGrowthMs + tierIdx * timings.growthStepMs;
+      timers.push(
+        window.setTimeout(() => {
+          setStage('growing');
+          setGrowthTierIndex(tierIdx);
+        }, at)
+      );
+    }
+
+    const afterGrowthMs = timings.firstGrowthMs + maxTierIndex * timings.growthStepMs + 850;
+    if (round.status === 'guesses_revealed') {
+      timers.push(window.setTimeout(() => setStage('paused_for_answer'), afterGrowthMs));
+    } else {
+      timers.push(window.setTimeout(() => setStage('answer'), timings.answerLineMs));
+      timers.push(window.setTimeout(() => setStage('scored'), timings.scorePopMs));
+    }
 
     return () => {
       for (const t of timers) window.clearTimeout(t);
     };
-  }, [round.status, round.revealNonce, results.length, replayCount]);
+  }, [round.status, round.revealNonce, results.length, maxTierIndex, replayCount]);
+
+  // Nollställ replayCount när en ny runda / statusändring sker
+  useEffect(() => {
+    setReplayCount(0);
+  }, [round.questionId, round.revealNonce]);
 
   const answeredSet = useMemo(() => new Set(round.answeredTeamIds), [round.answeredTeamIds]);
   const remainingSec = round.endsAt ? Math.max(0, Math.ceil((round.endsAt - now) / 1000)) : null;
 
+  const isVisualStage = round.status === 'guesses_revealed' || round.status === 'revealed';
   const scale = useMemo(() => {
-    if (round.status !== 'revealed' || round.answer === undefined) return null;
-    return computeSmartScale(round.answer, results);
-  }, [round.status, round.answer, results]);
+    if (!isVisualStage) return null;
+    return computeSmartScale(round.status === 'revealed' ? round.answer : undefined, results);
+  }, [isVisualStage, round.status, round.answer, results]);
 
-  const barsExpanded = stage === 'expanding' || stage === 'answer' || stage === 'scored';
-  const showAnswerLine = stage === 'answer' || stage === 'scored';
-  const showScoreState = stage === 'scored';
+  const showAnswerLine = round.status === 'revealed' && (stage === 'answer' || stage === 'scored');
+  const showScoreState = round.status === 'revealed' && stage === 'scored';
+
+  const currentTier =
+    growthTierIndex >= 0 ? CONFIDENCE_MARGIN_TIERS[growthTierIndex] ?? null : null;
 
   const stageLabel =
     stage === 'dots'
-      ? 'Lagens exakta gissningar...'
-      : stage === 'expanding'
-        ? 'Säkerhetsmarginalerna växer fram...'
-        : stage === 'answer' || stage === 'scored'
-          ? 'Facit avslöjat!'
-          : 'Resultat';
+      ? 'Lagens gissningar...'
+      : stage === 'growing' && currentTier
+        ? `Intervallen växer — nu vid ${currentTier.points} p`
+        : stage === 'paused_for_answer'
+          ? 'Paus före facit — vem ligger rätt?'
+          : stage === 'answer' || stage === 'scored'
+            ? 'Facit avslöjat!'
+            : 'Resultat';
 
   return (
     <div className="nyar-card nyar-card--hero" style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
@@ -147,9 +212,9 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
               Svaren är låsta
             </span>
           )}
-          {round.status === 'revealed' && (
+          {isVisualStage && (
             <span className="nyar-pill nyar-pill--gold">
-              <Sparkles size={14} />
+              {stage === 'paused_for_answer' ? <Pause size={14} /> : <Sparkles size={14} />}
               {stageLabel}
             </span>
           )}
@@ -170,7 +235,7 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
               {remainingSec <= 0 ? 'Tiden ute!' : `${remainingSec} s`}
             </span>
           )}
-          {round.status === 'revealed' && (
+          {isVisualStage && (
             <button
               type="button"
               className="nyar-btn nyar-btn--ghost"
@@ -185,7 +250,7 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
       </div>
 
       <div>
-        <h2 style={{ margin: 0, fontSize: 'clamp(1.4rem, 2.8vw, 2.15rem)', lineHeight: 1.25 }}>
+        <h2 style={{ margin: 0, fontSize: 'clamp(1.4rem, 2.8vw, 2.1rem)', lineHeight: 1.3 }}>
           {round.prompt}
         </h2>
         {round.hint && (
@@ -195,7 +260,7 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
         )}
       </div>
 
-      {round.status !== 'revealed' ? (
+      {!isVisualStage ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           <div style={{ fontSize: '0.92rem', color: 'var(--nyar-text-muted)' }}>
             {round.answeredTeamIds.length} av {teams.length} lag har svarat
@@ -233,32 +298,50 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
               Inga lag skickade in svar på den här frågan.
             </div>
           ) : (
-            scale &&
-            round.answer !== undefined && (
+            scale && (
               <div className={`nyar-axis-board ${showAnswerLine ? 'nyar-axis-board--revealed' : ''}`}>
                 {/* Dramatisk facit-linje som skär vertikalt genom alla lag */}
-                <div
-                  className={`nyar-answer-line ${showAnswerLine ? 'nyar-answer-line--visible' : ''}`}
-                  style={{ left: `${toPct(round.answer, scale)}%` }}
-                >
-                  <div className="nyar-answer-badge">
-                    ★ FACIT: {formatNyarNumber(round.answer)} {round.unit}
+                {round.status === 'revealed' && round.answer !== undefined && (
+                  <div
+                    className={`nyar-answer-line ${showAnswerLine ? 'nyar-answer-line--visible' : ''}`}
+                    style={{ left: `${toPct(round.answer, scale)}%` }}
+                  >
+                    <div className="nyar-answer-badge">
+                      ★ FACIT: {formatNyarNumber(round.answer)} {round.unit}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* En rad per lag */}
                 <div className="nyar-axis-rows">
                   {results.map((r, idx) => {
                     const dotVisible = idx < visibleDots;
+                    const teamTierIdx = getTierIndex(r.marginPct);
+                    const hasLockedIn = growthTierIndex >= teamTierIdx;
+                    const effectiveTierIdx =
+                      growthTierIndex < 0 ? -1 : Math.min(teamTierIdx, growthTierIndex);
+                    const effectiveMargin =
+                      effectiveTierIdx >= 0
+                        ? CONFIDENCE_MARGIN_TIERS[effectiveTierIdx]!.marginPct
+                        : 0;
+                    const liveInterval =
+                      effectiveTierIdx >= 0
+                        ? computeConfidenceInterval(r.value, effectiveMargin, {
+                            allowNegative: round.allowNegative,
+                          })
+                        : { low: r.value, high: r.value, marginPct: 0 as const, points: 15 };
+
                     const isOutlierLow = r.value < scale.min;
                     const isOutlierHigh = r.value > scale.max;
                     const isOutlier = isOutlierLow || isOutlierHigh;
 
                     const dotPct = toPct(r.value, scale);
-                    const lowPct = toPct(r.low, scale);
-                    const highPct = toPct(r.high, scale);
-                    const barLeft = barsExpanded ? lowPct : dotPct;
-                    const barWidth = barsExpanded ? Math.max(1.2, highPct - lowPct) : 0;
+                    const lowPct = toPct(liveInterval.low, scale);
+                    const highPct = toPct(liveInterval.high, scale);
+                    const barActive = effectiveTierIdx >= 0 && effectiveMargin > 0;
+                    const barLeft = barActive ? lowPct : dotPct;
+                    const barWidth = barActive ? Math.max(1.2, highPct - lowPct) : 0;
+                    const teamTargetPts = getConfidenceMarginPoints(r.marginPct);
 
                     return (
                       <div
@@ -267,7 +350,7 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
                           'nyar-axis-row',
                           dotVisible ? 'nyar-axis-row--visible' : '',
                           showScoreState && r.hit ? 'nyar-axis-row--hit' : '',
-                          showScoreState && !r.hit ? 'nyar-axis-row--miss' : '',
+                          showScoreState && r.hit === false ? 'nyar-axis-row--miss' : '',
                         ]
                           .filter(Boolean)
                           .join(' ')}
@@ -286,20 +369,22 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
                                 gissade <strong style={{ color: '#fff', fontSize: '1.04rem' }}>{formatNyarNumber(r.value)}</strong>
                               </span>
                             )}
-                            {barsExpanded && (
+                            {hasLockedIn && (
                               <span
                                 className="nyar-pill"
                                 style={{
-                                  padding: '0.18rem 0.6rem',
-                                  fontSize: '0.8rem',
+                                  padding: '0.18rem 0.65rem',
+                                  fontSize: '0.82rem',
                                   borderColor: r.teamColor,
-                                  background: `${r.teamColor}26`,
+                                  background: `${r.teamColor}28`,
                                   color: '#ffffff',
                                 }}
                               >
-                                {r.marginPct === 0
-                                  ? 'Exakt (15 p)'
-                                  : `±${r.marginPct}% · ${formatNyarNumber(r.low)} – ${formatNyarNumber(r.high)}`}
+                                <Lock size={12} />
+                                {teamTargetPts} p
+                                {r.marginPct > 0
+                                  ? ` · ${formatNyarNumber(r.low)} – ${formatNyarNumber(r.high)}`
+                                  : ' · Exakt'}
                               </span>
                             )}
                           </div>
@@ -315,16 +400,16 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
                         </div>
 
                         <div className="nyar-axis-track">
-                          {/* Utsträckt, starkt lysande konfidensintervall */}
+                          {/* Stegvis växande konfidensintervall */}
                           {!isOutlier && (
                             <div
-                              className="nyar-axis-bar"
+                              className={`nyar-axis-bar ${hasLockedIn ? 'nyar-axis-bar--locked' : ''}`}
                               style={{
                                 left: `${barLeft}%`,
                                 width: `${barWidth}%`,
                                 background: r.teamColor,
-                                boxShadow: barsExpanded ? `0 0 18px ${r.teamColor}aa` : 'none',
-                                opacity: barsExpanded ? 0.9 : 0,
+                                boxShadow: barActive ? `0 0 18px ${r.teamColor}aa` : 'none',
+                                opacity: barActive ? 0.92 : 0,
                               }}
                             />
                           )}
@@ -349,8 +434,8 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
                               style={{ borderColor: r.teamColor }}
                             >
                               {isOutlierLow
-                                ? `← ${formatNyarNumber(r.value)} (${formatNyarNumber(r.low)}–${formatNyarNumber(r.high)})`
-                                : `${formatNyarNumber(r.value)} (${formatNyarNumber(r.low)}–${formatNyarNumber(r.high)}) →`}
+                                ? `← ${formatNyarNumber(r.value)}`
+                                : `${formatNyarNumber(r.value)} →`}
                             </div>
                           )}
                         </div>
