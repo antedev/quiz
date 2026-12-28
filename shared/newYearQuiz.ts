@@ -232,9 +232,9 @@ export function getConfidenceRevealTimings(teamCount: number): ConfidenceRevealT
   const dotStepMs = 420;
   const lastDotMs = firstDotMs + (count - 1) * dotStepMs;
   const expandAllMs = lastDotMs + 1000;
-  const expandDurationMs = 1500;
-  const answerLineMs = expandAllMs + expandDurationMs + 1150;
-  const scorePopMs = answerLineMs + 750;
+  const expandDurationMs = 3200;
+  const answerLineMs = expandAllMs + expandDurationMs + 1100;
+  const scorePopMs = answerLineMs + 850;
   return {
     firstDotMs,
     dotStepMs,
