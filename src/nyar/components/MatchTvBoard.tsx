@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, Link2, Lock, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, Clock } from 'lucide-react';
 import type { NewYearMatchRoundView, NewYearTeam } from '../../../shared/newYearQuiz.ts';
 
 interface MatchTvBoardProps {
@@ -11,7 +11,6 @@ export const MatchTvBoard: React.FC<MatchTvBoardProps> = ({ round, teams }) => {
   const [now, setNow] = useState(() => Date.now());
   const [revealedCount, setRevealedCount] = useState(0);
   const [showSummary, setShowSummary] = useState(false);
-  const [replayCount, setReplayCount] = useState(0);
 
   const pairs = round.solutionPairs ?? [];
   const results = round.results ?? [];
@@ -45,69 +44,45 @@ export const MatchTvBoard: React.FC<MatchTvBoardProps> = ({ round, teams }) => {
     return () => {
       for (const t of timers) window.clearTimeout(t);
     };
-  }, [round.status, round.revealNonce, pairs.length, replayCount]);
-
-  useEffect(() => {
-    setReplayCount(0);
-  }, [round.setId, round.revealNonce]);
+  }, [round.status, round.revealNonce, pairs.length]);
 
   const answeredSet = useMemo(() => new Set(round.answeredTeamIds), [round.answeredTeamIds]);
   const remainingSec = round.endsAt ? Math.max(0, Math.ceil((round.endsAt - now) / 1000)) : null;
 
   return (
-    <div className="nyar-card nyar-card--hero" style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <span className="nyar-pill nyar-pill--gold">
-            <Link2 size={15} />
-            Para ihop · 2 p/par (+2 p full pott)
-          </span>
+    <div className="nyar-card nyar-card--hero nyar-tv-board">
+      <div className="nyar-tv-board-head">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+          <span className="nyar-tv-eyebrow">PARA IHOP · 2 P/PAR (+2 P FULL POTT)</span>
           {round.status === 'locked' && (
-            <span className="nyar-pill">
-              <Lock size={14} />
-              Svaren är låsta
-            </span>
+            <span className="nyar-tv-status-text">Svaren är låsta</span>
           )}
           {round.status === 'revealed' && (
-            <span className="nyar-pill nyar-pill--gold">
-              <Sparkles size={14} />
-              {showSummary ? 'Alla par avslöjade!' : `Avslöjar par ${Math.min(revealedCount + 1, pairs.length)} av ${pairs.length}...`}
+            <span className="nyar-tv-status-text" style={{ color: 'var(--nyar-gold-soft)' }}>
+              {showSummary ? 'Alla par avslöjade' : `Par ${Math.min(revealedCount + 1, pairs.length)} av ${pairs.length}`}
             </span>
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          {remainingSec !== null && round.status === 'answering' && (
-            <span
-              className="nyar-pill"
-              style={{
-                fontSize: '1.05rem',
-                padding: '0.4rem 0.9rem',
-                borderColor: remainingSec <= 10 ? 'rgba(255, 77, 121, 0.8)' : undefined,
-                color: remainingSec <= 10 ? '#ffd6e0' : 'var(--nyar-gold-soft)',
-              }}
-            >
-              <Clock size={16} />
-              {remainingSec <= 0 ? 'Tiden ute!' : `${remainingSec} s`}
-            </span>
-          )}
-          {round.status === 'revealed' && (
-            <button
-              type="button"
-              className="nyar-btn nyar-btn--ghost"
-              style={{ fontSize: '0.82rem', padding: '0.35rem 0.65rem' }}
-              onClick={() => setReplayCount((c) => c + 1)}
-            >
-              <RotateCcw size={14} />
-              Spela upp igen
-            </button>
-          )}
-        </div>
+        {remainingSec !== null && round.status === 'answering' && (
+          <div
+            className="nyar-tv-timer"
+            style={{
+              borderColor: remainingSec <= 10 ? 'rgba(255, 77, 121, 0.8)' : undefined,
+              color: remainingSec <= 10 ? '#ffd6e0' : 'var(--nyar-gold-soft)',
+            }}
+          >
+            <Clock size={18} />
+            {remainingSec <= 0 ? 'Tiden ute!' : `${remainingSec} s`}
+          </div>
+        )}
       </div>
 
       <div>
-        <h2 style={{ margin: 0, fontSize: 'clamp(1.4rem, 2.6vw, 2rem)' }}>{round.title}</h2>
-        <p className="nyar-subtitle" style={{ marginTop: '0.3rem' }}>{round.subtitle}</p>
+        <h2 className="nyar-tv-question-title">{round.title}</h2>
+        {round.subtitle && (
+          <p className="nyar-subtitle" style={{ marginTop: '0.2rem', fontSize: '0.96rem' }}>{round.subtitle}</p>
+        )}
       </div>
 
       {round.status !== 'revealed' ? (

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock, Lock, Pause, RotateCcw, Sparkles, Target } from 'lucide-react';
+import { Check, Clock, Lock } from 'lucide-react';
 import {
   CONFIDENCE_MARGIN_TIERS,
   computeConfidenceInterval,
@@ -84,11 +84,11 @@ type RevealStage = 'idle' | 'dots' | 'growing' | 'paused_for_answer' | 'answer' 
 
 export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, teams }) => {
   const [now, setNow] = useState(() => Date.now());
-  const [replayCount, setReplayCount] = useState(0);
   const [visibleDots, setVisibleDots] = useState(0);
   const [growthTierIndex, setGrowthTierIndex] = useState(-1);
   const [stage, setStage] = useState<RevealStage>('idle');
   const prevStatusRef = useRef(round.status);
+  const prevRevealNonceRef = useRef(round.revealNonce);
 
   const results = round.results ?? [];
   const maxTierIndex = useMemo(
@@ -110,7 +110,9 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
   //     * Annars (direkt reveal eller "Spela upp igen"): kör hela stegvisa sekvensen -> facitlinje -> poäng.
   useEffect(() => {
     const prevStatus = prevStatusRef.current;
+    const prevNonce = prevRevealNonceRef.current;
     prevStatusRef.current = round.status;
+    prevRevealNonceRef.current = round.revealNonce;
 
     if (round.status !== 'guesses_revealed' && round.status !== 'revealed') {
       setVisibleDots(0);
@@ -121,7 +123,7 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
 
     const timers: number[] = [];
 
-    if (round.status === 'revealed' && prevStatus === 'guesses_revealed' && replayCount === 0) {
+    if (round.status === 'revealed' && prevStatus === 'guesses_revealed' && round.revealNonce !== prevNonce) {
       // Gissningarna & staplarna syns redan — gå direkt till dramatisk facitlinje!
       setVisibleDots(results.length);
       setGrowthTierIndex(maxTierIndex);
@@ -165,12 +167,7 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
     return () => {
       for (const t of timers) window.clearTimeout(t);
     };
-  }, [round.status, round.revealNonce, results.length, maxTierIndex, replayCount]);
-
-  // Nollställ replayCount när en ny runda / statusändring sker
-  useEffect(() => {
-    setReplayCount(0);
-  }, [round.questionId, round.revealNonce]);
+  }, [round.status, round.revealNonce, results.length, maxTierIndex]);
 
   const answeredSet = useMemo(() => new Set(round.answeredTeamIds), [round.answeredTeamIds]);
   const remainingSec = round.endsAt ? Math.max(0, Math.ceil((round.endsAt - now) / 1000)) : null;
@@ -199,62 +196,38 @@ export const ConfidenceTvBoard: React.FC<ConfidenceTvBoardProps> = ({ round, tea
             : 'Resultat';
 
   return (
-    <div className="nyar-card nyar-card--hero" style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <span className="nyar-pill nyar-pill--gold">
-            <Target size={15} />
-            Intervallgissning · {round.unit}
-          </span>
+    <div className="nyar-card nyar-card--hero nyar-tv-board">
+      <div className="nyar-tv-board-head">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+          <span className="nyar-tv-eyebrow">INTERVALLGISSNING · {round.unit.toUpperCase()}</span>
           {round.status === 'locked' && (
-            <span className="nyar-pill">
-              <Lock size={14} />
-              Svaren är låsta
-            </span>
+            <span className="nyar-tv-status-text">Svaren är låsta</span>
           )}
           {isVisualStage && (
-            <span className="nyar-pill nyar-pill--gold">
-              {stage === 'paused_for_answer' ? <Pause size={14} /> : <Sparkles size={14} />}
+            <span className="nyar-tv-status-text" style={{ color: 'var(--nyar-gold-soft)' }}>
               {stageLabel}
             </span>
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          {remainingSec !== null && round.status === 'answering' && (
-            <span
-              className="nyar-pill"
-              style={{
-                fontSize: '1.05rem',
-                padding: '0.4rem 0.9rem',
-                borderColor: remainingSec <= 10 ? 'rgba(255, 77, 121, 0.8)' : undefined,
-                color: remainingSec <= 10 ? '#ffd6e0' : 'var(--nyar-gold-soft)',
-              }}
-            >
-              <Clock size={16} />
-              {remainingSec <= 0 ? 'Tiden ute!' : `${remainingSec} s`}
-            </span>
-          )}
-          {isVisualStage && (
-            <button
-              type="button"
-              className="nyar-btn nyar-btn--ghost"
-              style={{ fontSize: '0.82rem', padding: '0.35rem 0.65rem' }}
-              onClick={() => setReplayCount((c) => c + 1)}
-            >
-              <RotateCcw size={14} />
-              Spela upp igen
-            </button>
-          )}
-        </div>
+        {remainingSec !== null && round.status === 'answering' && (
+          <div
+            className="nyar-tv-timer"
+            style={{
+              borderColor: remainingSec <= 10 ? 'rgba(255, 77, 121, 0.8)' : undefined,
+              color: remainingSec <= 10 ? '#ffd6e0' : 'var(--nyar-gold-soft)',
+            }}
+          >
+            <Clock size={18} />
+            {remainingSec <= 0 ? 'Tiden ute!' : `${remainingSec} s`}
+          </div>
+        )}
       </div>
 
       <div>
-        <h2 style={{ margin: 0, fontSize: 'clamp(1.4rem, 2.8vw, 2.1rem)', lineHeight: 1.3 }}>
-          {round.prompt}
-        </h2>
+        <h2 className="nyar-tv-question-title">{round.prompt}</h2>
         {round.hint && (
-          <p className="nyar-subtitle" style={{ fontSize: '1rem', marginTop: '0.35rem' }}>
+          <p className="nyar-subtitle" style={{ fontSize: '0.96rem', marginTop: '0.25rem' }}>
             {round.hint}
           </p>
         )}

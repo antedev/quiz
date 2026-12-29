@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Megaphone, Sparkles, Trophy, Users } from 'lucide-react';
-import type { NewYearPhase } from '../../../shared/newYearQuiz.ts';
+import { Megaphone, Trophy } from 'lucide-react';
 import {
   generateJoinQrDataUrl,
   getNyarUrl,
@@ -10,21 +9,25 @@ import { ConfidenceTvBoard } from '../components/ConfidenceTvBoard.tsx';
 import { PortraitTvBoard } from '../components/PortraitTvBoard.tsx';
 import { MatchTvBoard } from '../components/MatchTvBoard.tsx';
 
-const PHASE_LABELS: Record<NewYearPhase, string> = {
-  lobby: 'Lobby — Scanna QR-koden för att gå med',
-  active: 'Pågår',
-  paused: 'Paus',
-  finished: 'Slutresultat',
-};
-
 export const TvView: React.FC = () => {
   const { snapshot, connected, error } = useNewYearSession('screen');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [now, setNow] = useState(() => Date.now());
   const joinUrl = useMemo(() => getNyarUrl('team'), []);
+  const joinDisplayUrl = useMemo(() => {
+    try {
+      const u = new URL(joinUrl);
+      return `${u.host}${u.pathname}`;
+    } catch {
+      return joinUrl;
+    }
+  }, [joinUrl]);
 
   const activeRound = snapshot?.activeConfidenceRound ?? null;
+  const activePortrait = snapshot?.activePortraitRound ?? null;
   const activeMatch = snapshot?.activeMatchRound ?? null;
+  const hasActiveActivity = Boolean(activeRound || activePortrait || activeMatch);
+
   const pendingRevealAt =
     activeRound?.status === 'revealed'
       ? activeRound.revealAnswerAt
@@ -80,31 +83,164 @@ export const TvView: React.FC = () => {
       .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
   }, [snapshot, activeRound, activeMatch, pendingRevealAt, now]);
 
-  return (
-    <div className="nyar-main">
-      <div className="nyar-card nyar-card--hero" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
-            <span className="nyar-pill nyar-pill--gold">
-              <Sparkles size={14} />
-              {snapshot ? PHASE_LABELS[snapshot.phase] : 'Ansluter...'}
-            </span>
-            <span className="nyar-pill">
-              <span className={`nyar-dot ${connected ? 'nyar-dot--online' : ''}`} />
-              {connected ? 'Live-synk aktiv' : 'Återansluter...'}
-            </span>
-          </div>
-          <h1 className="nyar-title">{snapshot?.title ?? 'Nyårsquiz 2026'}</h1>
-          {snapshot?.subtitle && <p className="nyar-subtitle">{snapshot.subtitle}</p>}
-        </div>
+  const topScore = Math.max(1, sortedTeams[0]?.score ?? 1);
+  const leaderScore = sortedTeams[0]?.score ?? 0;
 
-        <div className="nyar-pill" style={{ fontSize: '0.95rem', padding: '0.5rem 0.9rem' }}>
-          <Users size={16} />
-          {snapshot?.teams.length ?? 0} lag anslutna
+  // ---------------------------------------------------------------------------
+  // 1. AKTIV FRÅGA — tar hela TV-skärmen utan distraktioner
+  // ---------------------------------------------------------------------------
+  if (hasActiveActivity && snapshot) {
+    return (
+      <div className="nyar-tv-shell">
+        {!connected && (
+          <div className="nyar-tv-reconnect">Återansluter till servern...</div>
+        )}
+
+        {snapshot.announcement && (
+          <div className="nyar-announcement" style={{ fontSize: '1.05rem', padding: '0.65rem 1rem' }}>
+            <Megaphone size={20} style={{ flexShrink: 0, color: 'var(--nyar-gold)' }} />
+            <span>{snapshot.announcement.text}</span>
+          </div>
+        )}
+
+        {error && <div className="nyar-error">{error}</div>}
+
+        {activeRound && (
+          <ConfidenceTvBoard round={activeRound} teams={snapshot.teams} />
+        )}
+        {activePortrait && (
+          <PortraitTvBoard round={activePortrait} teams={snapshot.teams} />
+        )}
+        {activeMatch && (
+          <MatchTvBoard round={activeMatch} teams={snapshot.teams} />
+        )}
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. LOBBY — QR + anslutna lag över full bredd (inspirerat av LiveBigScreenView)
+  // ---------------------------------------------------------------------------
+  if (!snapshot || snapshot.phase === 'lobby') {
+    return (
+      <div className="nyar-tv-shell">
+        {!connected && (
+          <div className="nyar-tv-reconnect">Återansluter till servern...</div>
+        )}
+
+        <header className="nyar-tv-header">
+          <div>
+            <div className="nyar-tv-eyebrow">NYÅRSQUIZ · ANSLUT LAG</div>
+            <h1 className="nyar-title" style={{ fontSize: 'clamp(1.8rem, 3.2vw, 2.75rem)' }}>
+              {snapshot?.title ?? 'Nyårsquiz 2026'}
+            </h1>
+            {snapshot?.subtitle && (
+              <p className="nyar-subtitle" style={{ fontSize: '1.05rem', marginTop: '0.2rem' }}>
+                {snapshot.subtitle}
+              </p>
+            )}
+          </div>
+        </header>
+
+        {snapshot?.announcement && (
+          <div className="nyar-announcement" style={{ fontSize: '1.1rem' }}>
+            <Megaphone size={20} style={{ flexShrink: 0, color: 'var(--nyar-gold)' }} />
+            <span>{snapshot.announcement.text}</span>
+          </div>
+        )}
+
+        {error && <div className="nyar-error">{error}</div>}
+
+        <div className="nyar-tv-lobby-grid">
+          <div className="nyar-tv-qr-card">
+            {qrDataUrl ? (
+              <img src={qrDataUrl} alt="QR-kod till Nyårsquiz" className="nyar-tv-qr-img" />
+            ) : (
+              <div className="nyar-tv-qr-placeholder">Skapar QR-kod...</div>
+            )}
+            <div style={{ textAlign: 'center' }}>
+              <div className="nyar-tv-qr-label">SCANNA ELLER GÅ TILL</div>
+              <div className="nyar-tv-qr-url">{joinDisplayUrl}</div>
+            </div>
+          </div>
+
+          <div className="nyar-card nyar-tv-lobby-teams">
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '1rem' }}>
+              <h2 style={{ margin: 0, fontSize: '1.35rem', color: '#ffffff' }}>
+                Anslutna lag
+              </h2>
+              <span style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--nyar-gold-soft)' }}>
+                {sortedTeams.length} {sortedTeams.length === 1 ? 'lag' : 'lag'}
+              </span>
+            </div>
+
+            {sortedTeams.length === 0 ? (
+              <div className="nyar-tv-empty">
+                Väntar på att första laget ansluter med mobilen...
+              </div>
+            ) : (
+              <div className="nyar-tv-lobby-team-grid">
+                {sortedTeams.map((team) => (
+                  <div
+                    key={team.id}
+                    className="nyar-tv-lobby-team-card"
+                    style={{ borderColor: `${team.color}66` }}
+                  >
+                    <span
+                      className="nyar-team-swatch"
+                      style={{
+                        width: 16,
+                        height: 16,
+                        background: team.color,
+                        boxShadow: `0 0 12px ${team.color}99`,
+                      }}
+                    />
+                    <span style={{ fontWeight: 800, fontSize: '1.2rem', color: '#ffffff' }}>
+                      {team.name}
+                    </span>
+                    {team.score > 0 && (
+                      <span style={{ marginLeft: 'auto', fontWeight: 800, color: 'var(--nyar-gold-soft)' }}>
+                        {team.score} p
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
+    );
+  }
 
-      {snapshot?.announcement && (
+  // ---------------------------------------------------------------------------
+  // 3. STÄLLNING MELLAN FRÅGOR / PAUS / SLUTRESULTAT (musikquiz-stil)
+  // ---------------------------------------------------------------------------
+  const isFinished = snapshot.phase === 'finished';
+  const isPaused = snapshot.phase === 'paused';
+  const eyebrow = isFinished
+    ? 'SLUTRESULTAT · NYÅRSQUIZ 2026'
+    : isPaused
+      ? 'PAUS · AKTUELL STÄLLNING'
+      : 'AKTUELL STÄLLNING';
+
+  return (
+    <div className="nyar-tv-shell">
+      {!connected && (
+        <div className="nyar-tv-reconnect">Återansluter till servern...</div>
+      )}
+
+      <header className="nyar-tv-header">
+        <div>
+          <div className="nyar-tv-eyebrow">{eyebrow}</div>
+          <h1 className="nyar-title" style={{ fontSize: 'clamp(1.9rem, 3.4vw, 2.9rem)', display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+            {isFinished && <Trophy size={34} style={{ color: 'var(--nyar-gold)', flexShrink: 0 }} />}
+            {isFinished ? (sortedTeams[0] ? `${sortedTeams[0].name} vinner!` : 'Slutresultat') : snapshot.title}
+          </h1>
+        </div>
+      </header>
+
+      {snapshot.announcement && (
         <div className="nyar-announcement" style={{ fontSize: '1.15rem' }}>
           <Megaphone size={22} style={{ flexShrink: 0, color: 'var(--nyar-gold)' }} />
           <span>{snapshot.announcement.text}</span>
@@ -113,93 +249,64 @@ export const TvView: React.FC = () => {
 
       {error && <div className="nyar-error">{error}</div>}
 
-      {snapshot?.activeConfidenceRound && (
-        <ConfidenceTvBoard
-          round={snapshot.activeConfidenceRound}
-          teams={snapshot.teams}
-        />
-      )}
+      <div className="nyar-tv-standings">
+        {sortedTeams.length === 0 ? (
+          <div className="nyar-tv-empty">Inga lag anslutna ännu.</div>
+        ) : (
+          sortedTeams.map((team, idx) => {
+            const rank = idx + 1;
+            const pct = team.score > 0 ? Math.max(10, Math.round((team.score / topScore) * 100)) : 4;
+            const gap = leaderScore - team.score;
+            const isLeader = rank === 1 && team.score > 0;
 
-      {snapshot?.activePortraitRound && (
-        <PortraitTvBoard
-          round={snapshot.activePortraitRound}
-          teams={snapshot.teams}
-        />
-      )}
-
-      {snapshot?.activeMatchRound && (
-        <MatchTvBoard
-          round={snapshot.activeMatchRound}
-          teams={snapshot.teams}
-        />
-      )}
-
-      <div className="nyar-grid-2">
-        <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '0.9rem' }}>
-          <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Gå med på mobilen</h2>
-          {qrDataUrl ? (
-            <div className="nyar-qr-box">
-              <img src={qrDataUrl} alt="QR-kod till Nyårsquiz" width={210} height={210} />
-            </div>
-          ) : (
-            <div style={{ width: 210, height: 210, display: 'grid', placeItems: 'center', color: 'var(--nyar-text-muted)' }}>
-              Skapar QR-kod...
-            </div>
-          )}
-          <div style={{ fontSize: '0.92rem', color: 'var(--nyar-gold-soft)', fontFamily: 'monospace', wordBreak: 'break-all' }}>
-            {joinUrl}
-          </div>
-          <p className="nyar-subtitle" style={{ fontSize: '0.88rem', margin: 0 }}>
-            Öppna länken eller scanna koden med en mobil per lag.
-          </p>
-        </div>
-
-        <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0, fontSize: '1.2rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Trophy size={18} style={{ color: 'var(--nyar-gold)' }} />
-              Lag & Poäng
-            </h2>
-          </div>
-
-          {sortedTeams.length === 0 ? (
-            <div
-              style={{
-                flex: 1,
-                display: 'grid',
-                placeItems: 'center',
-                padding: '2rem 1rem',
-                borderRadius: '12px',
-                border: '1px dashed var(--nyar-border)',
-                color: 'var(--nyar-text-muted)',
-              }}
-            >
-              Inga lag ännu — väntar på att första laget ansluter!
-            </div>
-          ) : (
-            <div className="nyar-team-list">
-              {sortedTeams.map((team, idx) => (
-                <div key={team.id} className="nyar-team-row">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                    <span style={{ width: '1.4rem', color: 'var(--nyar-text-muted)', fontWeight: 700 }}>
-                      #{idx + 1}
-                    </span>
-                    <span className="nyar-team-swatch" style={{ background: team.color }} />
-                    <span style={{ fontWeight: 700, fontSize: '1.05rem' }}>{team.name}</span>
+            return (
+              <div
+                key={team.id}
+                className={`nyar-tv-standing-row ${isLeader ? 'nyar-tv-standing-row--leader' : ''}`}
+              >
+                <div
+                  className="nyar-tv-standing-fill"
+                  style={{
+                    width: `${pct}%`,
+                    background: `${team.color}38`,
+                  }}
+                />
+                <div className="nyar-tv-standing-content">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', minWidth: 0 }}>
                     <span
-                      className={`nyar-dot ${team.connected ? 'nyar-dot--online' : ''}`}
-                      title={team.connected ? 'Online' : 'Inte aktiv just nu'}
+                      className="nyar-tv-standing-rank"
+                      style={{ color: rank === 1 ? '#fbbf24' : rank === 2 ? '#e2e8f0' : rank === 3 ? '#fdba74' : '#94a3b8' }}
+                    >
+                      #{rank}
+                    </span>
+                    <span
+                      className="nyar-team-swatch"
+                      style={{
+                        width: 16,
+                        height: 16,
+                        background: team.color,
+                        boxShadow: `0 0 12px ${team.color}aa`,
+                      }}
                     />
+                    <span className="nyar-tv-standing-name">{team.name}</span>
                   </div>
-                  <span className="nyar-pill nyar-pill--gold" style={{ fontSize: '0.95rem' }}>
-                    {team.score} p
-                  </span>
+
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '1.1rem', flexShrink: 0 }}>
+                    {rank > 1 && gap > 0 && (
+                      <span className="nyar-tv-standing-gap">−{gap} p</span>
+                    )}
+                    <span className="nyar-tv-standing-score">{team.score} p</span>
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+              </div>
+            );
+          })
+        )}
       </div>
+
+      <footer className="nyar-tv-footer">
+        <span>Gå med på mobilen: <strong>{joinDisplayUrl}</strong></span>
+      </footer>
     </div>
   );
 };

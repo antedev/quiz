@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Check, Image as ImageIcon, Lock, Sparkles, X } from 'lucide-react';
+import { Check, Lock, X } from 'lucide-react';
 import {
   PORTRAIT_STEPS,
   getPortraitStepPoints,
@@ -35,16 +35,12 @@ export const PortraitTvBoard: React.FC<PortraitTvBoardProps> = ({ round, teams }
   }, [round.results]);
 
   return (
-    <div className="nyar-card nyar-card--hero" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <span className="nyar-pill nyar-pill--gold">
-            <ImageIcon size={15} />
-            Porträtt-klarnaren · 2026
-          </span>
+    <div className="nyar-card nyar-card--hero nyar-tv-board">
+      <div className="nyar-tv-board-head">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+          <span className="nyar-tv-eyebrow">PORTRÄTT-KLARNAREN · 2026</span>
           {isRevealed && (
-            <span className="nyar-pill nyar-pill--gold">
-              <Sparkles size={14} />
+            <span className="nyar-tv-status-text" style={{ color: 'var(--nyar-gold-soft)' }}>
               Facit avslöjat
             </span>
           )}

@@ -13,7 +13,7 @@ interface NewYearAppProps {
 }
 
 export const NewYearApp: React.FC<NewYearAppProps> = ({ route, onNavigate, onExit }) => {
-  const showTopbar = route.view !== 'team';
+  const showTopbar = route.view === 'admin';
 
   return (
     <div className="nyar-root">
@@ -36,7 +36,7 @@ export const NewYearApp: React.FC<NewYearAppProps> = ({ route, onNavigate, onExi
             </button>
             <button
               type="button"
-              className={`nyar-btn ${route.view === 'tv' ? 'nyar-btn--primary' : 'nyar-btn--ghost'}`}
+              className="nyar-btn nyar-btn--ghost"
               style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
               onClick={() => onNavigate('/nyar/tv')}
             >
@@ -45,7 +45,7 @@ export const NewYearApp: React.FC<NewYearAppProps> = ({ route, onNavigate, onExi
             </button>
             <button
               type="button"
-              className={`nyar-btn ${route.view === 'admin' ? 'nyar-btn--primary' : 'nyar-btn--ghost'}`}
+              className="nyar-btn nyar-btn--primary"
               style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
               onClick={() => onNavigate('/nyar/admin')}
             >
