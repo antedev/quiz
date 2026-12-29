@@ -87,6 +87,7 @@ interface StoredPortraitRound {
   name: string;
   aliases: string[];
   lifespan: string;
+  memorialLabel?: string;
   imageUrl: string;
   clues: [string, string, string];
   summary: string;
@@ -177,6 +178,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Dolly Parton',
     aliases: ['Dolly', 'Parton'],
     lifespan: '1946–2026',
+    memorialLabel: 'In Memoriam',
     imageUrl: `${WIKI_THUMB_BASE}d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg${WIKI_THUMB_QS}`,
     clues: [
       'Född 1946 i en stor syskonskara på landsbygden i Tennessee, USA',
@@ -191,6 +193,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Clint Eastwood',
     aliases: ['Eastwood', 'Clintan'],
     lifespan: '1930–2026',
+    memorialLabel: 'In Memoriam',
     imageUrl: `${WIKI_THUMB_BASE}7/7e/Clint_Eastwood_at_2010_New_York_Film_Festival.jpg/500px-Clint_Eastwood_at_2010_New_York_Film_Festival.jpg${WIKI_THUMB_QS}`,
     clues: [
       'Född 1930 i San Francisco — blev på 1980-talet borgmästare i den lilla staden Carmel',
@@ -205,6 +208,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Chuck Norris',
     aliases: ['Norris', 'Carlos Ray Norris'],
     lifespan: '1940–2026',
+    memorialLabel: 'In Memoriam',
     imageUrl: `${WIKI_THUMB_BASE}d/d6/Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg/500px-Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg${WIKI_THUMB_QS}`,
     clues: [
       'Född 1940 i Oklahoma — tjänstgjorde i amerikanska flygvapnet i Sydkorea där han började träna kampsport',
@@ -219,6 +223,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Harald V av Norge',
     aliases: ['Harald V', 'Kung Harald', 'Kong Harald', 'Harald', 'Harald 5', 'Kung Harald V'],
     lifespan: '1937–2026',
+    memorialLabel: 'In Memoriam',
     imageUrl: `${WIKI_THUMB_BASE}d/d1/Harald_V_of_Norway_in_Slovenia_in_2011_%28crop%29.jpg/500px-Harald_V_of_Norway_in_Slovenia_in_2011_%28crop%29.jpg${WIKI_THUMB_QS}`,
     clues: [
       'Född 1937 — tävlade i segling i tre olika olympiska spel (1964, 1968 och 1972)',
@@ -233,6 +238,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Michael Caine',
     aliases: ['Caine', 'Sir Michael Caine'],
     lifespan: '1933–2026',
+    memorialLabel: 'In Memoriam',
     imageUrl: `${WIKI_UPLOAD_BASE}f/f4/Sir_Michael_Caine%2C_28th_EFA_Awards_2015%2C_Berlin_%28cropped%29.jpg`,
     clues: [
       'Född 1933 i södra London under namnet Maurice Micklewhite — tog sitt artistnamn från en gammal film',
@@ -247,6 +253,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Patrick Stewart',
     aliases: ['Stewart', 'Sir Patrick Stewart', 'Picard'],
     lifespan: '1940–2026',
+    memorialLabel: 'In Memoriam',
     imageUrl: `${WIKI_THUMB_BASE}c/cd/Patrick_Stewart_1999_%28retouch%29.jpg/500px-Patrick_Stewart_1999_%28retouch%29.jpg${WIKI_THUMB_QS}`,
     clues: [
       'Född 1940 i Yorkshire — tillbringade nästan tre decennier på scen med Royal Shakespeare Company',
@@ -261,6 +268,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Warren Buffett',
     aliases: ['Buffett', 'Buffet'],
     lifespan: '1930–2026',
+    memorialLabel: 'In Memoriam',
     imageUrl: `${WIKI_THUMB_BASE}d/d4/Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg/500px-Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg${WIKI_THUMB_QS}`,
     clues: [
       'Född 1930 i Nebraska — köpte sin första aktie som elvaåring och bodde kvar i samma hus från 1958',
@@ -491,6 +499,7 @@ export class NewYearQuizManager {
     if (role === 'admin' || revealed) {
       view.answerName = round.name;
       view.lifespan = round.lifespan;
+      if (round.memorialLabel) view.memorialLabel = round.memorialLabel;
       view.summary = round.summary;
     }
 
@@ -925,6 +934,7 @@ export class NewYearQuizManager {
           name: q.name,
           aliases: [...q.aliases],
           lifespan: q.lifespan,
+          ...(q.memorialLabel ? { memorialLabel: q.memorialLabel } : {}),
           imageUrl: q.imageUrl,
           clues: [...q.clues] as [string, string, string],
           summary: q.summary,

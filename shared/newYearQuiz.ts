@@ -242,6 +242,8 @@ export interface NewYearPortraitQuestion {
   name: string;
   aliases: string[];
   lifespan: string;
+  /** Valfri rubriketikett vid avslöjande (t.ex. "In Memoriam"). Utelämnas/tom för bara årtal. */
+  memorialLabel?: string;
   imageUrl: string;
   /** Exakt 3 korta ledtrådar, en per steg. */
   clues: [string, string, string];
@@ -281,6 +283,7 @@ export interface NewYearPortraitRoundView {
   /** Endast ifyllt för admin, eller för alla när status === 'revealed'. */
   answerName?: string;
   lifespan?: string;
+  memorialLabel?: string;
   summary?: string;
   /** Endast ifyllt när status === 'revealed' (eller för admin som förhandsvisning). */
   results?: PortraitTeamResult[];

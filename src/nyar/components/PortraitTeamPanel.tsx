@@ -95,7 +95,7 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({ round, ses
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
           <div className="nyar-conf-result-box">
             <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--nyar-gold-soft)' }}>
-              In Memoriam · {round.lifespan}
+              {round.memorialLabel ? `${round.memorialLabel} · ${round.lifespan}` : round.lifespan}
             </div>
             <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#fffaf0' }}>
               {round.answerName}

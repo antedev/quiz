@@ -40,7 +40,7 @@ export const PortraitTvBoard: React.FC<PortraitTvBoardProps> = ({ round, teams }
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
           <span className="nyar-pill nyar-pill--gold">
             <ImageIcon size={15} />
-            Porträtt-klarnaren · In Memoriam 2026
+            Porträtt-klarnaren · 2026
           </span>
           {isRevealed && (
             <span className="nyar-pill nyar-pill--gold">
@@ -94,7 +94,7 @@ export const PortraitTvBoard: React.FC<PortraitTvBoardProps> = ({ round, teams }
           {isRevealed ? (
             <div className="nyar-conf-result-box" style={{ padding: '1.15rem 1.25rem' }}>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--nyar-gold-soft)', letterSpacing: '0.06em' }}>
-                IN MEMORIAM · {round.lifespan}
+                {round.memorialLabel ? `${round.memorialLabel.toUpperCase()} · ${round.lifespan}` : round.lifespan}
               </div>
               <h2 style={{ margin: '0.2rem 0 0', fontSize: 'clamp(1.7rem, 3.2vw, 2.4rem)', color: '#ffffff' }}>
                 {round.answerName}
