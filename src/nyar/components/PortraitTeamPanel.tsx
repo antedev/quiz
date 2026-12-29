@@ -6,6 +6,7 @@ import {
   type NewYearPortraitRoundView,
 } from '../../../shared/newYearQuiz.ts';
 import { submitPortraitAnswer, type StoredNyarTeamSession } from '../nyarClient.ts';
+import { PixelatedPortrait } from './PixelatedPortrait.tsx';
 
 interface PortraitTeamPanelProps {
   round: NewYearPortraitRoundView;
@@ -72,14 +73,11 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({ round, ses
       {/* Porträtt + ledtrådar */}
       <div className="nyar-portrait-mobile-row">
         <div className={`nyar-portrait-frame nyar-portrait-frame--sm ${isRevealed ? 'nyar-portrait-frame--revealed' : ''}`}>
-          <img
+          <PixelatedPortrait
             src={round.imageUrl}
             alt={isRevealed && round.answerName ? round.answerName : 'Hemligt porträtt'}
-            className="nyar-portrait-img"
-            style={{
-              filter: isRevealed ? 'blur(0px)' : `blur(${stepConfig.blurPx}px)`,
-              transform: isRevealed ? 'scale(1)' : `scale(${stepConfig.scale})`,
-            }}
+            stepConfig={stepConfig}
+            revealed={isRevealed}
           />
         </div>
 

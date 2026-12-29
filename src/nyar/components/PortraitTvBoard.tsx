@@ -6,6 +6,7 @@ import {
   type NewYearPortraitRoundView,
   type NewYearTeam,
 } from '../../../shared/newYearQuiz.ts';
+import { PixelatedPortrait } from './PixelatedPortrait.tsx';
 
 interface PortraitTvBoardProps {
   round: NewYearPortraitRoundView;
@@ -76,14 +77,11 @@ export const PortraitTvBoard: React.FC<PortraitTvBoardProps> = ({ round, teams }
       {/* Huvudlayout: stort porträtt till vänster + ledtrådar & facit till höger */}
       <div className="nyar-portrait-tv-grid">
         <div className={`nyar-portrait-frame nyar-portrait-frame--lg ${isRevealed ? 'nyar-portrait-frame--revealed' : ''}`}>
-          <img
+          <PixelatedPortrait
             src={round.imageUrl}
             alt={isRevealed && round.answerName ? round.answerName : 'Hemligt porträtt'}
-            className="nyar-portrait-img"
-            style={{
-              filter: isRevealed ? 'blur(0px)' : `blur(${stepConfig.blurPx}px)`,
-              transform: isRevealed ? 'scale(1)' : `scale(${stepConfig.scale})`,
-            }}
+            stepConfig={stepConfig}
+            revealed={isRevealed}
           />
           {!isRevealed && (
             <div className="nyar-portrait-step-overlay">

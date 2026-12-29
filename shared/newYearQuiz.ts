@@ -165,14 +165,17 @@ export interface PortraitStepConfig {
   step: PortraitStep;
   points: number;
   label: string;
+  /** Antal mosaikpixlar i bredd för pixlingseffekten (fler = klarare bild). */
+  pixelCols: number;
+  /** Mjuk fallback-blur om CORS-pixling inte kan ritas. */
   blurPx: number;
   scale: number;
 }
 
 export const PORTRAIT_STEPS: readonly PortraitStepConfig[] = [
-  { step: 1, points: 10, label: 'Steg 1', blurPx: 22, scale: 1.18 },
-  { step: 2, points: 6, label: 'Steg 2', blurPx: 10, scale: 1.07 },
-  { step: 3, points: 3, label: 'Steg 3', blurPx: 3.5, scale: 1.02 },
+  { step: 1, points: 10, label: 'Steg 1', pixelCols: 20, blurPx: 10, scale: 1.06 },
+  { step: 2, points: 6, label: 'Steg 2', pixelCols: 36, blurPx: 5, scale: 1.03 },
+  { step: 3, points: 3, label: 'Steg 3', pixelCols: 64, blurPx: 2, scale: 1.01 },
 ] as const;
 
 export function getPortraitStepPoints(step: PortraitStep): number {

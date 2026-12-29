@@ -178,8 +178,8 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1946–2026',
     imageUrl: `${WIKI_THUMB_BASE}a/a3/Young-Dolly-Parton.jpg/500px-Young-Dolly-Parton.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1946 i Tennessee, USA',
-      'Countrysångerska, låtskrivare och skådespelare',
+      'Född 1946 i Tennessee, USA — känd för stort blont hår, gitarr och gnistrande scenkläder',
+      'Countrysångerska, låtskrivare och skådespelare med över 3 000 skrivna låtar',
       'Känd för "Jolene", "9 to 5" och nöjesparken Dollywood',
     ],
     summary: 'Amerikansk countryikon, låtskrivare och skådespelare som skrev över 3 000 låtar.',
@@ -192,7 +192,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1930–2026',
     imageUrl: `${WIKI_THUMB_BASE}9/9d/Clint_Eastwood_visits_MCB_Camp_Pendleton_%281%29_%28cropped%29.jpg/500px-Clint_Eastwood_visits_MCB_Camp_Pendleton_%281%29_%28cropped%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1930 i San Francisco, USA',
+      'Född 1930 i San Francisco, USA — ikonisk för sin kisande blick och hårdkokta westernroller',
       'Skådespelare, regissör och flerfaldig Oscarsvinnare',
       'Dirty Harry, Den gode den onde den fule & Million Dollar Baby',
     ],
@@ -206,8 +206,8 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1940–2026',
     imageUrl: `${WIKI_THUMB_BASE}d/d6/Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg/500px-Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1940 i Oklahoma, USA',
-      'Kampsportare och actionskådespelare',
+      'Född 1940 i Oklahoma, USA — svart bälte, skägg och legend i både actionfilm och internetmemes',
+      'Världsmästare i karate och 80-talets mest kända kampsportsskådis',
       'Walker, Texas Ranger — och föremål för tusentals "fakta"-skämt',
     ],
     summary: 'Världsmästare i karate, actionstjärna och internetkultur-ikon.',
@@ -220,8 +220,8 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1937–2026',
     imageUrl: `${WIKI_THUMB_BASE}9/92/Kong_Harald_%C3%A5pner_Sametinget_1993_%28cropped%29.jpg/500px-Kong_Harald_%C3%A5pner_Sametinget_1993_%28cropped%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1937 i Skaugum i vårt västra grannland',
-      'Statschef sedan 1991 och tävlingsseglare i tre OS',
+      'Född 1937 — populär nordisk statschef sedan 1991 och trefaldig OS-seglare',
+      'Föddes i Skaugum och var gift med drottning Sonja',
       'Norges kung i över 35 år',
     ],
     summary: 'Norges omtyckte kung sedan 1991, gift med drottning Sonja.',
@@ -234,7 +234,7 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1933–2026',
     imageUrl: `${WIKI_THUMB_BASE}6/66/Michael_Caine_1967_further_crop.tif/lossless-page1-500px-Michael_Caine_1967_further_crop.tif.png${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1933 i London, Storbritannien',
+      'Född 1933 i London — välkänd för sina karaktäristiska glasögon och sin cockney-dialekt',
       'Brittisk skådespelare med två Oscars och över 160 filmer',
       'Spelade Alfred i Christopher Nolans Batman-filmer och The Italian Job',
     ],
@@ -248,8 +248,8 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1940–2026',
     imageUrl: `${WIKI_THUMB_BASE}c/cd/Patrick_Stewart_1999_%28retouch%29.jpg/500px-Patrick_Stewart_1999_%28retouch%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1940 i Yorkshire, Storbritannien',
-      'Brittisk Shakespeare- och film-/TV-skådespelare',
+      'Född 1940 i Yorkshire — mäktig brittisk teaterröst och ikonisk rymdskeppskapten',
+      'Klassiskt skolad Shakespeare-skådespelare som blev sci-fi-stjärna',
       'Kapten Jean-Luc Picard i Star Trek och Professor X i X-Men',
     ],
     summary: 'Klassiskt skolad brittisk skådespelare som blev sci-fi- och superhjälteikon.',
@@ -262,8 +262,8 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1930–2026',
     imageUrl: `${WIKI_THUMB_BASE}d/d4/Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg/500px-Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1930 i Omaha, Nebraska, USA',
-      'En av världens rikaste investerare och filantroper',
+      'Född 1930 i Omaha, USA — dricker Coca-Cola varje dag och blev en av världens rikaste',
+      'Legendarisk värdeinvesterare och filantrop som bodde kvar i sitt hus från 1958',
       'Kallades "Oraklet från Omaha" och ledde Berkshire Hathaway',
     ],
     summary: 'Legendarisk värdeinvesterare och långvarig VD för Berkshire Hathaway.',
@@ -276,8 +276,8 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1939–2026',
     imageUrl: `${WIKI_THUMB_BASE}e/e2/Ali_Khamenei_Nowruz_message_official_portrait_1397_02.jpg/500px-Ali_Khamenei_Nowruz_message_official_portrait_1397_02.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1939 i Mashhad i Mellanöstern',
-      'Religiös och politisk ledare med makten sedan 1989',
+      'Född 1939 i Mashhad — religiös och politisk ledare i Mellanöstern i över 35 år',
+      'Blev först president 1981 och tog över den högsta posten 1989',
       'Irans högste ledare under mer än tre decennier',
     ],
     summary: 'Irans högste ledare från 1989 till sin död 2026.',
@@ -355,10 +355,8 @@ export class NewYearQuizManager {
           Array.isArray(raw.confidenceQuestions) && raw.confidenceQuestions.length > 0
             ? raw.confidenceQuestions
             : initial.confidenceQuestions,
-        portraitQuestions:
-          Array.isArray(raw.portraitQuestions) && raw.portraitQuestions.length > 0
-            ? raw.portraitQuestions
-            : initial.portraitQuestions,
+        // Använd alltid uppdaterad kod-lista för porträttfrågor tills redigerings-UI byggs
+        portraitQuestions: initial.portraitQuestions,
         activeConfidenceRound: raw.activeConfidenceRound ?? null,
         activePortraitRound: raw.activePortraitRound ?? null,
         updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : initial.updatedAt,
