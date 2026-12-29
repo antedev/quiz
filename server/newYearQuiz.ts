@@ -157,41 +157,172 @@ export interface NewYearManagerOptions {
 }
 
 const DEFAULT_CONFIDENCE_QUESTIONS: NewYearConfidenceQuestion[] = [
+  // Musik, film & popkultur 2026
   {
-    id: 'demo-conf-1',
+    id: 'conf-2026-esc-points',
     kind: 'confidence',
-    prompt: 'Hur många kilometer lång är Sveriges längsta landsvägsbro (Ölandsbron)?',
-    unit: 'meter',
-    answer: 6072,
-    hint: 'Tänk i meter, inte kilometer!',
-    explanation: 'Ölandsbron är exakt 6 072 meter lång och invigdes 1972.',
+    prompt: 'Bulgarien (Dara – "Bangaranga") vann Eurovision Song Contest 2026. Hur många poäng fick vinnarlåten totalt?',
+    unit: 'poäng',
+    answer: 516,
+    explanation: 'Bulgarien vann Eurovision 2026 med 516 poäng (204 från jurygrupperna + 312 från tittarna).',
   },
   {
-    id: 'demo-conf-2',
+    id: 'conf-2026-esc-countries',
     kind: 'confidence',
-    prompt: 'Hur många miljoner kronor kostade det ungefär att bygga Turning Torso i Malmö?',
-    unit: 'Mkr',
-    answer: 1600,
-    hint: 'Slutnotan landade långt över den ursprungliga budgeten.',
-    explanation: 'Turning Torso beräknades kosta ca 1,6 miljarder kronor (1 600 Mkr) när den stod klar 2005.',
+    prompt: 'Hur många länder deltog i Eurovision Song Contest 2026?',
+    unit: 'länder',
+    answer: 35,
+    explanation: '35 länder deltog i Eurovision Song Contest 2026.',
   },
   {
-    id: 'demo-conf-3',
+    id: 'conf-2026-mello-points',
     kind: 'confidence',
-    prompt: 'Hur många slag slår ett mänskligt hjärta ungefär under ett helt dygn (i vilopuls ~70 slag/min)?',
-    unit: 'slag',
-    answer: 100800,
-    hint: '70 slag i minuten × 60 minuter × 24 timmar.',
-    explanation: '70 × 60 × 24 = 100 800 hjärtslag per dygn.',
+    prompt: 'Felicia vann Melodifestivalen 2026 med "My System". Hur många poäng fick hon totalt i finalen?',
+    unit: 'poäng',
+    answer: 161,
+    explanation: 'Felicia samlade ihop 161 poäng i finalen (71 från internationella juryer + 90 från tittarna).',
   },
   {
-    id: 'demo-conf-4',
+    id: 'conf-2026-oscars-runtime',
     kind: 'confidence',
-    prompt: 'Hur många olika kommuner finns det i Sverige?',
-    unit: 'kommuner',
-    answer: 290,
-    hint: 'Knivsta blev den senaste när den bröt sig ur Uppsala 2003.',
-    explanation: 'Sverige har 290 kommuner fördelade på 21 län.',
+    prompt: 'Hur många minuter lång var den 98:e Oscarsgalan i mars 2026 (ledd av Conan O\'Brien)?',
+    unit: 'minuter',
+    answer: 220,
+    explanation: 'Oscarsgalan 2026 pågick i 3 timmar och 40 minuter — exakt 220 minuter.',
+  },
+  {
+    id: 'conf-2026-odyssey-runtime',
+    kind: 'confidence',
+    prompt: 'Christopher Nolans epos "The Odyssey" var en av 2026 års största biosuccéer. Hur många minuter lång är filmen?',
+    unit: 'minuter',
+    answer: 172,
+    explanation: 'Christopher Nolans "The Odyssey" är 2 timmar och 52 minuter lång (172 minuter).',
+  },
+  {
+    id: 'conf-2026-gtavi-wait',
+    kind: 'confidence',
+    prompt: 'I november 2026 släpptes äntligen "Grand Theft Auto VI". Hur många månader gick det mellan släppet av GTA V (september 2013) och GTA VI?',
+    unit: 'månader',
+    answer: 158,
+    explanation: 'Det gick 13 år och 2 månader mellan GTA V (17 sep 2013) och GTA VI (19 nov 2026) — 158 månader.',
+  },
+
+  // Sport 2026
+  {
+    id: 'conf-2026-wc-goals',
+    kind: 'confidence',
+    prompt: 'Hur många mål gjordes totalt under hela fotbolls-VM 2026 (där Spanien slog Argentina i finalen)?',
+    unit: 'mål',
+    answer: 308,
+    explanation: 'Det gjordes 308 mål på 104 matcher i fotbolls-VM 2026 (ett snitt på 2,96 mål per match).',
+  },
+  {
+    id: 'conf-2026-wc-matches',
+    kind: 'confidence',
+    prompt: 'Fotbolls-VM 2026 var det första mästerskapet med 48 lag. Hur många matcher spelades totalt i turneringen?',
+    unit: 'matcher',
+    answer: 104,
+    explanation: 'Med det nya 48-lagsformatet utökades fotbolls-VM från 64 till 104 matcher.',
+  },
+  {
+    id: 'conf-2026-os-norway',
+    kind: 'confidence',
+    prompt: 'Norge satte historiskt rekord i vinter-OS i Milano-Cortina 2026. Hur många medaljer tog de totalt?',
+    unit: 'medaljer',
+    answer: 41,
+    explanation: 'Norge toppade medaljligan med rekordstora 41 medaljer (18 guld, 12 silver, 11 brons). Sverige tog 18.',
+  },
+  {
+    id: 'conf-2026-os-events',
+    kind: 'confidence',
+    prompt: 'Hur många medaljgrenar tävlades det i totalt under vinter-OS i Milano-Cortina 2026?',
+    unit: 'grenar',
+    answer: 116,
+    explanation: 'Totalt avgjordes 116 medaljgrenar fördelade på 8 sporter och 16 discipliner i Milano-Cortina 2026.',
+  },
+  {
+    id: 'conf-2026-mondo-wr',
+    kind: 'confidence',
+    prompt: 'Hur högt hoppade Armand "Mondo" Duplantis när han satte nytt världsrekord i Uppsala i mars 2026 (i centimeter)?',
+    unit: 'cm',
+    answer: 631,
+    explanation: 'Mondo Duplantis klarade 6,31 meter (631 cm) på Mondo Classic i Uppsala — hans 15:e världsrekord.',
+  },
+  {
+    id: 'conf-2026-vasaloppet-time',
+    kind: 'confidence',
+    prompt: 'Oskar Kardin vann Vasaloppet 2026. Hur många minuter tog det för honom att åka de 9 milen (avrundat till närmaste hel minut)?',
+    unit: 'minuter',
+    answer: 255,
+    explanation: 'Oskar Kardin gick i mål på 4 timmar, 14 minuter och 45 sekunder — alltså 255 minuter.',
+  },
+
+  // Sverige 2026
+  {
+    id: 'conf-2026-musikhjalpen',
+    kind: 'confidence',
+    prompt: 'Hur många miljoner kronor samlade svenska folket in i Musikhjälpen 2026 i Linköping (avrundat till hel miljon)?',
+    unit: 'miljoner kr',
+    answer: 72,
+    explanation: 'Musikhjälpen 2026 samlade in 71 586 556 kr (≈ 72 miljoner kr) för psykisk hälsa i krig och kris.',
+  },
+  {
+    id: 'conf-2026-nyord',
+    kind: 'confidence',
+    prompt: 'Den 28 december släppte Språkrådet 2026 års nyordslista (med bl.a. "slopaganda" och "helveteslarv"). Hur många ord kom med på listan?',
+    unit: 'ord',
+    answer: 23,
+    explanation: 'Språkrådets nyordslista för 2026 innehåller 23 nya ord och uttryck.',
+  },
+  {
+    id: 'conf-2026-sommar-p1',
+    kind: 'confidence',
+    prompt: 'Hur många sommarpratare sände i "Sommar i P1" sommaren 2026?',
+    unit: 'sommarpratare',
+    answer: 58,
+    explanation: 'Totalt 58 sommarvärdar sände dagligen från midsommardagen den 20 juni till den 16 augusti 2026.',
+  },
+  {
+    id: 'conf-2026-val-s-mandat',
+    kind: 'confidence',
+    prompt: 'Socialdemokraterna blev största parti i riksdagsvalet 2026. Hur många mandat (av 349) fick de?',
+    unit: 'mandat',
+    answer: 99,
+    explanation: 'Socialdemokraterna fick 28,02 % av rösterna och precis 99 mandat i riksdagsvalet 2026.',
+  },
+  {
+    id: 'conf-2026-val-turnout',
+    kind: 'confidence',
+    prompt: 'Hur många procent av de röstberättigade röstade i riksdagsvalet 2026 (avrundat till närmaste heltal)?',
+    unit: '%',
+    answer: 85,
+    explanation: 'Valdeltagandet i riksdagsvalet 2026 landade på 84,89 % — upp från 84,22 % år 2022.',
+  },
+
+  // Världen, rymden & kuriosa 2026
+  {
+    id: 'conf-2026-sagrada-years',
+    kind: 'confidence',
+    prompt: 'I februari 2026 nådde Sagrada Família i Barcelona sin slutliga topphöjd (172,5 m) och blev världens högsta kyrka. Hur många år efter byggstarten skedde det?',
+    unit: 'år',
+    answer: 144,
+    explanation: 'Byggstarten var den 19 mars 1882 — 144 år innan det centrala tornet nådde sin slutliga höjd 2026.',
+  },
+  {
+    id: 'conf-2026-artemis2-hours',
+    kind: 'confidence',
+    prompt: 'I april 2026 flög astronauterna i "Artemis II" runt månen. Hur många timmar varade hela rymdresan (avrundat till närmaste hel timme)?',
+    unit: 'timmar',
+    answer: 218,
+    explanation: 'Artemis II varade i 9 dygn, 1 timme och 32 minuter — ungefär 218 timmar från uppskjutning till landning i Stilla havet.',
+  },
+  {
+    id: 'conf-2026-nobel-peace-age',
+    kind: 'confidence',
+    prompt: 'Den sydafrikanska juristen Navi Pillay fick Nobels fredspris 2026. Hur gammal var hon när hon tilldelades priset?',
+    unit: 'år',
+    answer: 85,
+    explanation: 'Navi Pillay är född den 4 september 1941 och var 85 år gammal när hon tilldelades fredspriset 2026.',
   },
 ];
 
@@ -489,6 +620,14 @@ export class NewYearQuizManager {
     try {
       const raw = JSON.parse(readFileSync(this.statePath, 'utf8')) as Partial<StoredState>;
       const initial = createInitialState(this.now());
+      const customConfidenceQuestions = Array.isArray(raw.confidenceQuestions)
+        ? raw.confidenceQuestions.filter(
+            (q) =>
+              typeof q?.id === 'string' &&
+              !q.id.startsWith('demo-conf-') &&
+              !initial.confidenceQuestions.some((d) => d.id === q.id)
+          )
+        : [];
       return {
         version: typeof raw.version === 'number' ? raw.version : initial.version,
         title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : initial.title,
@@ -499,10 +638,7 @@ export class NewYearQuizManager {
           raw.announcement && typeof raw.announcement.text === 'string'
             ? raw.announcement
             : null,
-        confidenceQuestions:
-          Array.isArray(raw.confidenceQuestions) && raw.confidenceQuestions.length > 0
-            ? raw.confidenceQuestions
-            : initial.confidenceQuestions,
+        confidenceQuestions: [...customConfidenceQuestions, ...initial.confidenceQuestions],
         // Använd alltid uppdaterad kod-lista för porträtt- & matchningsfrågor tills redigerings-UI byggs
         portraitQuestions: initial.portraitQuestions,
         matchSets: initial.matchSets,

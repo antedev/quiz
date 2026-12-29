@@ -560,33 +560,43 @@ export const AdminView: React.FC = () => {
           </div>
         )}
 
-        <div className="nyar-team-list">
-          {(snapshot?.confidenceQuestions ?? []).map((q) => (
-            <div key={q.id} className="nyar-team-row">
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 600 }}>{q.prompt}</div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
-                  Facit: {formatNyarNumber(q.answer)} {q.unit}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="nyar-btn nyar-btn--primary"
-                style={{ flexShrink: 0, padding: '0.45rem 0.85rem', fontSize: '0.84rem' }}
-                disabled={busy}
-                onClick={() =>
-                  runAction({
-                    type: 'start_confidence_round',
-                    questionId: q.id,
-                    timeLimitSec,
-                  })
-                }
+        <div className="nyar-team-list" style={{ maxHeight: '420px', overflowY: 'auto', paddingRight: '0.2rem' }}>
+          {(snapshot?.confidenceQuestions ?? []).map((q, idx) => {
+            const isCurrent = snapshot?.activeConfidenceRound?.questionId === q.id;
+            return (
+              <div
+                key={q.id}
+                className="nyar-team-row"
+                style={{ borderColor: isCurrent ? 'var(--nyar-gold)' : undefined }}
               >
-                <Play size={14} />
-                Starta
-              </button>
-            </div>
-          ))}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600 }}>
+                    <span style={{ color: 'var(--nyar-text-muted)', marginRight: '0.4rem' }}>{idx + 1}.</span>
+                    {q.prompt}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
+                    Facit: {formatNyarNumber(q.answer)} {q.unit}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`nyar-btn ${isCurrent ? '' : 'nyar-btn--primary'}`}
+                  style={{ flexShrink: 0, padding: '0.45rem 0.85rem', fontSize: '0.84rem' }}
+                  disabled={busy}
+                  onClick={() =>
+                    runAction({
+                      type: 'start_confidence_round',
+                      questionId: q.id,
+                      timeLimitSec,
+                    })
+                  }
+                >
+                  <Play size={14} />
+                  Starta
+                </button>
+              </div>
+            );
+          })}
         </div>
 
         <form
