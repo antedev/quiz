@@ -9,6 +9,7 @@ export type NewYearPhase = 'lobby' | 'active' | 'paused' | 'finished';
 
 export type NewYearQuestionKind =
   | 'confidence'
+  | 'portrait'
   | 'placeholder'
   | 'map'
   | 'reveal'
@@ -156,6 +157,137 @@ export interface NewYearConfidenceRoundView {
   results?: ConfidenceTeamResult[];
 }
 
+/* --- Porträtt-klarnaren (3 steg) --- */
+
+export type PortraitStep = 1 | 2 | 3;
+
+export interface PortraitStepConfig {
+  step: PortraitStep;
+  points: number;
+  label: string;
+  blurPx: number;
+  scale: number;
+}
+
+export const PORTRAIT_STEPS: readonly PortraitStepConfig[] = [
+  { step: 1, points: 10, label: 'Steg 1', blurPx: 22, scale: 1.18 },
+  { step: 2, points: 6, label: 'Steg 2', blurPx: 10, scale: 1.07 },
+  { step: 3, points: 3, label: 'Steg 3', blurPx: 3.5, scale: 1.02 },
+] as const;
+
+export function getPortraitStepPoints(step: PortraitStep): number {
+  return PORTRAIT_STEPS.find((s) => s.step === step)?.points ?? 0;
+}
+
+export function normalizePortraitGuess(raw: string): string {
+  return raw
+    .toLocaleLowerCase('sv-SE')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  let curr = new Array<number>(n + 1);
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
+    }
+    [prev, curr] = [curr, prev];
+  }
+  return prev[n]!;
+}
+
+/**
+ * Förlåtande svensk svarskontroll för Porträtt-klarnaren:
+ * Godkänner exakt namn, definierade alias samt mindre stavfel (Levenshtein <= 1–2).
+ */
+export function isPortraitGuessCorrect(
+  rawGuess: string,
+  answerName: string,
+  aliases: readonly string[] = []
+): boolean {
+  const guess = normalizePortraitGuess(rawGuess);
+  if (!guess || guess.length < 3) return false;
+
+  const candidates = [answerName, ...aliases]
+    .map(normalizePortraitGuess)
+    .filter(Boolean);
+
+  for (const cand of candidates) {
+    if (guess === cand) return true;
+    const maxDist = cand.length >= 10 ? 2 : cand.length >= 5 ? 1 : 0;
+    if (maxDist > 0 && Math.abs(guess.length - cand.length) <= maxDist) {
+      if (levenshtein(guess, cand) <= maxDist) return true;
+    }
+  }
+  return false;
+}
+
+export interface NewYearPortraitQuestion {
+  id: string;
+  kind: 'portrait';
+  name: string;
+  aliases: string[];
+  lifespan: string;
+  imageUrl: string;
+  /** Exakt 3 korta ledtrådar, en per steg. */
+  clues: [string, string, string];
+  summary: string;
+}
+
+export type NewYearPortraitStatus = 'active' | 'revealed';
+
+export interface PortraitSubmission {
+  teamId: string;
+  guess: string;
+  lockedStep: PortraitStep;
+  submittedAt: number;
+}
+
+export interface PortraitTeamResult {
+  teamId: string;
+  teamName: string;
+  teamColor: string;
+  guess: string;
+  lockedStep: PortraitStep;
+  correct: boolean;
+  points: number;
+}
+
+export interface NewYearPortraitRoundView {
+  questionId: string;
+  imageUrl: string;
+  status: NewYearPortraitStatus;
+  step: PortraitStep;
+  /** Ledtrådar avslöjade hittills (1..step, eller alla 3 vid revealed). */
+  visibleClues: string[];
+  startedAt: number;
+  lockedTeams: { teamId: string; lockedStep: PortraitStep }[];
+  /** Endast tillgängligt för det egna laget i team-vyn. */
+  mySubmission?: PortraitSubmission | null;
+  /** Endast ifyllt för admin, eller för alla när status === 'revealed'. */
+  answerName?: string;
+  lifespan?: string;
+  summary?: string;
+  /** Endast ifyllt när status === 'revealed' (eller för admin som förhandsvisning). */
+  results?: PortraitTeamResult[];
+}
+
+export interface SubmitPortraitAnswerRequest {
+  teamId: string;
+  guess: string;
+}
+
 export interface NewYearTeam {
   id: string;
   name: string;
@@ -181,8 +313,10 @@ export interface NewYearSnapshot {
   teams: NewYearTeam[];
   announcement: NewYearAnnouncement | null;
   activeConfidenceRound: NewYearConfidenceRoundView | null;
+  activePortraitRound: NewYearPortraitRoundView | null;
   /** Endast ifyllt i admin-snapshot så quizmaster kan välja/skapa frågor. */
   confidenceQuestions?: NewYearConfidenceQuestion[];
+  portraitQuestions?: NewYearPortraitQuestion[];
   connectedScreens: number;
   updatedAt: number;
 }
@@ -225,7 +359,11 @@ export type NewYearAdminAction =
       answer: number;
       hint?: string;
       explanation?: string;
-    };
+    }
+  | { type: 'start_portrait_round'; questionId: string }
+  | { type: 'advance_portrait_step' }
+  | { type: 'reveal_portrait_round' }
+  | { type: 'close_portrait_round' };
 
 export interface ConfidenceRevealTimings {
   firstDotMs: number;

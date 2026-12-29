@@ -778,3 +778,163 @@
   opacity: 1;
   transform: scale(1);
 }
+
+/* --- Porträtt-klarnaren (3 steg) --- */
+
+.nyar-portrait-tv-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) 1fr;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .nyar-portrait-tv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nyar-portrait-mobile-row {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.nyar-portrait-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 2px solid var(--nyar-border-strong);
+  background: #050916;
+  aspect-ratio: 3 / 4;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+  transition: border-color 450ms ease, box-shadow 450ms ease;
+}
+
+.nyar-portrait-frame--lg {
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.nyar-portrait-frame--sm {
+  width: 118px;
+  border-radius: 12px;
+}
+
+.nyar-portrait-frame--revealed {
+  border-color: #fbbf24;
+  box-shadow: 0 0 34px rgba(251, 191, 36, 0.38);
+}
+
+.nyar-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+  transition: filter 900ms cubic-bezier(0.22, 1, 0.36, 1), transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+  pointer-events: none;
+}
+
+.nyar-portrait-step-overlay {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(8, 13, 30, 0.88);
+  border: 1px solid var(--nyar-gold);
+  color: #fef08a;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
+.nyar-portrait-stepper {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.nyar-portrait-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.55);
+  color: var(--nyar-text-muted);
+}
+
+.nyar-portrait-step-pill--active {
+  border-color: var(--nyar-gold);
+  background: rgba(251, 191, 36, 0.2);
+  color: #fffaf0;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.25);
+}
+
+.nyar-portrait-step-pill--passed {
+  color: #cbd5e1;
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+.nyar-portrait-clues {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.nyar-portrait-clues--tv {
+  gap: 0.65rem;
+}
+
+.nyar-portrait-clue-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+  background: rgba(8, 13, 30, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: #f1f5f9;
+}
+
+.nyar-portrait-clue-item--tv {
+  padding: 0.75rem 0.95rem;
+  font-size: 1.02rem;
+  opacity: 0.38;
+  transition: opacity 400ms ease, border-color 400ms ease;
+}
+
+.nyar-portrait-clue-item--visible {
+  opacity: 1;
+  border-color: rgba(251, 191, 36, 0.38);
+}
+
+.nyar-portrait-clue-badge {
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.2);
+  color: #fef08a;
+  font-weight: 800;
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.nyar-portrait-teams-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.nyar-portrait-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.55rem;
+}

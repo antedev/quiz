@@ -15,6 +15,7 @@ import type {
   NewYearRole,
   NewYearSnapshot,
   SubmitConfidenceAnswerRequest,
+  SubmitPortraitAnswerRequest,
 } from '../../shared/newYearQuiz.ts';
 import { readStorageJson, writeStorageJson } from '../engine/safeStorage.ts';
 
@@ -128,6 +129,17 @@ export async function submitConfidenceAnswer(
   req: SubmitConfidenceAnswerRequest
 ): Promise<NewYearSnapshot> {
   return apiJson<NewYearSnapshot>('/api/nyar/teams/confidence-answer', {
+    method: 'POST',
+    headers: { 'X-Team-Token': teamToken },
+    body: JSON.stringify(req),
+  });
+}
+
+export async function submitPortraitAnswer(
+  teamToken: string,
+  req: SubmitPortraitAnswerRequest
+): Promise<NewYearSnapshot> {
+  return apiJson<NewYearSnapshot>('/api/nyar/teams/portrait-answer', {
     method: 'POST',
     headers: { 'X-Team-Token': teamToken },
     body: JSON.stringify(req),

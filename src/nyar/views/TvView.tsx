@@ -7,6 +7,7 @@ import {
   useNewYearSession,
 } from '../nyarClient.ts';
 import { ConfidenceTvBoard } from '../components/ConfidenceTvBoard.tsx';
+import { PortraitTvBoard } from '../components/PortraitTvBoard.tsx';
 
 const PHASE_LABELS: Record<NewYearPhase, string> = {
   lobby: 'Lobby — Scanna QR-koden för att gå med',
@@ -104,6 +105,13 @@ export const TvView: React.FC = () => {
       {snapshot?.activeConfidenceRound && (
         <ConfidenceTvBoard
           round={snapshot.activeConfidenceRound}
+          teams={snapshot.teams}
+        />
+      )}
+
+      {snapshot?.activePortraitRound && (
+        <PortraitTvBoard
+          round={snapshot.activePortraitRound}
           teams={snapshot.teams}
         />
       )}

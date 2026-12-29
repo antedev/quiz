@@ -13,6 +13,7 @@ import {
   type StoredNyarTeamSession,
 } from '../nyarClient.ts';
 import { ConfidenceTeamPanel } from '../components/ConfidenceTeamPanel.tsx';
+import { PortraitTeamPanel } from '../components/PortraitTeamPanel.tsx';
 
 const PHASE_LABELS: Record<NewYearPhase, string> = {
   lobby: 'Väntar i lobbyn',
@@ -94,7 +95,11 @@ export const TeamView: React.FC = () => {
     setSession(null);
   };
 
-  const hasActiveQuestion = Boolean(session && !sessionRemoved && snapshot?.activeConfidenceRound);
+  const hasActiveQuestion = Boolean(
+    session &&
+      !sessionRemoved &&
+      (snapshot?.activeConfidenceRound || snapshot?.activePortraitRound)
+  );
 
   return (
     <div className={`nyar-main nyar-main--narrow ${hasActiveQuestion ? 'nyar-main--compact' : ''}`}>
@@ -177,7 +182,7 @@ export const TeamView: React.FC = () => {
         </form>
       ) : (
         <>
-          {snapshot?.activeConfidenceRound ? (
+          {snapshot?.activeConfidenceRound || snapshot?.activePortraitRound ? (
             <>
               <div className="nyar-team-strip">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
@@ -192,11 +197,19 @@ export const TeamView: React.FC = () => {
                   {displayedScore} p
                 </div>
               </div>
-              <ConfidenceTeamPanel
-                round={snapshot.activeConfidenceRound}
-                session={session}
-                teamColor={myTeam?.color ?? session.color}
-              />
+              {snapshot.activeConfidenceRound && (
+                <ConfidenceTeamPanel
+                  round={snapshot.activeConfidenceRound}
+                  session={session}
+                  teamColor={myTeam?.color ?? session.color}
+                />
+              )}
+              {snapshot.activePortraitRound && (
+                <PortraitTeamPanel
+                  round={snapshot.activePortraitRound}
+                  session={session}
+                />
+              )}
             </>
           ) : (
             <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>

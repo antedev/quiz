@@ -17,6 +17,8 @@ import {
   NEW_YEAR_TEAM_COLORS,
   computeConfidenceInterval,
   getConfidenceRevealTimings,
+  getPortraitStepPoints,
+  isPortraitGuessCorrect,
   isValidConfidenceMargin,
   isValidNewYearPhase,
   sanitizeNyarText,
@@ -30,9 +32,15 @@ import {
   type NewYearConfidenceRoundView,
   type NewYearConfidenceStatus,
   type NewYearPhase,
+  type NewYearPortraitQuestion,
+  type NewYearPortraitRoundView,
+  type NewYearPortraitStatus,
   type NewYearRole,
   type NewYearSnapshot,
   type NewYearTeam,
+  type PortraitStep,
+  type PortraitSubmission,
+  type PortraitTeamResult,
 } from '../shared/newYearQuiz.ts';
 
 const SSE_HEARTBEAT_MS = 20_000;
@@ -74,6 +82,22 @@ interface StoredConfidenceRound {
   scored: boolean;
 }
 
+interface StoredPortraitRound {
+  questionId: string;
+  name: string;
+  aliases: string[];
+  lifespan: string;
+  imageUrl: string;
+  clues: [string, string, string];
+  summary: string;
+  status: NewYearPortraitStatus;
+  step: PortraitStep;
+  startedAt: number;
+  submissions: Record<string, PortraitSubmission>;
+  results: PortraitTeamResult[] | null;
+  scored: boolean;
+}
+
 interface StoredState {
   version: number;
   title: string;
@@ -82,7 +106,9 @@ interface StoredState {
   teams: StoredTeam[];
   announcement: NewYearAnnouncement | null;
   confidenceQuestions: NewYearConfidenceQuestion[];
+  portraitQuestions: NewYearPortraitQuestion[];
   activeConfidenceRound: StoredConfidenceRound | null;
+  activePortraitRound: StoredPortraitRound | null;
   updatedAt: number;
 }
 
@@ -140,6 +166,124 @@ const DEFAULT_CONFIDENCE_QUESTIONS: NewYearConfidenceQuestion[] = [
   },
 ];
 
+const WIKI_THUMB_BASE = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/';
+const WIKI_THUMB_QS = '?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail';
+
+const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
+  {
+    id: 'portrait-dolly-parton',
+    kind: 'portrait',
+    name: 'Dolly Parton',
+    aliases: ['Dolly', 'Parton'],
+    lifespan: '1946–2026',
+    imageUrl: `${WIKI_THUMB_BASE}a/a3/Young-Dolly-Parton.jpg/500px-Young-Dolly-Parton.jpg${WIKI_THUMB_QS}`,
+    clues: [
+      'Född 1946 i Tennessee, USA',
+      'Countrysångerska, låtskrivare och skådespelare',
+      'Känd för "Jolene", "9 to 5" och nöjesparken Dollywood',
+    ],
+    summary: 'Amerikansk countryikon, låtskrivare och skådespelare som skrev över 3 000 låtar.',
+  },
+  {
+    id: 'portrait-clint-eastwood',
+    kind: 'portrait',
+    name: 'Clint Eastwood',
+    aliases: ['Eastwood', 'Clintan'],
+    lifespan: '1930–2026',
+    imageUrl: `${WIKI_THUMB_BASE}9/9d/Clint_Eastwood_visits_MCB_Camp_Pendleton_%281%29_%28cropped%29.jpg/500px-Clint_Eastwood_visits_MCB_Camp_Pendleton_%281%29_%28cropped%29.jpg${WIKI_THUMB_QS}`,
+    clues: [
+      'Född 1930 i San Francisco, USA',
+      'Skådespelare, regissör och flerfaldig Oscarsvinnare',
+      'Dirty Harry, Den gode den onde den fule & Million Dollar Baby',
+    ],
+    summary: 'Hollywoodlegend både framför och bakom kameran med över sju decennier i filmhistorien.',
+  },
+  {
+    id: 'portrait-chuck-norris',
+    kind: 'portrait',
+    name: 'Chuck Norris',
+    aliases: ['Norris', 'Carlos Ray Norris'],
+    lifespan: '1940–2026',
+    imageUrl: `${WIKI_THUMB_BASE}d/d6/Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg/500px-Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg${WIKI_THUMB_QS}`,
+    clues: [
+      'Född 1940 i Oklahoma, USA',
+      'Kampsportare och actionskådespelare',
+      'Walker, Texas Ranger — och föremål för tusentals "fakta"-skämt',
+    ],
+    summary: 'Världsmästare i karate, actionstjärna och internetkultur-ikon.',
+  },
+  {
+    id: 'portrait-harald-v',
+    kind: 'portrait',
+    name: 'Harald V av Norge',
+    aliases: ['Harald V', 'Kung Harald', 'Kong Harald', 'Harald', 'Harald 5', 'Kung Harald V'],
+    lifespan: '1937–2026',
+    imageUrl: `${WIKI_THUMB_BASE}9/92/Kong_Harald_%C3%A5pner_Sametinget_1993_%28cropped%29.jpg/500px-Kong_Harald_%C3%A5pner_Sametinget_1993_%28cropped%29.jpg${WIKI_THUMB_QS}`,
+    clues: [
+      'Född 1937 i Skaugum i vårt västra grannland',
+      'Statschef sedan 1991 och tävlingsseglare i tre OS',
+      'Norges kung i över 35 år',
+    ],
+    summary: 'Norges omtyckte kung sedan 1991, gift med drottning Sonja.',
+  },
+  {
+    id: 'portrait-michael-caine',
+    kind: 'portrait',
+    name: 'Michael Caine',
+    aliases: ['Caine', 'Sir Michael Caine'],
+    lifespan: '1933–2026',
+    imageUrl: `${WIKI_THUMB_BASE}6/66/Michael_Caine_1967_further_crop.tif/lossless-page1-500px-Michael_Caine_1967_further_crop.tif.png${WIKI_THUMB_QS}`,
+    clues: [
+      'Född 1933 i London, Storbritannien',
+      'Brittisk skådespelare med två Oscars och över 160 filmer',
+      'Spelade Alfred i Christopher Nolans Batman-filmer och The Italian Job',
+    ],
+    summary: 'En av Storbritanniens mest älskade skådespelare genom tiderna.',
+  },
+  {
+    id: 'portrait-patrick-stewart',
+    kind: 'portrait',
+    name: 'Patrick Stewart',
+    aliases: ['Stewart', 'Sir Patrick Stewart', 'Picard'],
+    lifespan: '1940–2026',
+    imageUrl: `${WIKI_THUMB_BASE}c/cd/Patrick_Stewart_1999_%28retouch%29.jpg/500px-Patrick_Stewart_1999_%28retouch%29.jpg${WIKI_THUMB_QS}`,
+    clues: [
+      'Född 1940 i Yorkshire, Storbritannien',
+      'Brittisk Shakespeare- och film-/TV-skådespelare',
+      'Kapten Jean-Luc Picard i Star Trek och Professor X i X-Men',
+    ],
+    summary: 'Klassiskt skolad brittisk skådespelare som blev sci-fi- och superhjälteikon.',
+  },
+  {
+    id: 'portrait-warren-buffett',
+    kind: 'portrait',
+    name: 'Warren Buffett',
+    aliases: ['Buffett', 'Buffet'],
+    lifespan: '1930–2026',
+    imageUrl: `${WIKI_THUMB_BASE}d/d4/Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg/500px-Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg${WIKI_THUMB_QS}`,
+    clues: [
+      'Född 1930 i Omaha, Nebraska, USA',
+      'En av världens rikaste investerare och filantroper',
+      'Kallades "Oraklet från Omaha" och ledde Berkshire Hathaway',
+    ],
+    summary: 'Legendarisk värdeinvesterare och långvarig VD för Berkshire Hathaway.',
+  },
+  {
+    id: 'portrait-ali-khamenei',
+    kind: 'portrait',
+    name: 'Ali Khamenei',
+    aliases: ['Khamenei', 'Ayatollah Khamenei', 'Ayatolla Khamenei'],
+    lifespan: '1939–2026',
+    imageUrl: `${WIKI_THUMB_BASE}e/e2/Ali_Khamenei_Nowruz_message_official_portrait_1397_02.jpg/500px-Ali_Khamenei_Nowruz_message_official_portrait_1397_02.jpg${WIKI_THUMB_QS}`,
+    clues: [
+      'Född 1939 i Mashhad i Mellanöstern',
+      'Religiös och politisk ledare med makten sedan 1989',
+      'Irans högste ledare under mer än tre decennier',
+    ],
+    summary: 'Irans högste ledare från 1989 till sin död 2026.',
+  },
+];
+
 function createInitialState(now: number): StoredState {
   return {
     version: 1,
@@ -149,7 +293,9 @@ function createInitialState(now: number): StoredState {
     teams: [],
     announcement: null,
     confidenceQuestions: DEFAULT_CONFIDENCE_QUESTIONS.map((q) => ({ ...q })),
+    portraitQuestions: DEFAULT_PORTRAIT_QUESTIONS.map((q) => ({ ...q, aliases: [...q.aliases], clues: [...q.clues] as [string, string, string] })),
     activeConfidenceRound: null,
+    activePortraitRound: null,
     updatedAt: now,
   };
 }
@@ -209,7 +355,12 @@ export class NewYearQuizManager {
           Array.isArray(raw.confidenceQuestions) && raw.confidenceQuestions.length > 0
             ? raw.confidenceQuestions
             : initial.confidenceQuestions,
+        portraitQuestions:
+          Array.isArray(raw.portraitQuestions) && raw.portraitQuestions.length > 0
+            ? raw.portraitQuestions
+            : initial.portraitQuestions,
         activeConfidenceRound: raw.activeConfidenceRound ?? null,
+        activePortraitRound: raw.activePortraitRound ?? null,
         updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : initial.updatedAt,
       };
     } catch (err) {
@@ -312,6 +463,68 @@ export class NewYearQuizManager {
     return list;
   }
 
+  private projectPortraitRound(
+    role: NewYearRole,
+    teamId?: string
+  ): NewYearPortraitRoundView | null {
+    const round = this.state.activePortraitRound;
+    if (!round) return null;
+
+    const revealed = round.status === 'revealed';
+    const visibleCount = revealed ? 3 : round.step;
+    const view: NewYearPortraitRoundView = {
+      questionId: round.questionId,
+      imageUrl: round.imageUrl,
+      status: round.status,
+      step: round.step,
+      visibleClues: round.clues.slice(0, visibleCount),
+      startedAt: round.startedAt,
+      lockedTeams: Object.values(round.submissions).map((s) => ({
+        teamId: s.teamId,
+        lockedStep: s.lockedStep,
+      })),
+    };
+
+    if (role === 'team' && teamId) {
+      view.mySubmission = round.submissions[teamId] ?? null;
+    }
+
+    if (role === 'admin' || revealed) {
+      view.answerName = round.name;
+      view.lifespan = round.lifespan;
+      view.summary = round.summary;
+    }
+
+    if (revealed && round.results) {
+      view.results = round.results;
+    } else if (role === 'admin') {
+      // Admin kan se lagens inlåsta svar live i kontrollpanelen
+      view.results = this.evaluatePortraitSubmissions(round);
+    }
+
+    return view;
+  }
+
+  private evaluatePortraitSubmissions(round: StoredPortraitRound): PortraitTeamResult[] {
+    const list: PortraitTeamResult[] = [];
+    for (const team of this.state.teams) {
+      const sub = round.submissions[team.id];
+      if (!sub) continue;
+      const correct = isPortraitGuessCorrect(sub.guess, round.name, round.aliases);
+      const points = correct ? getPortraitStepPoints(sub.lockedStep) : 0;
+      list.push({
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+        guess: sub.guess,
+        lockedStep: sub.lockedStep,
+        correct,
+        points,
+      });
+    }
+    return list;
+  }
+
   public getSnapshot(role: NewYearRole = 'screen', teamId?: string): NewYearSnapshot {
     const connectedTeams = this.getConnectedTeamIds();
     const teams: NewYearTeam[] = this.state.teams.map((t) => ({
@@ -332,7 +545,13 @@ export class NewYearQuizManager {
       teams,
       announcement: this.state.announcement,
       activeConfidenceRound: this.projectConfidenceRound(role, teamId),
-      ...(role === 'admin' ? { confidenceQuestions: this.state.confidenceQuestions } : {}),
+      activePortraitRound: this.projectPortraitRound(role, teamId),
+      ...(role === 'admin'
+        ? {
+            confidenceQuestions: this.state.confidenceQuestions,
+            portraitQuestions: this.state.portraitQuestions,
+          }
+        : {}),
       connectedScreens: this.getConnectedScreenCount(),
       updatedAt: this.state.updatedAt,
     };
@@ -457,6 +676,47 @@ export class NewYearQuizManager {
     return this.getSnapshot('team', team.id);
   }
 
+  public submitPortraitAnswer(
+    teamToken: string | undefined,
+    rawTeamId: unknown,
+    rawGuess: unknown
+  ): NewYearSnapshot {
+    const teamId = typeof rawTeamId === 'string' ? rawTeamId.trim() : '';
+    const team = this.state.teams.find((t) => t.id === teamId);
+    if (!team) {
+      throw new NewYearHttpError(404, 'Laget hittades inte');
+    }
+    if (!teamToken || teamToken.trim() !== team.token) {
+      throw new NewYearHttpError(401, 'Ogiltig lag-session');
+    }
+
+    const round = this.state.activePortraitRound;
+    if (!round) {
+      throw new NewYearHttpError(409, 'Ingen aktiv porträttfråga just nu');
+    }
+    if (round.status !== 'active') {
+      throw new NewYearHttpError(409, 'Porträttfrågan är redan avslöjad');
+    }
+    if (round.submissions[team.id]) {
+      throw new NewYearHttpError(409, 'Ert lag har redan låst in sitt svar');
+    }
+
+    const guess = sanitizeNyarText(rawGuess, 80);
+    if (!guess) {
+      throw new NewYearHttpError(400, 'Skriv ett namn innan ni låser in');
+    }
+
+    round.submissions[team.id] = {
+      teamId: team.id,
+      guess,
+      lockedStep: round.step,
+      submittedAt: this.now(),
+    };
+
+    this.touchAndBroadcast();
+    return this.getSnapshot('team', team.id);
+  }
+
   public adminAction(pin: string | undefined, action: NewYearAdminAction): NewYearSnapshot {
     this.verifyAdminPin(pin);
 
@@ -518,6 +778,9 @@ export class NewYearQuizManager {
         if (removed && this.state.activeConfidenceRound) {
           delete this.state.activeConfidenceRound.submissions[removed.id];
         }
+        if (removed && this.state.activePortraitRound) {
+          delete this.state.activePortraitRound.submissions[removed.id];
+        }
         this.touchAndBroadcast();
         return this.getSnapshot('admin');
       }
@@ -554,6 +817,7 @@ export class NewYearQuizManager {
             : null;
 
         this.state.phase = 'active';
+        this.state.activePortraitRound = null;
         this.state.activeConfidenceRound = {
           questionId: q.id,
           prompt: q.prompt,
@@ -652,6 +916,62 @@ export class NewYearQuizManager {
         this.touchAndBroadcast();
         return this.getSnapshot('admin');
       }
+      case 'start_portrait_round': {
+        const q = this.state.portraitQuestions.find((item) => item.id === action.questionId);
+        if (!q) throw new NewYearHttpError(404, 'Porträttfrågan hittades inte');
+        this.state.phase = 'active';
+        this.state.activeConfidenceRound = null;
+        this.state.activePortraitRound = {
+          questionId: q.id,
+          name: q.name,
+          aliases: [...q.aliases],
+          lifespan: q.lifespan,
+          imageUrl: q.imageUrl,
+          clues: [...q.clues] as [string, string, string],
+          summary: q.summary,
+          status: 'active',
+          step: 1,
+          startedAt: this.now(),
+          submissions: {},
+          results: null,
+          scored: false,
+        };
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'advance_portrait_step': {
+        const round = this.state.activePortraitRound;
+        if (!round) throw new NewYearHttpError(409, 'Ingen aktiv porträttfråga');
+        if (round.status !== 'active') throw new NewYearHttpError(409, 'Frågan är redan avslöjad');
+        if (round.step < 3) {
+          round.step = (round.step + 1) as PortraitStep;
+          this.touchAndBroadcast();
+        }
+        return this.getSnapshot('admin');
+      }
+      case 'reveal_portrait_round': {
+        const round = this.state.activePortraitRound;
+        if (!round) throw new NewYearHttpError(409, 'Ingen aktiv porträttfråga');
+        if (!round.scored) {
+          const results = this.evaluatePortraitSubmissions(round);
+          for (const r of results) {
+            if (r.points > 0) {
+              const team = this.state.teams.find((t) => t.id === r.teamId);
+              if (team) team.score += r.points;
+            }
+          }
+          round.results = results;
+          round.scored = true;
+        }
+        round.status = 'revealed';
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'close_portrait_round': {
+        this.state.activePortraitRound = null;
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
       case 'reset': {
         const prevTeams = action.keepTeams
           ? this.state.teams.map((t) => ({ ...t, score: 0 }))
@@ -659,6 +979,7 @@ export class NewYearQuizManager {
         const prevTitle = this.state.title;
         const prevSubtitle = this.state.subtitle;
         const prevQuestions = this.state.confidenceQuestions;
+        const prevPortraits = this.state.portraitQuestions;
         const prevVersion = this.state.version;
         this.state = {
           ...createInitialState(this.now()),
@@ -667,6 +988,7 @@ export class NewYearQuizManager {
           subtitle: prevSubtitle,
           teams: prevTeams,
           confidenceQuestions: prevQuestions,
+          portraitQuestions: prevPortraits,
         };
         this.touchAndBroadcast();
         return this.getSnapshot('admin');

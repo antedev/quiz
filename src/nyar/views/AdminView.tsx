@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
+  ChevronRight,
   Eye,
+  Image as ImageIcon,
   Lock,
   Megaphone,
   Minus,
@@ -14,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  PORTRAIT_STEPS,
   formatNyarNumber,
   type NewYearPhase,
 } from '../../../shared/newYearQuiz.ts';
@@ -135,6 +138,158 @@ export const AdminView: React.FC = () => {
       </div>
 
       {actionError && <div className="nyar-error">{actionError}</div>}
+
+      {/* Porträtt-klarnaren (3 steg) – styrning */}
+      <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
+          <h2 style={{ margin: 0, fontSize: '1.15rem', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+            <ImageIcon size={18} style={{ color: 'var(--nyar-gold)' }} />
+            Porträtt-klarnaren (3 steg · 10p / 6p / 3p)
+          </h2>
+          <span style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
+            {snapshot?.portraitQuestions?.length ?? 0} ikoner redo
+          </span>
+        </div>
+
+        {snapshot?.activePortraitRound && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.75rem',
+              padding: '0.95rem 1.05rem',
+              borderRadius: '14px',
+              background: 'rgba(251, 191, 36, 0.09)',
+              border: '1px solid var(--nyar-border-strong)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--nyar-gold-soft)', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Aktivt porträtt ·{' '}
+                  {snapshot.activePortraitRound.status === 'revealed'
+                    ? 'Avslöjad'
+                    : `Steg ${snapshot.activePortraitRound.step} av 3 (${PORTRAIT_STEPS[snapshot.activePortraitRound.step - 1]?.points ?? 0} p)`}
+                </div>
+                <div style={{ fontWeight: 700, fontSize: '1.08rem', marginTop: '0.2rem' }}>
+                  {snapshot.activePortraitRound.answerName} ({snapshot.activePortraitRound.lifespan})
+                </div>
+                <div style={{ fontSize: '0.85rem', color: 'var(--nyar-text-muted)', marginTop: '0.2rem' }}>
+                  {snapshot.activePortraitRound.lockedTeams.length} / {snapshot.teams.length} lag har låst in svar
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {snapshot.activePortraitRound.status === 'active' && snapshot.activePortraitRound.step < 3 && (
+                  <button
+                    type="button"
+                    className="nyar-btn nyar-btn--primary"
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'advance_portrait_step' })}
+                  >
+                    <ChevronRight size={15} />
+                    Nästa steg → Steg {snapshot.activePortraitRound.step + 1} ({PORTRAIT_STEPS[snapshot.activePortraitRound.step]?.points} p)
+                  </button>
+                )}
+                {snapshot.activePortraitRound.status === 'active' && (
+                  <button
+                    type="button"
+                    className={`nyar-btn ${snapshot.activePortraitRound.step === 3 ? 'nyar-btn--primary' : ''}`}
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'reveal_portrait_round' })}
+                  >
+                    <Eye size={15} />
+                    Avslöja & ge poäng
+                  </button>
+                )}
+                {snapshot.activePortraitRound.status === 'revealed' && (() => {
+                  const list = snapshot.portraitQuestions ?? [];
+                  const curIdx = list.findIndex((q) => q.id === snapshot.activePortraitRound?.questionId);
+                  const nextQ = curIdx >= 0 && curIdx + 1 < list.length ? list[curIdx + 1] : null;
+                  return nextQ ? (
+                    <button
+                      type="button"
+                      className="nyar-btn nyar-btn--primary"
+                      disabled={busy}
+                      onClick={() => runAction({ type: 'start_portrait_round', questionId: nextQ.id })}
+                    >
+                      <ChevronRight size={15} />
+                      Nästa: {nextQ.name}
+                    </button>
+                  ) : null;
+                })()}
+                <button
+                  type="button"
+                  className="nyar-btn nyar-btn--ghost"
+                  disabled={busy}
+                  onClick={() => runAction({ type: 'close_portrait_round' })}
+                >
+                  <X size={15} />
+                  Stäng
+                </button>
+              </div>
+            </div>
+
+            {(snapshot.activePortraitRound.results ?? []).length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                {(snapshot.activePortraitRound.results ?? []).map((r) => (
+                  <span
+                    key={r.teamId}
+                    className="nyar-pill"
+                    style={{
+                      fontSize: '0.8rem',
+                      borderColor: r.correct ? '#10e89b' : 'rgba(255, 77, 121, 0.5)',
+                    }}
+                  >
+                    <span className="nyar-team-swatch" style={{ background: r.teamColor, width: 10, height: 10 }} />
+                    {r.teamName}: “{r.guess}” ({r.correct ? `+${r.points}p` : 'fel'})
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="nyar-portrait-admin-grid">
+          {(snapshot?.portraitQuestions ?? []).map((q) => {
+            const isCurrent = snapshot?.activePortraitRound?.questionId === q.id;
+            return (
+              <div
+                key={q.id}
+                className="nyar-team-row"
+                style={{
+                  borderColor: isCurrent ? 'var(--nyar-gold)' : undefined,
+                  padding: '0.55rem 0.7rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+                  <img
+                    src={q.imageUrl}
+                    alt={q.name}
+                    style={{ width: 38, height: 38, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {q.name}
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--nyar-text-muted)' }}>{q.lifespan}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`nyar-btn ${isCurrent ? '' : 'nyar-btn--primary'}`}
+                  style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem', flexShrink: 0 }}
+                  disabled={busy}
+                  onClick={() => runAction({ type: 'start_portrait_round', questionId: q.id })}
+                >
+                  <Play size={13} />
+                  Starta
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Intervallfråga – styrning */}
       <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
