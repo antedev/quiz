@@ -33,6 +33,7 @@ import {
   type JoinNewYearTeamRequest,
   type NewYearAdminAction,
   type SubmitConfidenceAnswerRequest,
+  type SubmitMatchAnswerRequest,
   type SubmitPortraitAnswerRequest,
 } from '../shared/newYearQuiz.ts';
 import { generateRandomPlayerName, generateRandomQuizName } from '../shared/randomName.ts';
@@ -224,6 +225,17 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
           res,
           200,
           nyarManager.submitPortraitAnswer(teamToken, body.teamId, body.guess)
+        );
+      }
+      // POST /api/nyar/teams/match-answer
+      if (parts.length === 4 && sub === 'teams' && parts[3] === 'match-answer') {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const teamToken = typeof req.headers['x-team-token'] === 'string' ? req.headers['x-team-token'] : undefined;
+        const body = (await readJsonBody(req)) as SubmitMatchAnswerRequest;
+        return sendJson(
+          res,
+          200,
+          nyarManager.submitMatchAnswer(teamToken, body.teamId, body.mapping)
         );
       }
       // POST /api/nyar/admin/verify

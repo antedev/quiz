@@ -17,20 +17,28 @@ import {
   NEW_YEAR_TEAM_COLORS,
   computeConfidenceInterval,
   getConfidenceRevealTimings,
+  getMatchRevealDurationMs,
   getPortraitStepPoints,
   isPortraitGuessCorrect,
   isValidConfidenceMargin,
   isValidNewYearPhase,
   sanitizeNyarText,
   scoreConfidenceGuess,
+  scoreMatchMapping,
   type ConfidenceSubmission,
   type ConfidenceTeamResult,
   type JoinNewYearTeamResponse,
+  type MatchPairItem,
+  type MatchSubmission,
+  type MatchTeamResult,
   type NewYearAdminAction,
   type NewYearAnnouncement,
   type NewYearConfidenceQuestion,
   type NewYearConfidenceRoundView,
   type NewYearConfidenceStatus,
+  type NewYearMatchRoundView,
+  type NewYearMatchSet,
+  type NewYearMatchStatus,
   type NewYearPhase,
   type NewYearPortraitQuestion,
   type NewYearPortraitRoundView,
@@ -99,6 +107,22 @@ interface StoredPortraitRound {
   scored: boolean;
 }
 
+interface StoredMatchRound {
+  setId: string;
+  title: string;
+  subtitle: string;
+  pairs: MatchPairItem[];
+  workOrder: string[];
+  status: NewYearMatchStatus;
+  startedAt: number;
+  endsAt: number | null;
+  revealNonce: number;
+  revealAnswerAt: number | null;
+  submissions: Record<string, MatchSubmission>;
+  results: MatchTeamResult[] | null;
+  scored: boolean;
+}
+
 interface StoredState {
   version: number;
   title: string;
@@ -108,8 +132,10 @@ interface StoredState {
   announcement: NewYearAnnouncement | null;
   confidenceQuestions: NewYearConfidenceQuestion[];
   portraitQuestions: NewYearPortraitQuestion[];
+  matchSets: NewYearMatchSet[];
   activeConfidenceRound: StoredConfidenceRound | null;
   activePortraitRound: StoredPortraitRound | null;
+  activeMatchRound: StoredMatchRound | null;
   updatedAt: number;
 }
 
@@ -293,6 +319,110 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
   },
 ];
 
+const MATCH_PAIR_POOL: readonly MatchPairItem[] = [
+  {
+    id: 'robert-duvall',
+    name: 'Robert Duvall',
+    lifespan: '1931–2026',
+    imageUrl: `${WIKI_THUMB_BASE}f/f9/Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg/500px-Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg${WIKI_THUMB_QS}`,
+    workLabel: 'Gudfadern & Apocalypse Now',
+    workHint: 'Oscarsbelönad Hollywood-skådespelare',
+  },
+  {
+    id: 'sam-neill',
+    name: 'Sam Neill',
+    lifespan: '1947–2026',
+    imageUrl: `${WIKI_THUMB_BASE}f/f3/Sir_Sam_Neill_2022.jpg/500px-Sir_Sam_Neill_2022.jpg${WIKI_THUMB_QS}`,
+    workLabel: 'Jurassic Park',
+    workHint: 'Spelade paleontologen Dr. Alan Grant',
+  },
+  {
+    id: 'tim-curry',
+    name: 'Tim Curry',
+    lifespan: '1946–2026',
+    imageUrl: `${WIKI_THUMB_BASE}5/58/Tim_Curry_cropped.jpg/500px-Tim_Curry_cropped.jpg${WIKI_THUMB_QS}`,
+    workLabel: 'Det & Rocky Horror Picture Show',
+    workHint: 'Kultskådis som både Pennywise och Dr. Frank-N-Furter',
+  },
+  {
+    id: 'bonnie-tyler',
+    name: 'Bonnie Tyler',
+    lifespan: '1951–2026',
+    imageUrl: `${WIKI_THUMB_BASE}0/02/2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg/500px-2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg${WIKI_THUMB_QS}`,
+    workLabel: 'Total Eclipse of the Heart',
+    workHint: 'Walesisk rock- och popsångerska',
+  },
+  {
+    id: 'staffan-westerberg',
+    name: 'Staffan Westerberg',
+    lifespan: '1934–2026',
+    imageUrl: `${WIKI_THUMB_BASE}2/20/Staffan_Westerberg_1967-07-05.jpg/500px-Staffan_Westerberg_1967-07-05.jpg${WIKI_THUMB_QS}`,
+    workLabel: 'Vilse i pannkakan',
+    workHint: 'Svensk dockspelare och barnprogramskapare',
+  },
+  {
+    id: 'scott-adams',
+    name: 'Scott Adams',
+    lifespan: '1957–2026',
+    imageUrl: `${WIKI_THUMB_BASE}0/07/Scott_Adams_2017.png/500px-Scott_Adams_2017.png${WIKI_THUMB_QS}`,
+    workLabel: 'Dilbert',
+    workHint: 'Serietecknare bakom kontorsserien',
+  },
+  {
+    id: 'frank-miller',
+    name: 'Frank Miller',
+    lifespan: '1957–2026',
+    imageUrl: `${WIKI_THUMB_BASE}7/71/Frank_Miller_-_Lucca_Comics_%26_Games_2016.jpg/500px-Frank_Miller_-_Lucca_Comics_%26_Games_2016.jpg${WIKI_THUMB_QS}`,
+    workLabel: 'Sin City & 300',
+    workHint: 'Serieskapare och regissör',
+  },
+  {
+    id: 'ted-turner',
+    name: 'Ted Turner',
+    lifespan: '1938–2026',
+    imageUrl: `${WIKI_THUMB_BASE}d/db/Ted_Turner_April_1985_%28cropped%29.jpg/500px-Ted_Turner_April_1985_%28cropped%29.jpg${WIKI_THUMB_QS}`,
+    workLabel: 'CNN',
+    workHint: 'Mediemogul som grundade nyhetskanalen',
+  },
+];
+
+const DEFAULT_MATCH_SETS: NewYearMatchSet[] = [
+  {
+    id: 'match-set-1',
+    kind: 'match',
+    title: 'Para ihop 1: Film & Musik',
+    subtitle: 'Para ihop rätt ansikte med rätt verk (4 par)',
+    pairs: MATCH_PAIR_POOL.slice(0, 4).map((p) => ({ ...p })),
+  },
+  {
+    id: 'match-set-2',
+    kind: 'match',
+    title: 'Para ihop 2: Serier, TV & Media',
+    subtitle: 'Para ihop rätt ansikte med rätt verk (4 par)',
+    pairs: MATCH_PAIR_POOL.slice(4, 8).map((p) => ({ ...p })),
+  },
+  {
+    id: 'match-set-all',
+    kind: 'match',
+    title: 'Stora utmaningen: Alla 8 på en gång',
+    subtitle: 'Para ihop samtliga 8 profiler med rätt verk!',
+    pairs: MATCH_PAIR_POOL.map((p) => ({ ...p })),
+  },
+];
+
+function shuffleWorkIds(ids: readonly string[]): string[] {
+  const arr = [...ids];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  // Undvik att ordningen av en slump blir identisk med porträttordningen
+  if (arr.length > 1 && arr.every((id, idx) => id === ids[idx])) {
+    arr.push(arr.shift()!);
+  }
+  return arr;
+}
+
 function createInitialState(now: number): StoredState {
   return {
     version: 1,
@@ -303,8 +433,10 @@ function createInitialState(now: number): StoredState {
     announcement: null,
     confidenceQuestions: DEFAULT_CONFIDENCE_QUESTIONS.map((q) => ({ ...q })),
     portraitQuestions: DEFAULT_PORTRAIT_QUESTIONS.map((q) => ({ ...q, aliases: [...q.aliases], clues: [...q.clues] as [string, string, string] })),
+    matchSets: DEFAULT_MATCH_SETS.map((s) => ({ ...s, pairs: s.pairs.map((p) => ({ ...p })) })),
     activeConfidenceRound: null,
     activePortraitRound: null,
+    activeMatchRound: null,
     updatedAt: now,
   };
 }
@@ -364,10 +496,12 @@ export class NewYearQuizManager {
           Array.isArray(raw.confidenceQuestions) && raw.confidenceQuestions.length > 0
             ? raw.confidenceQuestions
             : initial.confidenceQuestions,
-        // Använd alltid uppdaterad kod-lista för porträttfrågor tills redigerings-UI byggs
+        // Använd alltid uppdaterad kod-lista för porträtt- & matchningsfrågor tills redigerings-UI byggs
         portraitQuestions: initial.portraitQuestions,
+        matchSets: initial.matchSets,
         activeConfidenceRound: raw.activeConfidenceRound ?? null,
         activePortraitRound: raw.activePortraitRound ?? null,
+        activeMatchRound: raw.activeMatchRound ?? null,
         updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : initial.updatedAt,
       };
     } catch (err) {
@@ -533,6 +667,51 @@ export class NewYearQuizManager {
     return list;
   }
 
+  private projectMatchRound(
+    role: NewYearRole,
+    teamId?: string
+  ): NewYearMatchRoundView | null {
+    const round = this.state.activeMatchRound;
+    if (!round) return null;
+
+    const revealed = round.status === 'revealed';
+    const pairById = new Map(round.pairs.map((p) => [p.id, p]));
+    const view: NewYearMatchRoundView = {
+      setId: round.setId,
+      title: round.title,
+      subtitle: round.subtitle,
+      status: round.status,
+      startedAt: round.startedAt,
+      endsAt: round.endsAt,
+      revealNonce: round.revealNonce,
+      revealAnswerAt: round.revealAnswerAt ?? null,
+      portraits: round.pairs.map((p) => ({ id: p.id, imageUrl: p.imageUrl })),
+      works: round.workOrder
+        .map((id) => pairById.get(id))
+        .filter((p): p is MatchPairItem => Boolean(p))
+        .map((p) => ({
+          workId: p.id,
+          workLabel: p.workLabel,
+          ...(p.workHint ? { workHint: p.workHint } : {}),
+        })),
+      answeredTeamIds: Object.keys(round.submissions),
+    };
+
+    if (role === 'team' && teamId) {
+      view.mySubmission = round.submissions[teamId] ?? null;
+    }
+
+    if (role === 'admin' || revealed) {
+      view.solutionPairs = round.pairs;
+    }
+
+    if (revealed && round.results) {
+      view.results = round.results;
+    }
+
+    return view;
+  }
+
   public getSnapshot(role: NewYearRole = 'screen', teamId?: string): NewYearSnapshot {
     const connectedTeams = this.getConnectedTeamIds();
     const teams: NewYearTeam[] = this.state.teams.map((t) => ({
@@ -554,10 +733,12 @@ export class NewYearQuizManager {
       announcement: this.state.announcement,
       activeConfidenceRound: this.projectConfidenceRound(role, teamId),
       activePortraitRound: this.projectPortraitRound(role, teamId),
+      activeMatchRound: this.projectMatchRound(role, teamId),
       ...(role === 'admin'
         ? {
             confidenceQuestions: this.state.confidenceQuestions,
             portraitQuestions: this.state.portraitQuestions,
+            matchSets: this.state.matchSets,
           }
         : {}),
       connectedScreens: this.getConnectedScreenCount(),
@@ -725,6 +906,65 @@ export class NewYearQuizManager {
     return this.getSnapshot('team', team.id);
   }
 
+  public submitMatchAnswer(
+    teamToken: string | undefined,
+    rawTeamId: unknown,
+    rawMapping: unknown
+  ): NewYearSnapshot {
+    const teamId = typeof rawTeamId === 'string' ? rawTeamId.trim() : '';
+    const team = this.state.teams.find((t) => t.id === teamId);
+    if (!team) {
+      throw new NewYearHttpError(404, 'Laget hittades inte');
+    }
+    if (!teamToken || teamToken.trim() !== team.token) {
+      throw new NewYearHttpError(401, 'Ogiltig lag-session');
+    }
+
+    const round = this.state.activeMatchRound;
+    if (!round) {
+      throw new NewYearHttpError(409, 'Ingen aktiv matchningsrunda just nu');
+    }
+    if (round.status !== 'answering') {
+      throw new NewYearHttpError(409, 'Matchningsrundan är låst');
+    }
+
+    const existing = round.submissions[team.id];
+    const timerExpired = round.endsAt !== null && this.now() >= round.endsAt;
+    if (timerExpired && existing) {
+      throw new NewYearHttpError(409, 'Tiden har gått ut — ert skickade svar är låst');
+    }
+
+    if (!rawMapping || typeof rawMapping !== 'object' || Array.isArray(rawMapping)) {
+      throw new NewYearHttpError(400, 'Ogiltig ihopparning');
+    }
+
+    const validIds = new Set(round.pairs.map((p) => p.id));
+    const cleanMapping: Record<string, string> = {};
+    const usedWorks = new Set<string>();
+    for (const [portraitId, workId] of Object.entries(rawMapping as Record<string, unknown>)) {
+      if (typeof workId !== 'string') continue;
+      if (!validIds.has(portraitId) || !validIds.has(workId)) continue;
+      if (usedWorks.has(workId)) {
+        throw new NewYearHttpError(400, 'Varje verk kan bara kopplas till ett porträtt');
+      }
+      usedWorks.add(workId);
+      cleanMapping[portraitId] = workId;
+    }
+
+    if (Object.keys(cleanMapping).length === 0) {
+      throw new NewYearHttpError(400, 'Para ihop minst ett par innan ni skickar');
+    }
+
+    round.submissions[team.id] = {
+      teamId: team.id,
+      mapping: cleanMapping,
+      submittedAt: this.now(),
+    };
+
+    this.touchAndBroadcast();
+    return this.getSnapshot('team', team.id);
+  }
+
   public adminAction(pin: string | undefined, action: NewYearAdminAction): NewYearSnapshot {
     this.verifyAdminPin(pin);
 
@@ -789,6 +1029,9 @@ export class NewYearQuizManager {
         if (removed && this.state.activePortraitRound) {
           delete this.state.activePortraitRound.submissions[removed.id];
         }
+        if (removed && this.state.activeMatchRound) {
+          delete this.state.activeMatchRound.submissions[removed.id];
+        }
         this.touchAndBroadcast();
         return this.getSnapshot('admin');
       }
@@ -826,6 +1069,7 @@ export class NewYearQuizManager {
 
         this.state.phase = 'active';
         this.state.activePortraitRound = null;
+        this.state.activeMatchRound = null;
         this.state.activeConfidenceRound = {
           questionId: q.id,
           prompt: q.prompt,
@@ -929,6 +1173,7 @@ export class NewYearQuizManager {
         if (!q) throw new NewYearHttpError(404, 'Porträttfrågan hittades inte');
         this.state.phase = 'active';
         this.state.activeConfidenceRound = null;
+        this.state.activeMatchRound = null;
         this.state.activePortraitRound = {
           questionId: q.id,
           name: q.name,
@@ -981,6 +1226,83 @@ export class NewYearQuizManager {
         this.touchAndBroadcast();
         return this.getSnapshot('admin');
       }
+      case 'start_match_round': {
+        const set = this.state.matchSets.find((s) => s.id === action.setId);
+        if (!set) throw new NewYearHttpError(404, 'Matchningspaketet hittades inte');
+        const now = this.now();
+        const limitSec =
+          typeof action.timeLimitSec === 'number' && Number.isFinite(action.timeLimitSec) && action.timeLimitSec > 0
+            ? Math.min(300, Math.round(action.timeLimitSec))
+            : null;
+
+        this.state.phase = 'active';
+        this.state.activeConfidenceRound = null;
+        this.state.activePortraitRound = null;
+        this.state.activeMatchRound = {
+          setId: set.id,
+          title: set.title,
+          subtitle: set.subtitle,
+          pairs: set.pairs.map((p) => ({ ...p })),
+          workOrder: shuffleWorkIds(set.pairs.map((p) => p.id)),
+          status: 'answering',
+          startedAt: now,
+          endsAt: limitSec ? now + limitSec * 1000 : null,
+          revealNonce: 0,
+          revealAnswerAt: null,
+          submissions: {},
+          results: null,
+          scored: false,
+        };
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'lock_match_round': {
+        const round = this.state.activeMatchRound;
+        if (!round) throw new NewYearHttpError(409, 'Ingen aktiv matchningsrunda');
+        if (round.status === 'answering') {
+          round.status = 'locked';
+          this.touchAndBroadcast();
+        }
+        return this.getSnapshot('admin');
+      }
+      case 'reveal_match_round': {
+        const round = this.state.activeMatchRound;
+        if (!round) throw new NewYearHttpError(409, 'Ingen aktiv matchningsrunda');
+        if (!round.scored) {
+          const pairIds = round.pairs.map((p) => p.id);
+          const results: MatchTeamResult[] = [];
+          for (const team of this.state.teams) {
+            const sub = round.submissions[team.id];
+            if (!sub) continue;
+            const scored = scoreMatchMapping(sub.mapping, pairIds);
+            if (scored.points > 0) {
+              team.score += scored.points;
+            }
+            results.push({
+              teamId: team.id,
+              teamName: team.name,
+              teamColor: team.color,
+              correctPairIds: scored.correctPairIds,
+              correctCount: scored.correctCount,
+              totalPairs: pairIds.length,
+              fullSweep: scored.fullSweep,
+              points: scored.points,
+            });
+          }
+          round.results = results;
+          round.scored = true;
+        }
+        round.status = 'revealed';
+        round.revealNonce += 1;
+        round.revealAnswerAt = this.now() + getMatchRevealDurationMs(round.pairs.length);
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
+      case 'close_match_round': {
+        this.state.activeMatchRound = null;
+        this.touchAndBroadcast();
+        return this.getSnapshot('admin');
+      }
       case 'reset': {
         const prevTeams = action.keepTeams
           ? this.state.teams.map((t) => ({ ...t, score: 0 }))
@@ -989,6 +1311,7 @@ export class NewYearQuizManager {
         const prevSubtitle = this.state.subtitle;
         const prevQuestions = this.state.confidenceQuestions;
         const prevPortraits = this.state.portraitQuestions;
+        const prevMatches = this.state.matchSets;
         const prevVersion = this.state.version;
         this.state = {
           ...createInitialState(this.now()),
@@ -998,6 +1321,7 @@ export class NewYearQuizManager {
           teams: prevTeams,
           confidenceQuestions: prevQuestions,
           portraitQuestions: prevPortraits,
+          matchSets: prevMatches,
         };
         this.touchAndBroadcast();
         return this.getSnapshot('admin');

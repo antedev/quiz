@@ -8,6 +8,7 @@ import {
 } from '../nyarClient.ts';
 import { ConfidenceTvBoard } from '../components/ConfidenceTvBoard.tsx';
 import { PortraitTvBoard } from '../components/PortraitTvBoard.tsx';
+import { MatchTvBoard } from '../components/MatchTvBoard.tsx';
 
 const PHASE_LABELS: Record<NewYearPhase, string> = {
   lobby: 'Lobby — Scanna QR-koden för att gå med',
@@ -23,9 +24,18 @@ export const TvView: React.FC = () => {
   const joinUrl = useMemo(() => getNyarUrl('team'), []);
 
   const activeRound = snapshot?.activeConfidenceRound ?? null;
+  const activeMatch = snapshot?.activeMatchRound ?? null;
+  const pendingRevealAt =
+    activeRound?.status === 'revealed'
+      ? activeRound.revealAnswerAt
+      : activeMatch?.status === 'revealed'
+        ? activeMatch.revealAnswerAt
+        : null;
+  const pendingRevealNonce = activeRound?.revealNonce ?? activeMatch?.revealNonce ?? 0;
+
   useEffect(() => {
-    if (activeRound?.status !== 'revealed' || !activeRound.revealAnswerAt) return;
-    const remaining = activeRound.revealAnswerAt - Date.now();
+    if (!pendingRevealAt) return;
+    const remaining = pendingRevealAt - Date.now();
     if (remaining <= 0) {
       setNow(Date.now());
       return;
@@ -33,7 +43,7 @@ export const TvView: React.FC = () => {
     setNow(Date.now());
     const id = window.setTimeout(() => setNow(Date.now()), remaining + 50);
     return () => window.clearTimeout(id);
-  }, [activeRound?.status, activeRound?.revealAnswerAt, activeRound?.revealNonce]);
+  }, [pendingRevealAt, pendingRevealNonce]);
 
   useEffect(() => {
     let active = true;
@@ -49,14 +59,15 @@ export const TvView: React.FC = () => {
 
   const sortedTeams = useMemo(() => {
     if (!snapshot) return [];
-    const hidePendingPoints =
-      activeRound?.status === 'revealed' &&
-      activeRound.revealAnswerAt !== null &&
-      now < activeRound.revealAnswerAt;
+    const hidePendingPoints = Boolean(pendingRevealAt && now < pendingRevealAt);
 
     const pendingByTeam = new Map<string, number>();
-    if (hidePendingPoints && activeRound?.results) {
+    if (hidePendingPoints && activeRound?.status === 'revealed' && activeRound.results) {
       for (const r of activeRound.results) {
+        pendingByTeam.set(r.teamId, r.points);
+      }
+    } else if (hidePendingPoints && activeMatch?.status === 'revealed' && activeMatch.results) {
+      for (const r of activeMatch.results) {
         pendingByTeam.set(r.teamId, r.points);
       }
     }
@@ -67,7 +78,7 @@ export const TvView: React.FC = () => {
         score: Math.max(0, t.score - (pendingByTeam.get(t.id) ?? 0)),
       }))
       .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
-  }, [snapshot, activeRound, now]);
+  }, [snapshot, activeRound, activeMatch, pendingRevealAt, now]);
 
   return (
     <div className="nyar-main">
@@ -112,6 +123,13 @@ export const TvView: React.FC = () => {
       {snapshot?.activePortraitRound && (
         <PortraitTvBoard
           round={snapshot.activePortraitRound}
+          teams={snapshot.teams}
+        />
+      )}
+
+      {snapshot?.activeMatchRound && (
+        <MatchTvBoard
+          round={snapshot.activeMatchRound}
           teams={snapshot.teams}
         />
       )}

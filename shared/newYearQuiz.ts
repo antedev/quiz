@@ -10,6 +10,7 @@ export type NewYearPhase = 'lobby' | 'active' | 'paused' | 'finished';
 export type NewYearQuestionKind =
   | 'confidence'
   | 'portrait'
+  | 'match'
   | 'placeholder'
   | 'map'
   | 'reveal'
@@ -294,6 +295,105 @@ export interface SubmitPortraitAnswerRequest {
   guess: string;
 }
 
+/* --- Para ihop (Porträtt <-> Verk) --- */
+
+export const MATCH_POINTS_PER_PAIR = 2;
+export const MATCH_FULL_SWEEP_BONUS = 2;
+
+export interface MatchPairItem {
+  id: string;
+  name: string;
+  lifespan: string;
+  imageUrl: string;
+  workLabel: string;
+  workHint?: string;
+}
+
+export interface NewYearMatchSet {
+  id: string;
+  kind: 'match';
+  title: string;
+  subtitle: string;
+  pairs: MatchPairItem[];
+}
+
+export type NewYearMatchStatus = 'answering' | 'locked' | 'revealed';
+
+export interface MatchPublicPortrait {
+  id: string;
+  imageUrl: string;
+}
+
+export interface MatchPublicWork {
+  workId: string;
+  workLabel: string;
+  workHint?: string;
+}
+
+export interface MatchSubmission {
+  teamId: string;
+  /** Mappning portraitId -> workId (där rätt svar är workId === portraitId). */
+  mapping: Record<string, string>;
+  submittedAt: number;
+}
+
+export interface MatchTeamResult {
+  teamId: string;
+  teamName: string;
+  teamColor: string;
+  correctPairIds: string[];
+  correctCount: number;
+  totalPairs: number;
+  fullSweep: boolean;
+  points: number;
+}
+
+export interface NewYearMatchRoundView {
+  setId: string;
+  title: string;
+  subtitle: string;
+  status: NewYearMatchStatus;
+  startedAt: number;
+  endsAt: number | null;
+  revealNonce: number;
+  revealAnswerAt: number | null;
+  portraits: MatchPublicPortrait[];
+  /** Blandad ordning på verken så ordningen inte avslöjar facit. */
+  works: MatchPublicWork[];
+  answeredTeamIds: string[];
+  mySubmission?: MatchSubmission | null;
+  /** Ifyllt för admin, eller för alla när status === 'revealed'. */
+  solutionPairs?: MatchPairItem[];
+  results?: MatchTeamResult[];
+}
+
+export interface SubmitMatchAnswerRequest {
+  teamId: string;
+  mapping: Record<string, string>;
+}
+
+export function scoreMatchMapping(
+  mapping: Record<string, string>,
+  pairIds: readonly string[]
+): { correctPairIds: string[]; correctCount: number; fullSweep: boolean; points: number } {
+  const correctPairIds: string[] = [];
+  for (const id of pairIds) {
+    if (mapping[id] === id) {
+      correctPairIds.push(id);
+    }
+  }
+  const correctCount = correctPairIds.length;
+  const fullSweep = pairIds.length > 0 && correctCount === pairIds.length;
+  const points = correctCount * MATCH_POINTS_PER_PAIR + (fullSweep ? MATCH_FULL_SWEEP_BONUS : 0);
+  return { correctPairIds, correctCount, fullSweep, points };
+}
+
+export function getMatchRevealDurationMs(pairCount: number): number {
+  const count = Math.max(1, pairCount);
+  // 450 ms start + 1450 ms per par + 650 ms slutsummering
+  return 450 + count * 1450 + 650;
+}
+
 export interface NewYearTeam {
   id: string;
   name: string;
@@ -320,9 +420,11 @@ export interface NewYearSnapshot {
   announcement: NewYearAnnouncement | null;
   activeConfidenceRound: NewYearConfidenceRoundView | null;
   activePortraitRound: NewYearPortraitRoundView | null;
+  activeMatchRound: NewYearMatchRoundView | null;
   /** Endast ifyllt i admin-snapshot så quizmaster kan välja/skapa frågor. */
   confidenceQuestions?: NewYearConfidenceQuestion[];
   portraitQuestions?: NewYearPortraitQuestion[];
+  matchSets?: NewYearMatchSet[];
   connectedScreens: number;
   updatedAt: number;
 }
@@ -369,7 +471,11 @@ export type NewYearAdminAction =
   | { type: 'start_portrait_round'; questionId: string }
   | { type: 'advance_portrait_step' }
   | { type: 'reveal_portrait_round' }
-  | { type: 'close_portrait_round' };
+  | { type: 'close_portrait_round' }
+  | { type: 'start_match_round'; setId: string; timeLimitSec?: number | null }
+  | { type: 'lock_match_round' }
+  | { type: 'reveal_match_round' }
+  | { type: 'close_match_round' };
 
 export interface ConfidenceRevealTimings {
   firstDotMs: number;

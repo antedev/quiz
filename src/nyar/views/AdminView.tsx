@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Eye,
   Image as ImageIcon,
+  Link2,
   Lock,
   Megaphone,
   Minus,
@@ -44,6 +45,7 @@ export const AdminView: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [announcementText, setAnnouncementText] = useState('');
   const [timeLimitSec, setTimeLimitSec] = useState<number | null>(45);
+  const [matchTimeLimitSec, setMatchTimeLimitSec] = useState<number | null>(60);
   const [newPrompt, setNewPrompt] = useState('');
   const [newUnit, setNewUnit] = useState('st');
   const [newAnswer, setNewAnswer] = useState('');
@@ -138,6 +140,148 @@ export const AdminView: React.FC = () => {
       </div>
 
       {actionError && <div className="nyar-error">{actionError}</div>}
+
+      {/* Para ihop (Ansikte <-> Verk) – styrning */}
+      <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
+          <h2 style={{ margin: 0, fontSize: '1.15rem', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+            <Link2 size={18} style={{ color: 'var(--nyar-gold)' }} />
+            Para ihop (Ansikte ↔ Verk · 2p/par + 2p full pott)
+          </h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>Timer:</span>
+            {[
+              { label: 'Av', value: null },
+              { label: '45 s', value: 45 },
+              { label: '60 s', value: 60 },
+              { label: '90 s', value: 90 },
+            ].map((opt) => (
+              <button
+                key={opt.label}
+                type="button"
+                className={`nyar-btn ${matchTimeLimitSec === opt.value ? 'nyar-btn--primary' : ''}`}
+                style={{ padding: '0.3rem 0.6rem', fontSize: '0.8rem' }}
+                onClick={() => setMatchTimeLimitSec(opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {snapshot?.activeMatchRound && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.75rem',
+              padding: '0.95rem 1.05rem',
+              borderRadius: '14px',
+              background: 'rgba(251, 191, 36, 0.09)',
+              border: '1px solid var(--nyar-border-strong)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--nyar-gold-soft)', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Aktiv matchningsrunda ·{' '}
+                  {snapshot.activeMatchRound.status === 'answering'
+                    ? 'Svar öppna'
+                    : snapshot.activeMatchRound.status === 'locked'
+                      ? 'Låst'
+                      : 'Avslöjad'}
+                </div>
+                <div style={{ fontWeight: 700, fontSize: '1.05rem', marginTop: '0.2rem' }}>
+                  {snapshot.activeMatchRound.title}
+                </div>
+                <div style={{ fontSize: '0.85rem', color: 'var(--nyar-text-muted)', marginTop: '0.2rem' }}>
+                  {snapshot.activeMatchRound.answeredTeamIds.length} / {snapshot.teams.length} lag har skickat in
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {snapshot.activeMatchRound.status === 'answering' && (
+                  <button
+                    type="button"
+                    className="nyar-btn"
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'lock_match_round' })}
+                  >
+                    <Lock size={15} />
+                    Lås svar
+                  </button>
+                )}
+                {snapshot.activeMatchRound.status !== 'revealed' ? (
+                  <button
+                    type="button"
+                    className="nyar-btn nyar-btn--primary"
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'reveal_match_round' })}
+                  >
+                    <Eye size={15} />
+                    Avslöja på TV & ge poäng
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="nyar-btn"
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'reveal_match_round' })}
+                  >
+                    <RotateCcw size={15} />
+                    Spela upp reveal igen
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="nyar-btn nyar-btn--ghost"
+                  disabled={busy}
+                  onClick={() => runAction({ type: 'close_match_round' })}
+                >
+                  <X size={15} />
+                  Stäng
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="nyar-team-list">
+          {(snapshot?.matchSets ?? []).map((set) => {
+            const isCurrent = snapshot?.activeMatchRound?.setId === set.id;
+            return (
+              <div
+                key={set.id}
+                className="nyar-team-row"
+                style={{ borderColor: isCurrent ? 'var(--nyar-gold)' : undefined }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700 }}>{set.title}</div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
+                    {set.pairs.map((p) => p.name).join(' · ')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`nyar-btn ${isCurrent ? '' : 'nyar-btn--primary'}`}
+                  style={{ flexShrink: 0, padding: '0.45rem 0.85rem', fontSize: '0.84rem' }}
+                  disabled={busy}
+                  onClick={() =>
+                    runAction({
+                      type: 'start_match_round',
+                      setId: set.id,
+                      timeLimitSec: matchTimeLimitSec,
+                    })
+                  }
+                >
+                  <Play size={14} />
+                  Starta
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Porträtt-klarnaren (3 steg) – styrning */}
       <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>

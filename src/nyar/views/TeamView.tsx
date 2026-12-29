@@ -14,6 +14,7 @@ import {
 } from '../nyarClient.ts';
 import { ConfidenceTeamPanel } from '../components/ConfidenceTeamPanel.tsx';
 import { PortraitTeamPanel } from '../components/PortraitTeamPanel.tsx';
+import { MatchTeamPanel } from '../components/MatchTeamPanel.tsx';
 
 const PHASE_LABELS: Record<NewYearPhase, string> = {
   lobby: 'Väntar i lobbyn',
@@ -33,9 +34,18 @@ export const TeamView: React.FC = () => {
   const { snapshot, connected, error } = useNewYearSession('team', { teamId: session?.teamId });
 
   const activeRound = snapshot?.activeConfidenceRound ?? null;
+  const activeMatch = snapshot?.activeMatchRound ?? null;
+  const pendingRevealAt =
+    activeRound?.status === 'revealed'
+      ? activeRound.revealAnswerAt
+      : activeMatch?.status === 'revealed'
+        ? activeMatch.revealAnswerAt
+        : null;
+  const pendingRevealNonce = activeRound?.revealNonce ?? activeMatch?.revealNonce ?? 0;
+
   useEffect(() => {
-    if (activeRound?.status !== 'revealed' || !activeRound.revealAnswerAt) return;
-    const remaining = activeRound.revealAnswerAt - Date.now();
+    if (!pendingRevealAt) return;
+    const remaining = pendingRevealAt - Date.now();
     if (remaining <= 0) {
       setNow(Date.now());
       return;
@@ -43,7 +53,7 @@ export const TeamView: React.FC = () => {
     setNow(Date.now());
     const id = window.setTimeout(() => setNow(Date.now()), remaining + 50);
     return () => window.clearTimeout(id);
-  }, [activeRound?.status, activeRound?.revealAnswerAt, activeRound?.revealNonce]);
+  }, [pendingRevealAt, pendingRevealNonce]);
 
   const myTeam = useMemo(() => {
     if (!session || !snapshot) return null;
@@ -53,17 +63,17 @@ export const TeamView: React.FC = () => {
   // Dölj nya poäng i topp-badgen medan TV-animationen fortfarande rullar (inga spoilers!)
   const displayedScore = useMemo(() => {
     const rawScore = myTeam?.score ?? 0;
-    if (
-      activeRound?.status === 'revealed' &&
-      activeRound.revealAnswerAt !== null &&
-      now < activeRound.revealAnswerAt &&
-      session
-    ) {
+    if (!session || !pendingRevealAt || now >= pendingRevealAt) return rawScore;
+    if (activeRound?.status === 'revealed') {
       const pendingPts = activeRound.results?.find((r) => r.teamId === session.teamId)?.points ?? 0;
       return Math.max(0, rawScore - pendingPts);
     }
+    if (activeMatch?.status === 'revealed') {
+      const pendingPts = activeMatch.results?.find((r) => r.teamId === session.teamId)?.points ?? 0;
+      return Math.max(0, rawScore - pendingPts);
+    }
     return rawScore;
-  }, [myTeam?.score, activeRound, now, session]);
+  }, [myTeam?.score, activeRound, activeMatch, pendingRevealAt, now, session]);
 
   // Om quizmaster rensat eller tagit bort laget, släpp gammal lokal session
   const sessionRemoved = Boolean(session && snapshot && !myTeam);
@@ -98,7 +108,9 @@ export const TeamView: React.FC = () => {
   const hasActiveQuestion = Boolean(
     session &&
       !sessionRemoved &&
-      (snapshot?.activeConfidenceRound || snapshot?.activePortraitRound)
+      (snapshot?.activeConfidenceRound ||
+        snapshot?.activePortraitRound ||
+        snapshot?.activeMatchRound)
   );
 
   return (
@@ -182,7 +194,7 @@ export const TeamView: React.FC = () => {
         </form>
       ) : (
         <>
-          {snapshot?.activeConfidenceRound || snapshot?.activePortraitRound ? (
+          {snapshot?.activeConfidenceRound || snapshot?.activePortraitRound || snapshot?.activeMatchRound ? (
             <>
               <div className="nyar-team-strip">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
@@ -207,6 +219,12 @@ export const TeamView: React.FC = () => {
               {snapshot.activePortraitRound && (
                 <PortraitTeamPanel
                   round={snapshot.activePortraitRound}
+                  session={session}
+                />
+              )}
+              {snapshot.activeMatchRound && (
+                <MatchTeamPanel
+                  round={snapshot.activeMatchRound}
                   session={session}
                 />
               )}
