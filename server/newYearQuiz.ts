@@ -29,6 +29,7 @@ import {
   type ConfidenceTeamResult,
   type JoinNewYearTeamResponse,
   type MatchPairItem,
+  type MatchPublicWork,
   type MatchSubmission,
   type MatchTeamResult,
   type NewYearAdminAction,
@@ -112,6 +113,7 @@ interface StoredMatchRound {
   title: string;
   subtitle: string;
   pairs: MatchPairItem[];
+  distractors: MatchPublicWork[];
   workOrder: string[];
   status: NewYearMatchStatus;
   startedAt: number;
@@ -199,19 +201,19 @@ const WIKI_THUMB_QS = '?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&
 
 const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
   {
-    id: 'portrait-dolly-parton',
+    id: 'portrait-sam-neill',
     kind: 'portrait',
-    name: 'Dolly Parton',
-    aliases: ['Dolly', 'Parton'],
-    lifespan: '1946–2026',
+    name: 'Sam Neill',
+    aliases: ['Neill', 'Sir Sam Neill', 'Alan Grant'],
+    lifespan: '1947–2026',
     memorialLabel: 'In Memoriam',
-    imageUrl: `${WIKI_THUMB_BASE}d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg${WIKI_THUMB_QS}`,
+    imageUrl: `${WIKI_THUMB_BASE}f/f3/Sir_Sam_Neill_2022.jpg/500px-Sir_Sam_Neill_2022.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1946 i en stor syskonskara på landsbygden i Tennessee, USA',
-      'Skrev över 3 000 låtar — bland annat världshiten "I Will Always Love You"',
-      'Countryikonen bakom "Jolene", "9 to 5" och nöjesparken Dollywood',
+      'Född 1947 på Nordirland men växte upp i Nya Zeeland — drev även sin egen vingård i Central Otago',
+      'Skådespelare som synts i både "Jakten på Röd Oktober", "Pianot" och som kommissarie i "Peaky Blinders"',
+      'Mest känd världen över som paleontologen Dr. Alan Grant i "Jurassic Park"',
     ],
-    summary: 'Amerikansk countryikon, låtskrivare och skådespelare som skrev över 3 000 låtar.',
+    summary: 'Nyzeeländsk skådespelare, mest känd från Jurassic Park, Pianot och Peaky Blinders.',
   },
   {
     id: 'portrait-clint-eastwood',
@@ -325,24 +327,21 @@ const MATCH_PAIR_POOL: readonly MatchPairItem[] = [
     name: 'Robert Duvall',
     lifespan: '1931–2026',
     imageUrl: `${WIKI_THUMB_BASE}f/f9/Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg/500px-Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg${WIKI_THUMB_QS}`,
-    workLabel: 'Gudfadern & Apocalypse Now',
-    workHint: 'Oscarsbelönad Hollywood-skådespelare',
+    workLabel: 'Gudfadern',
   },
   {
-    id: 'sam-neill',
-    name: 'Sam Neill',
-    lifespan: '1947–2026',
-    imageUrl: `${WIKI_THUMB_BASE}f/f3/Sir_Sam_Neill_2022.jpg/500px-Sir_Sam_Neill_2022.jpg${WIKI_THUMB_QS}`,
-    workLabel: 'Jurassic Park',
-    workHint: 'Spelade paleontologen Dr. Alan Grant',
+    id: 'dolly-parton',
+    name: 'Dolly Parton',
+    lifespan: '1946–2026',
+    imageUrl: `${WIKI_THUMB_BASE}d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg${WIKI_THUMB_QS}`,
+    workLabel: 'Jolene',
   },
   {
     id: 'tim-curry',
     name: 'Tim Curry',
     lifespan: '1946–2026',
     imageUrl: `${WIKI_THUMB_BASE}5/58/Tim_Curry_cropped.jpg/500px-Tim_Curry_cropped.jpg${WIKI_THUMB_QS}`,
-    workLabel: 'Det & Rocky Horror Picture Show',
-    workHint: 'Kultskådis som både Pennywise och Dr. Frank-N-Furter',
+    workLabel: 'Rocky Horror Picture Show',
   },
   {
     id: 'bonnie-tyler',
@@ -350,7 +349,6 @@ const MATCH_PAIR_POOL: readonly MatchPairItem[] = [
     lifespan: '1951–2026',
     imageUrl: `${WIKI_THUMB_BASE}0/02/2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg/500px-2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg${WIKI_THUMB_QS}`,
     workLabel: 'Total Eclipse of the Heart',
-    workHint: 'Walesisk rock- och popsångerska',
   },
   {
     id: 'staffan-westerberg',
@@ -358,7 +356,6 @@ const MATCH_PAIR_POOL: readonly MatchPairItem[] = [
     lifespan: '1934–2026',
     imageUrl: `${WIKI_THUMB_BASE}2/20/Staffan_Westerberg_1967-07-05.jpg/500px-Staffan_Westerberg_1967-07-05.jpg${WIKI_THUMB_QS}`,
     workLabel: 'Vilse i pannkakan',
-    workHint: 'Svensk dockspelare och barnprogramskapare',
   },
   {
     id: 'scott-adams',
@@ -366,15 +363,13 @@ const MATCH_PAIR_POOL: readonly MatchPairItem[] = [
     lifespan: '1957–2026',
     imageUrl: `${WIKI_THUMB_BASE}0/07/Scott_Adams_2017.png/500px-Scott_Adams_2017.png${WIKI_THUMB_QS}`,
     workLabel: 'Dilbert',
-    workHint: 'Serietecknare bakom kontorsserien',
   },
   {
     id: 'frank-miller',
     name: 'Frank Miller',
     lifespan: '1957–2026',
     imageUrl: `${WIKI_THUMB_BASE}7/71/Frank_Miller_-_Lucca_Comics_%26_Games_2016.jpg/500px-Frank_Miller_-_Lucca_Comics_%26_Games_2016.jpg${WIKI_THUMB_QS}`,
-    workLabel: 'Sin City & 300',
-    workHint: 'Serieskapare och regissör',
+    workLabel: 'Sin City',
   },
   {
     id: 'ted-turner',
@@ -382,8 +377,17 @@ const MATCH_PAIR_POOL: readonly MatchPairItem[] = [
     lifespan: '1938–2026',
     imageUrl: `${WIKI_THUMB_BASE}d/db/Ted_Turner_April_1985_%28cropped%29.jpg/500px-Ted_Turner_April_1985_%28cropped%29.jpg${WIKI_THUMB_QS}`,
     workLabel: 'CNN',
-    workHint: 'Mediemogul som grundade nyhetskanalen',
   },
+];
+
+const SET1_DISTRACTORS: MatchPublicWork[] = [
+  { workId: 'fake-scarface', workLabel: 'Scarface' },
+  { workId: 'fake-i-will-survive', workLabel: 'I Will Survive' },
+];
+
+const SET2_DISTRACTORS: MatchPublicWork[] = [
+  { workId: 'fake-fem-myror', workLabel: 'Fem myror är fler än fyra elefanter' },
+  { workId: 'fake-watchmen', workLabel: 'Watchmen' },
 ];
 
 const DEFAULT_MATCH_SETS: NewYearMatchSet[] = [
@@ -391,22 +395,25 @@ const DEFAULT_MATCH_SETS: NewYearMatchSet[] = [
     id: 'match-set-1',
     kind: 'match',
     title: 'Para ihop 1: Film & Musik',
-    subtitle: 'Para ihop rätt ansikte med rätt verk (4 par)',
+    subtitle: '4 ansikten, 6 verk — två är villospår!',
     pairs: MATCH_PAIR_POOL.slice(0, 4).map((p) => ({ ...p })),
+    distractors: SET1_DISTRACTORS.map((d) => ({ ...d })),
   },
   {
     id: 'match-set-2',
     kind: 'match',
     title: 'Para ihop 2: Serier, TV & Media',
-    subtitle: 'Para ihop rätt ansikte med rätt verk (4 par)',
+    subtitle: '4 ansikten, 6 verk — två är villospår!',
     pairs: MATCH_PAIR_POOL.slice(4, 8).map((p) => ({ ...p })),
+    distractors: SET2_DISTRACTORS.map((d) => ({ ...d })),
   },
   {
     id: 'match-set-all',
     kind: 'match',
     title: 'Stora utmaningen: Alla 8 på en gång',
-    subtitle: 'Para ihop samtliga 8 profiler med rätt verk!',
+    subtitle: '8 ansikten, 12 verk — fyra är villospår!',
     pairs: MATCH_PAIR_POOL.map((p) => ({ ...p })),
+    distractors: [...SET1_DISTRACTORS, ...SET2_DISTRACTORS].map((d) => ({ ...d })),
   },
 ];
 
@@ -675,7 +682,14 @@ export class NewYearQuizManager {
     if (!round) return null;
 
     const revealed = round.status === 'revealed';
-    const pairById = new Map(round.pairs.map((p) => [p.id, p]));
+    const workById = new Map<string, MatchPublicWork>();
+    for (const p of round.pairs) {
+      workById.set(p.id, { workId: p.id, workLabel: p.workLabel });
+    }
+    for (const d of round.distractors ?? []) {
+      workById.set(d.workId, d);
+    }
+
     const view: NewYearMatchRoundView = {
       setId: round.setId,
       title: round.title,
@@ -687,13 +701,8 @@ export class NewYearQuizManager {
       revealAnswerAt: round.revealAnswerAt ?? null,
       portraits: round.pairs.map((p) => ({ id: p.id, imageUrl: p.imageUrl })),
       works: round.workOrder
-        .map((id) => pairById.get(id))
-        .filter((p): p is MatchPairItem => Boolean(p))
-        .map((p) => ({
-          workId: p.id,
-          workLabel: p.workLabel,
-          ...(p.workHint ? { workHint: p.workHint } : {}),
-        })),
+        .map((id) => workById.get(id))
+        .filter((w): w is MatchPublicWork => Boolean(w)),
       answeredTeamIds: Object.keys(round.submissions),
     };
 
@@ -703,6 +712,7 @@ export class NewYearQuizManager {
 
     if (role === 'admin' || revealed) {
       view.solutionPairs = round.pairs;
+      view.distractorLabels = (round.distractors ?? []).map((d) => d.workLabel);
     }
 
     if (revealed && round.results) {
@@ -938,12 +948,16 @@ export class NewYearQuizManager {
       throw new NewYearHttpError(400, 'Ogiltig ihopparning');
     }
 
-    const validIds = new Set(round.pairs.map((p) => p.id));
+    const validPortraitIds = new Set(round.pairs.map((p) => p.id));
+    const validWorkIds = new Set([
+      ...round.pairs.map((p) => p.id),
+      ...(round.distractors ?? []).map((d) => d.workId),
+    ]);
     const cleanMapping: Record<string, string> = {};
     const usedWorks = new Set<string>();
     for (const [portraitId, workId] of Object.entries(rawMapping as Record<string, unknown>)) {
       if (typeof workId !== 'string') continue;
-      if (!validIds.has(portraitId) || !validIds.has(workId)) continue;
+      if (!validPortraitIds.has(portraitId) || !validWorkIds.has(workId)) continue;
       if (usedWorks.has(workId)) {
         throw new NewYearHttpError(400, 'Varje verk kan bara kopplas till ett porträtt');
       }
@@ -1235,6 +1249,12 @@ export class NewYearQuizManager {
             ? Math.min(300, Math.round(action.timeLimitSec))
             : null;
 
+        const distractors = (set.distractors ?? []).map((d) => ({ ...d }));
+        const allWorkIds = [
+          ...set.pairs.map((p) => p.id),
+          ...distractors.map((d) => d.workId),
+        ];
+
         this.state.phase = 'active';
         this.state.activeConfidenceRound = null;
         this.state.activePortraitRound = null;
@@ -1243,7 +1263,8 @@ export class NewYearQuizManager {
           title: set.title,
           subtitle: set.subtitle,
           pairs: set.pairs.map((p) => ({ ...p })),
-          workOrder: shuffleWorkIds(set.pairs.map((p) => p.id)),
+          distractors,
+          workOrder: shuffleWorkIds(allWorkIds),
           status: 'answering',
           startedAt: now,
           endsAt: limitSec ? now + limitSec * 1000 : null,

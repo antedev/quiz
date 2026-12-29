@@ -190,7 +190,7 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ round, session }
         <p className="nyar-conf-hint">
           {isWaitingForTvReveal || canShowMobileResult
             ? round.subtitle
-            : 'Tryck på ett porträtt och sedan på rätt verk (2 p/par + 2 p för full pott).'}
+            : `${round.subtitle} Tryck porträtt → verk (2 p/par + 2 p full pott).`}
         </p>
       </div>
 

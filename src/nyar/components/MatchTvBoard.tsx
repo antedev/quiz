@@ -233,6 +233,12 @@ export const MatchTvBoard: React.FC<MatchTvBoardProps> = ({ round, teams }) => {
             })}
           </div>
 
+          {showSummary && round.distractorLabels && round.distractorLabels.length > 0 && (
+            <div style={{ fontSize: '0.88rem', color: 'var(--nyar-text-muted)' }}>
+              <strong>Villospår som inte hörde till någon:</strong> {round.distractorLabels.join(' · ')}
+            </div>
+          )}
+
           {showSummary && results.length > 0 && (
             <div className="nyar-conf-result-box" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--nyar-gold-soft)' }}>

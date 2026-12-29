@@ -21,10 +21,10 @@ describe('Nyårsquiz – Porträtt-klarnaren (3 steg)', () => {
       const t2 = manager.joinTeam('Lag B');
       const t3 = manager.joinTeam('Lag C');
 
-      // Starta Dolly Parton på Steg 1 (10p)
+      // Starta Sam Neill på Steg 1 (10p)
       manager.adminAction('2027', {
         type: 'start_portrait_round',
-        questionId: 'portrait-dolly-parton',
+        questionId: 'portrait-sam-neill',
       });
 
       const screenStep1 = manager.getSnapshot('screen');
@@ -33,15 +33,15 @@ describe('Nyårsquiz – Porträtt-klarnaren (3 steg)', () => {
       expect(screenStep1.activePortraitRound?.answerName).toBeUndefined();
 
       // Lag A låser in rätt på Steg 1 (10p) och får inte ändra efteråt
-      manager.submitPortraitAnswer(t1.teamToken, t1.team.id, 'Dolly Parton');
+      manager.submitPortraitAnswer(t1.teamToken, t1.team.id, 'Sam Neill');
       expect(() =>
         manager.submitPortraitAnswer(t1.teamToken, t1.team.id, 'Clint Eastwood')
       ).toThrow(/redan låst/);
 
-      // Steg 2 (6p) -> Lag B låser in med litet stavfel ("Doly Parton")
+      // Steg 2 (6p) -> Lag B låser in med litet stavfel ("Sam Neil")
       manager.adminAction('2027', { type: 'advance_portrait_step' });
       expect(manager.getSnapshot('screen').activePortraitRound?.visibleClues).toHaveLength(2);
-      manager.submitPortraitAnswer(t2.teamToken, t2.team.id, 'Doly Parton');
+      manager.submitPortraitAnswer(t2.teamToken, t2.team.id, 'Sam Neil');
 
       // Steg 3 (3p) -> Lag C gissar fel
       manager.adminAction('2027', { type: 'advance_portrait_step' });
@@ -51,7 +51,7 @@ describe('Nyårsquiz – Porträtt-klarnaren (3 steg)', () => {
       // Avslöja facit
       const revealed = manager.adminAction('2027', { type: 'reveal_portrait_round' });
       expect(revealed.activePortraitRound?.status).toBe('revealed');
-      expect(revealed.activePortraitRound?.answerName).toBe('Dolly Parton');
+      expect(revealed.activePortraitRound?.answerName).toBe('Sam Neill');
       expect(revealed.teams.find((t) => t.id === t1.team.id)?.score).toBe(10);
       expect(revealed.teams.find((t) => t.id === t2.team.id)?.score).toBe(6);
       expect(revealed.teams.find((t) => t.id === t3.team.id)?.score).toBe(0);

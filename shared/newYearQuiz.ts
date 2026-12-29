@@ -315,6 +315,8 @@ export interface NewYearMatchSet {
   title: string;
   subtitle: string;
   pairs: MatchPairItem[];
+  /** Fejkade svarsalternativ (villospår) som blandas in bland verken. */
+  distractors?: MatchPublicWork[];
 }
 
 export type NewYearMatchStatus = 'answering' | 'locked' | 'revealed';
@@ -364,6 +366,7 @@ export interface NewYearMatchRoundView {
   mySubmission?: MatchSubmission | null;
   /** Ifyllt för admin, eller för alla när status === 'revealed'. */
   solutionPairs?: MatchPairItem[];
+  distractorLabels?: string[];
   results?: MatchTeamResult[];
 }
 

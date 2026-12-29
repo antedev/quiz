@@ -40,30 +40,31 @@ describe('Nyårsquiz – Para ihop (Ansikte ↔ Verk)', () => {
 
       const screenBefore = manager.getSnapshot('screen');
       expect(screenBefore.activeMatchRound?.portraits).toHaveLength(4);
-      expect(screenBefore.activeMatchRound?.works).toHaveLength(4);
+      // 4 riktiga verk + 2 fejkade villospår = 6 svarsalternativ!
+      expect(screenBefore.activeMatchRound?.works).toHaveLength(6);
       expect(screenBefore.activeMatchRound?.solutionPairs).toBeUndefined();
 
       // Dubbelkoppling till samma verk ska avvisas
       expect(() =>
         manager.submitMatchAnswer(t1.teamToken, t1.team.id, {
-          'robert-duvall': 'sam-neill',
-          'sam-neill': 'sam-neill',
+          'robert-duvall': 'dolly-parton',
+          'dolly-parton': 'dolly-parton',
         })
       ).toThrow(/bara kopplas till ett porträtt/);
 
       // Lag A sätter alla 4 rätt -> 4*2 + 2 = 10p
       manager.submitMatchAnswer(t1.teamToken, t1.team.id, {
         'robert-duvall': 'robert-duvall',
-        'sam-neill': 'sam-neill',
+        'dolly-parton': 'dolly-parton',
         'tim-curry': 'tim-curry',
         'bonnie-tyler': 'bonnie-tyler',
       });
 
-      // Lag B sätter 2 av 4 rätt -> 4p
+      // Lag B går på ett villospår ('fake-scarface') och sätter 2 av 4 rätt -> 4p
       manager.submitMatchAnswer(t2.teamToken, t2.team.id, {
-        'robert-duvall': 'robert-duvall',
-        'sam-neill': 'tim-curry',
-        'tim-curry': 'sam-neill',
+        'robert-duvall': 'fake-scarface',
+        'dolly-parton': 'dolly-parton',
+        'tim-curry': 'fake-i-will-survive',
         'bonnie-tyler': 'bonnie-tyler',
       });
 
