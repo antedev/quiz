@@ -151,7 +151,7 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({ round, ses
           <input
             className="nyar-input"
             type="text"
-            placeholder="Vem är det på bilden? (t.ex. för- & efternamn)"
+            placeholder="Vem är det på bilden?"
             value={guess}
             onChange={(e) => setGuess(e.target.value)}
             autoComplete="off"

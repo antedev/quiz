@@ -13,53 +13,57 @@ interface NewYearAppProps {
 }
 
 export const NewYearApp: React.FC<NewYearAppProps> = ({ route, onNavigate, onExit }) => {
+  const showTopbar = route.view !== 'team';
+
   return (
     <div className="nyar-root">
-      <header className="nyar-topbar">
-        <div className="nyar-brand">
-          <Sparkles size={18} style={{ color: 'var(--nyar-gold)' }} />
-          <span>Nyårsquiz</span>
-        </div>
+      {showTopbar && (
+        <header className="nyar-topbar">
+          <div className="nyar-brand">
+            <Sparkles size={18} style={{ color: 'var(--nyar-gold)' }} />
+            <span>Nyårsquiz</span>
+          </div>
 
-        <nav style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className={`nyar-btn ${route.view === 'team' ? 'nyar-btn--primary' : 'nyar-btn--ghost'}`}
-            style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
-            onClick={() => onNavigate('/nyar')}
-          >
-            <Smartphone size={14} />
-            Lag
-          </button>
-          <button
-            type="button"
-            className={`nyar-btn ${route.view === 'tv' ? 'nyar-btn--primary' : 'nyar-btn--ghost'}`}
-            style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
-            onClick={() => onNavigate('/nyar/tv')}
-          >
-            <Monitor size={14} />
-            TV
-          </button>
-          <button
-            type="button"
-            className={`nyar-btn ${route.view === 'admin' ? 'nyar-btn--primary' : 'nyar-btn--ghost'}`}
-            style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
-            onClick={() => onNavigate('/nyar/admin')}
-          >
-            <Shield size={14} />
-            Admin
-          </button>
-          <button
-            type="button"
-            className="nyar-btn nyar-btn--ghost"
-            style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
-            onClick={onExit}
-            title="Tillbaka till ordinarie quiz"
-          >
-            <ArrowLeft size={14} />
-          </button>
-        </nav>
-      </header>
+          <nav style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="nyar-btn nyar-btn--ghost"
+              style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
+              onClick={() => onNavigate('/nyar')}
+            >
+              <Smartphone size={14} />
+              Lag
+            </button>
+            <button
+              type="button"
+              className={`nyar-btn ${route.view === 'tv' ? 'nyar-btn--primary' : 'nyar-btn--ghost'}`}
+              style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
+              onClick={() => onNavigate('/nyar/tv')}
+            >
+              <Monitor size={14} />
+              TV
+            </button>
+            <button
+              type="button"
+              className={`nyar-btn ${route.view === 'admin' ? 'nyar-btn--primary' : 'nyar-btn--ghost'}`}
+              style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
+              onClick={() => onNavigate('/nyar/admin')}
+            >
+              <Shield size={14} />
+              Admin
+            </button>
+            <button
+              type="button"
+              className="nyar-btn nyar-btn--ghost"
+              style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
+              onClick={onExit}
+              title="Tillbaka till ordinarie quiz"
+            >
+              <ArrowLeft size={14} />
+            </button>
+          </nav>
+        </header>
+      )}
 
       {route.view === 'team' && <TeamView />}
       {route.view === 'tv' && <TvView />}

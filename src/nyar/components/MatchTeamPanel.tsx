@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, Link2, Lock, Monitor, Send, Sparkles } from 'lucide-react';
+import { Check, Clock, Lock, Monitor, Send, Sparkles } from 'lucide-react';
 import type { NewYearMatchRoundView } from '../../../shared/newYearQuiz.ts';
 import { submitMatchAnswer, type StoredNyarTeamSession } from '../nyarClient.ts';
 
@@ -144,19 +144,18 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ round, session }
     }
   };
 
+  const distractorCount = Math.max(0, round.works.length - round.portraits.length);
+
   return (
     <div className="nyar-card nyar-card--hero nyar-conf-mobile-card">
       <div className="nyar-conf-toprow">
-        <span className="nyar-pill nyar-pill--gold" style={{ padding: '0.2rem 0.6rem', fontSize: '0.76rem' }}>
-          <Link2 size={13} />
-          Para ihop
-        </span>
+        <h2 className="nyar-conf-prompt" style={{ fontSize: '1rem' }}>{round.title}</h2>
         {remainingSec !== null && round.status === 'answering' && (
           <span
             className="nyar-pill"
             style={{
-              padding: '0.2rem 0.6rem',
-              fontSize: '0.78rem',
+              padding: '0.18rem 0.55rem',
+              fontSize: '0.76rem',
               borderColor: remainingSec <= 10 ? 'rgba(255, 77, 121, 0.8)' : undefined,
               color: remainingSec <= 10 ? '#ffd6e0' : 'var(--nyar-gold-soft)',
             }}
@@ -166,33 +165,30 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ round, session }
           </span>
         )}
         {round.status === 'locked' && (
-          <span className="nyar-pill" style={{ padding: '0.2rem 0.6rem', fontSize: '0.76rem' }}>
-            <Lock size={13} />
-            Låst — titta på TV:n!
+          <span className="nyar-pill" style={{ padding: '0.18rem 0.55rem', fontSize: '0.74rem' }}>
+            <Lock size={12} />
+            Låst
           </span>
         )}
         {isWaitingForTvReveal && (
-          <span className="nyar-pill nyar-pill--gold" style={{ padding: '0.2rem 0.6rem', fontSize: '0.76rem' }}>
-            <Monitor size={13} />
+          <span className="nyar-pill nyar-pill--gold" style={{ padding: '0.18rem 0.55rem', fontSize: '0.74rem' }}>
+            <Monitor size={12} />
             Titta på TV:n!
           </span>
         )}
         {canShowMobileResult && (
-          <span className="nyar-pill nyar-pill--gold" style={{ padding: '0.2rem 0.6rem', fontSize: '0.76rem' }}>
-            <Sparkles size={13} />
-            Facit avslöjat
+          <span className="nyar-pill nyar-pill--gold" style={{ padding: '0.18rem 0.55rem', fontSize: '0.74rem' }}>
+            <Sparkles size={12} />
+            Facit
           </span>
         )}
       </div>
 
-      <div>
-        <h2 className="nyar-conf-prompt">{round.title}</h2>
-        <p className="nyar-conf-hint">
-          {isWaitingForTvReveal || canShowMobileResult
-            ? round.subtitle
-            : `${round.subtitle} Tryck porträtt → verk (2 p/par + 2 p full pott).`}
+      {!isWaitingForTvReveal && !canShowMobileResult && (
+        <p className="nyar-conf-hint" style={{ margin: '-0.3rem 0 0' }}>
+          Tryck ansikte → verk{distractorCount > 0 ? ` (${distractorCount} villospår)` : ''}
         </p>
-      </div>
+      )}
 
       {isWaitingForTvReveal ? (
         <div className="nyar-tv-watch-card">
@@ -311,8 +307,8 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ round, session }
             })}
           </div>
 
-          {/* Verkkort */}
-          <div className="nyar-match-works-list">
+          {/* Verkkort i kompakt 2-kolumns rutnät */}
+          <div className="nyar-match-works-grid">
             {round.works.map((w, idx) => {
               const letter = String.fromCharCode(65 + idx);
               const linkedPortraitId = portraitByWork.get(w.workId);
@@ -339,12 +335,10 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ round, session }
                     {letter}
                   </span>
                   <span className="nyar-match-work-text">{w.workLabel}</span>
-                  {linkedPortraitNum ? (
-                    <span className="nyar-pill" style={{ padding: '0.12rem 0.5rem', fontSize: '0.75rem', borderColor: badgeColor }}>
+                  {linkedPortraitNum && (
+                    <span className="nyar-match-work-num" style={{ borderColor: badgeColor }}>
                       #{linkedPortraitNum}
                     </span>
-                  ) : (
-                    <span style={{ fontSize: '0.74rem', color: 'var(--nyar-text-muted)' }}>Välj</span>
                   )}
                 </button>
               );

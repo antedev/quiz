@@ -177,7 +177,7 @@ export const MatchTvBoard: React.FC<MatchTvBoardProps> = ({ round, teams }) => {
         </>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-          <div className="nyar-match-reveal-grid">
+          <div className={`nyar-match-reveal-grid ${pairs.length === 4 ? 'nyar-match-reveal-grid--2x2' : ''}`}>
             {pairs.map((pair, idx) => {
               const visible = idx < revealedCount;
               const hitTeams = results.filter((r) => r.correctPairIds.includes(pair.id));
