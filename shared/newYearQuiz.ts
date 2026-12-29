@@ -173,9 +173,9 @@ export interface PortraitStepConfig {
 }
 
 export const PORTRAIT_STEPS: readonly PortraitStepConfig[] = [
-  { step: 1, points: 10, label: 'Steg 1', pixelCols: 20, blurPx: 10, scale: 1.06 },
-  { step: 2, points: 6, label: 'Steg 2', pixelCols: 36, blurPx: 5, scale: 1.03 },
-  { step: 3, points: 3, label: 'Steg 3', pixelCols: 64, blurPx: 2, scale: 1.01 },
+  { step: 1, points: 10, label: 'Steg 1', pixelCols: 13, blurPx: 12, scale: 1.06 },
+  { step: 2, points: 6, label: 'Steg 2', pixelCols: 24, blurPx: 6, scale: 1.03 },
+  { step: 3, points: 3, label: 'Steg 3', pixelCols: 44, blurPx: 2.5, scale: 1.01 },
 ] as const;
 
 export function getPortraitStepPoints(step: PortraitStep): number {

@@ -167,6 +167,7 @@ const DEFAULT_CONFIDENCE_QUESTIONS: NewYearConfidenceQuestion[] = [
 ];
 
 const WIKI_THUMB_BASE = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/';
+const WIKI_UPLOAD_BASE = 'https://upload.wikimedia.org/wikipedia/commons/';
 const WIKI_THUMB_QS = '?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail';
 
 const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
@@ -176,11 +177,11 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Dolly Parton',
     aliases: ['Dolly', 'Parton'],
     lifespan: '1946–2026',
-    imageUrl: `${WIKI_THUMB_BASE}a/a3/Young-Dolly-Parton.jpg/500px-Young-Dolly-Parton.jpg${WIKI_THUMB_QS}`,
+    imageUrl: `${WIKI_THUMB_BASE}d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1946 i Tennessee, USA — känd för stort blont hår, gitarr och gnistrande scenkläder',
-      'Countrysångerska, låtskrivare och skådespelare med över 3 000 skrivna låtar',
-      'Känd för "Jolene", "9 to 5" och nöjesparken Dollywood',
+      'Född 1946 i en stor syskonskara på landsbygden i Tennessee, USA',
+      'Skrev över 3 000 låtar — bland annat världshiten "I Will Always Love You"',
+      'Countryikonen bakom "Jolene", "9 to 5" och nöjesparken Dollywood',
     ],
     summary: 'Amerikansk countryikon, låtskrivare och skådespelare som skrev över 3 000 låtar.',
   },
@@ -190,11 +191,11 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Clint Eastwood',
     aliases: ['Eastwood', 'Clintan'],
     lifespan: '1930–2026',
-    imageUrl: `${WIKI_THUMB_BASE}9/9d/Clint_Eastwood_visits_MCB_Camp_Pendleton_%281%29_%28cropped%29.jpg/500px-Clint_Eastwood_visits_MCB_Camp_Pendleton_%281%29_%28cropped%29.jpg${WIKI_THUMB_QS}`,
+    imageUrl: `${WIKI_THUMB_BASE}7/7e/Clint_Eastwood_at_2010_New_York_Film_Festival.jpg/500px-Clint_Eastwood_at_2010_New_York_Film_Festival.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1930 i San Francisco, USA — ikonisk för sin kisande blick och hårdkokta westernroller',
-      'Skådespelare, regissör och flerfaldig Oscarsvinnare',
-      'Dirty Harry, Den gode den onde den fule & Million Dollar Baby',
+      'Född 1930 i San Francisco — blev på 1980-talet borgmästare i den lilla staden Carmel',
+      'Flerfaldig Oscarsvinnare som först slog igenom i spaghettivästerns på 1960-talet',
+      'Spelade kommissarie Dirty Harry och regisserade "Unforgiven" och "Million Dollar Baby"',
     ],
     summary: 'Hollywoodlegend både framför och bakom kameran med över sju decennier i filmhistorien.',
   },
@@ -206,9 +207,9 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1940–2026',
     imageUrl: `${WIKI_THUMB_BASE}d/d6/Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg/500px-Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1940 i Oklahoma, USA — svart bälte, skägg och legend i både actionfilm och internetmemes',
-      'Världsmästare i karate och 80-talets mest kända kampsportsskådis',
-      'Walker, Texas Ranger — och föremål för tusentals "fakta"-skämt',
+      'Född 1940 i Oklahoma — tjänstgjorde i amerikanska flygvapnet i Sydkorea där han började träna kampsport',
+      'Sexfaldig världsmästare i karate som sedan blev en av 1980-talets största actionhjältar',
+      'Huvudrollen i "Walker, Texas Ranger" — och föremål för tusentals skämtsamma "fakta" på nätet',
     ],
     summary: 'Världsmästare i karate, actionstjärna och internetkultur-ikon.',
   },
@@ -218,11 +219,11 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Harald V av Norge',
     aliases: ['Harald V', 'Kung Harald', 'Kong Harald', 'Harald', 'Harald 5', 'Kung Harald V'],
     lifespan: '1937–2026',
-    imageUrl: `${WIKI_THUMB_BASE}9/92/Kong_Harald_%C3%A5pner_Sametinget_1993_%28cropped%29.jpg/500px-Kong_Harald_%C3%A5pner_Sametinget_1993_%28cropped%29.jpg${WIKI_THUMB_QS}`,
+    imageUrl: `${WIKI_THUMB_BASE}d/d1/Harald_V_of_Norway_in_Slovenia_in_2011_%28crop%29.jpg/500px-Harald_V_of_Norway_in_Slovenia_in_2011_%28crop%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1937 — populär nordisk statschef sedan 1991 och trefaldig OS-seglare',
-      'Föddes i Skaugum och var gift med drottning Sonja',
-      'Norges kung i över 35 år',
+      'Född 1937 — tävlade i segling i tre olika olympiska spel (1964, 1968 och 1972)',
+      'Väntade i nästan tio år på tillstånd att få gifta sig med sin Sonja 1968',
+      'Tillträdde 1991 som vårt västra grannlands kung',
     ],
     summary: 'Norges omtyckte kung sedan 1991, gift med drottning Sonja.',
   },
@@ -232,11 +233,11 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     name: 'Michael Caine',
     aliases: ['Caine', 'Sir Michael Caine'],
     lifespan: '1933–2026',
-    imageUrl: `${WIKI_THUMB_BASE}6/66/Michael_Caine_1967_further_crop.tif/lossless-page1-500px-Michael_Caine_1967_further_crop.tif.png${WIKI_THUMB_QS}`,
+    imageUrl: `${WIKI_UPLOAD_BASE}f/f4/Sir_Michael_Caine%2C_28th_EFA_Awards_2015%2C_Berlin_%28cropped%29.jpg`,
     clues: [
-      'Född 1933 i London — välkänd för sina karaktäristiska glasögon och sin cockney-dialekt',
-      'Brittisk skådespelare med två Oscars och över 160 filmer',
-      'Spelade Alfred i Christopher Nolans Batman-filmer och The Italian Job',
+      'Född 1933 i södra London under namnet Maurice Micklewhite — tog sitt artistnamn från en gammal film',
+      'Brittisk karaktärsskådespelare med två Oscars för bästa biroll och över 160 filmer',
+      'Spelade butlern Alfred i Christopher Nolans Batman-filmer och huvudrollen i "The Italian Job"',
     ],
     summary: 'En av Storbritanniens mest älskade skådespelare genom tiderna.',
   },
@@ -248,9 +249,9 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1940–2026',
     imageUrl: `${WIKI_THUMB_BASE}c/cd/Patrick_Stewart_1999_%28retouch%29.jpg/500px-Patrick_Stewart_1999_%28retouch%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1940 i Yorkshire — mäktig brittisk teaterröst och ikonisk rymdskeppskapten',
-      'Klassiskt skolad Shakespeare-skådespelare som blev sci-fi-stjärna',
-      'Kapten Jean-Luc Picard i Star Trek och Professor X i X-Men',
+      'Född 1940 i Yorkshire — tillbringade nästan tre decennier på scen med Royal Shakespeare Company',
+      'Brittisk skådespelare som slog igenom sent i Hollywood i två av världens största sci-fi-serier',
+      'Kapten Jean-Luc Picard i "Star Trek" och Professor X i "X-Men"',
     ],
     summary: 'Klassiskt skolad brittisk skådespelare som blev sci-fi- och superhjälteikon.',
   },
@@ -262,9 +263,9 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1930–2026',
     imageUrl: `${WIKI_THUMB_BASE}d/d4/Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg/500px-Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1930 i Omaha, USA — dricker Coca-Cola varje dag och blev en av världens rikaste',
-      'Legendarisk värdeinvesterare och filantrop som bodde kvar i sitt hus från 1958',
-      'Kallades "Oraklet från Omaha" och ledde Berkshire Hathaway',
+      'Född 1930 i Nebraska — köpte sin första aktie som elvaåring och bodde kvar i samma hus från 1958',
+      'En av världens rikaste personer som lovade att skänka bort 99 % av sin förmögenhet',
+      'Kallades "Oraklet från Omaha" och ledde investmentbolaget Berkshire Hathaway',
     ],
     summary: 'Legendarisk värdeinvesterare och långvarig VD för Berkshire Hathaway.',
   },
@@ -276,9 +277,9 @@ const DEFAULT_PORTRAIT_QUESTIONS: NewYearPortraitQuestion[] = [
     lifespan: '1939–2026',
     imageUrl: `${WIKI_THUMB_BASE}e/e2/Ali_Khamenei_Nowruz_message_official_portrait_1397_02.jpg/500px-Ali_Khamenei_Nowruz_message_official_portrait_1397_02.jpg${WIKI_THUMB_QS}`,
     clues: [
-      'Född 1939 i Mashhad — religiös och politisk ledare i Mellanöstern i över 35 år',
-      'Blev först president 1981 och tog över den högsta posten 1989',
-      'Irans högste ledare under mer än tre decennier',
+      'Född 1939 i Mashhad — skadades svårt i ett bombattentat 1981 som förlamade hans högra arm',
+      'Var först sitt lands president under 1980-talet innan han tog över den mäktigaste posten 1989',
+      'Irans högste religiöse och politiske ledare i över 35 år',
     ],
     summary: 'Irans högste ledare från 1989 till sin död 2026.',
   },
