@@ -416,6 +416,459 @@ export interface NewYearAnnouncement {
   sentAt: number;
 }
 
+export type NewYearRoundKind = 'confidence' | 'portrait' | 'match';
+
+export interface NewYearRoundTeamOutcome {
+  teamId: string;
+  points: number;
+  scored: boolean;
+  marginPct?: ConfidenceMarginPct;
+  exactHit?: boolean;
+  lockedStep?: PortraitStep;
+  correctCount?: number;
+  totalPairs?: number;
+  fullSweep?: boolean;
+}
+
+export interface NewYearRoundHistoryEntry {
+  roundNumber: number;
+  kind: NewYearRoundKind;
+  questionId: string;
+  title: string;
+  answerSummary: string;
+  revealedAt: number;
+  rankBeforeByTeam: Record<string, number>;
+  rankAfterByTeam: Record<string, number>;
+  outcomes: NewYearRoundTeamOutcome[];
+}
+
+export type NewYearStatTone = 'gold' | 'emerald' | 'cyan' | 'rose' | 'violet';
+
+export interface NewYearFunStat {
+  id: string;
+  icon: string;
+  label: string;
+  headline: string;
+  detail: string;
+  teamColor?: string;
+  tone: NewYearStatTone;
+}
+
+export interface NewYearTeamStanding {
+  team: NewYearTeam;
+  rank: number;
+  previousRank: number | null;
+  rankDelta: number; // positivt = klättrat (t.ex. +2), negativt = tappat
+  lastRoundPoints: number | null;
+  lastRoundScored: boolean;
+  gapToLeader: number;
+  currentStreak: number;
+  bestStreak: number;
+  scoringRounds: number;
+  totalRoundsPlayed: number;
+  roundDots: { roundNumber: number; kind: NewYearRoundKind; points: number; highlight: boolean }[];
+}
+
+export interface NewYearStatusSummary {
+  standings: NewYearTeamStanding[];
+  lastRound: NewYearRoundHistoryEntry | null;
+  roundsPlayed: number;
+  totalPointsAwarded: number;
+  overallHitRatePct: number | null;
+  isTiedForLead: boolean;
+  leadChangedLastRound: boolean;
+  stats: NewYearFunStat[];
+  progression: {
+    roundNumbers: number[];
+    series: { teamId: string; teamName: string; teamColor: string; points: number[] }[];
+    maxPoints: number;
+  };
+}
+
+export function computeCompetitionRanks(
+  teams: readonly Pick<NewYearTeam, 'id' | 'score' | 'joinedAt'>[]
+): Record<string, number> {
+  const sorted = [...teams].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
+  const ranks: Record<string, number> = {};
+  let prevScore: number | null = null;
+  let currentRank = 1;
+  for (let i = 0; i < sorted.length; i++) {
+    const t = sorted[i]!;
+    if (prevScore !== null && t.score < prevScore) {
+      currentRank = i + 1;
+    }
+    ranks[t.id] = currentRank;
+    prevScore = t.score;
+  }
+  return ranks;
+}
+
+export function computeNewYearStatusSummary(
+  teams: readonly NewYearTeam[],
+  roundHistory: readonly NewYearRoundHistoryEntry[]
+): NewYearStatusSummary {
+  const sortedTeams = [...teams].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
+  const activeTeamMap = new Map(sortedTeams.map((t) => [t.id, t]));
+  const currentRanks = computeCompetitionRanks(sortedTeams);
+  const leaderScore = sortedTeams[0]?.score ?? 0;
+  const lastRound = roundHistory.length > 0 ? roundHistory[roundHistory.length - 1]! : null;
+  const roundsPlayed = roundHistory.length;
+
+  const isTiedForLead =
+    sortedTeams.length >= 2 &&
+    leaderScore > 0 &&
+    sortedTeams[0]!.score === sortedTeams[1]!.score;
+
+  // Kolla om ny etta klev upp i senaste rundan
+  let leadChangedLastRound = false;
+  if (lastRound && sortedTeams.length >= 2 && leaderScore > 0) {
+    const currentLeaders = sortedTeams.filter((t) => currentRanks[t.id] === 1);
+    const hadPreviousLeader = Object.keys(lastRound.rankBeforeByTeam).length > 0 && roundsPlayed > 1;
+    if (hadPreviousLeader) {
+      leadChangedLastRound = currentLeaders.some(
+        (leader) => (lastRound.rankBeforeByTeam[leader.id] ?? 99) > 1
+      );
+    }
+  }
+
+  // Per-lag statistik över hela historiken
+  const standings: NewYearTeamStanding[] = sortedTeams.map((team) => {
+    let currentStreak = 0;
+    let bestStreak = 0;
+    let scoringRounds = 0;
+    const roundDots: NewYearTeamStanding['roundDots'] = [];
+
+    for (const entry of roundHistory) {
+      const outcome = entry.outcomes.find((o) => o.teamId === team.id);
+      const pts = outcome?.points ?? 0;
+      const scored = Boolean(outcome?.scored && pts > 0);
+      if (scored) {
+        scoringRounds += 1;
+        currentStreak += 1;
+        if (currentStreak > bestStreak) bestStreak = currentStreak;
+      } else {
+        currentStreak = 0;
+      }
+      const highlight = Boolean(
+        outcome?.exactHit ||
+          outcome?.fullSweep ||
+          (entry.kind === 'portrait' && scored && outcome?.lockedStep === 1) ||
+          (entry.kind === 'confidence' && scored && (outcome?.marginPct ?? 100) <= 5)
+      );
+      roundDots.push({ roundNumber: entry.roundNumber, kind: entry.kind, points: pts, highlight });
+    }
+
+    const rank = currentRanks[team.id] ?? sortedTeams.length;
+    const previousRank =
+      lastRound && roundsPlayed > 1 && lastRound.rankBeforeByTeam[team.id] !== undefined
+        ? lastRound.rankBeforeByTeam[team.id]!
+        : null;
+    const rankDelta = previousRank !== null ? previousRank - rank : 0;
+    const lastOutcome = lastRound?.outcomes.find((o) => o.teamId === team.id);
+
+    return {
+      team,
+      rank,
+      previousRank,
+      rankDelta,
+      lastRoundPoints: lastRound ? (lastOutcome?.points ?? 0) : null,
+      lastRoundScored: Boolean(lastOutcome?.scored && (lastOutcome?.points ?? 0) > 0),
+      gapToLeader: Math.max(0, leaderScore - team.score),
+      currentStreak,
+      bestStreak,
+      scoringRounds,
+      totalRoundsPlayed: roundsPlayed,
+      roundDots,
+    };
+  });
+
+  // Aggregerade siffror
+  let totalPointsAwarded = 0;
+  let totalOutcomes = 0;
+  let totalScoredOutcomes = 0;
+  for (const entry of roundHistory) {
+    for (const o of entry.outcomes) {
+      totalPointsAwarded += o.points;
+      if (activeTeamMap.has(o.teamId)) {
+        totalOutcomes += 1;
+        if (o.scored && o.points > 0) totalScoredOutcomes += 1;
+      }
+    }
+  }
+  const overallHitRatePct =
+    totalOutcomes > 0 ? Math.round((totalScoredOutcomes / totalOutcomes) * 100) : null;
+
+  // Poängutveckling per runda (kumulativt)
+  const roundNumbers = [0, ...roundHistory.map((r) => r.roundNumber)];
+  let maxPoints = 1;
+  const series = sortedTeams.map((team) => {
+    let acc = 0;
+    const points = [0];
+    for (const entry of roundHistory) {
+      const outcome = entry.outcomes.find((o) => o.teamId === team.id);
+      acc += outcome?.points ?? 0;
+      points.push(acc);
+      if (acc > maxPoints) maxPoints = acc;
+    }
+    return {
+      teamId: team.id,
+      teamName: team.name,
+      teamColor: team.color,
+      points,
+    };
+  });
+
+  // Roliga statistik-kort (prioriterade & max 4 visas så TV:n är luftig)
+  const stats: NewYearFunStat[] = [];
+
+  if (roundsPlayed > 0 && sortedTeams.length > 0) {
+    // 1. Toppstrid / klättring / senaste rundans MVP
+    const bestClimber = [...standings]
+      .filter((s) => s.rankDelta > 0)
+      .sort((a, b) => b.rankDelta - a.rankDelta || (b.lastRoundPoints ?? 0) - (a.lastRoundPoints ?? 0))[0];
+
+    if (bestClimber) {
+      stats.push({
+        id: 'climber',
+        icon: '🚀',
+        label: 'Raketen i senaste rundan',
+        headline: bestClimber.team.name,
+        detail: `Klättrade +${bestClimber.rankDelta} ${bestClimber.rankDelta === 1 ? 'placering' : 'placeringar'} (+${bestClimber.lastRoundPoints ?? 0} p)`,
+        teamColor: bestClimber.team.color,
+        tone: 'emerald',
+      });
+    } else if (lastRound) {
+      const lastRoundBest = [...standings]
+        .filter((s) => (s.lastRoundPoints ?? 0) > 0)
+        .sort((a, b) => (b.lastRoundPoints ?? 0) - (a.lastRoundPoints ?? 0));
+      if (lastRoundBest.length > 0) {
+        const topPts = lastRoundBest[0]!.lastRoundPoints!;
+        const winners = lastRoundBest.filter((s) => s.lastRoundPoints === topPts);
+        stats.push({
+          id: 'last-round-mvp',
+          icon: '⭐',
+          label: 'Bäst i senaste frågan',
+          headline: winners.length === 1 ? winners[0]!.team.name : `${winners.length} lag delade segern`,
+          detail:
+            winners.length === 1
+              ? `Plockade +${topPts} p på fråga #${lastRound.roundNumber}`
+              : `${winners.map((w) => w.team.name).slice(0, 2).join(' & ')} (+${topPts} p)`,
+          teamColor: winners.length === 1 ? winners[0]!.team.color : undefined,
+          tone: 'gold',
+        });
+      }
+    }
+
+    // 2. Hetast just nu (poängsvit >= 2)
+    const hottest = [...standings]
+      .filter((s) => s.currentStreak >= 2)
+      .sort((a, b) => b.currentStreak - a.currentStreak || b.team.score - a.team.score)[0];
+
+    if (hottest) {
+      stats.push({
+        id: 'hot-streak',
+        icon: '🔥',
+        label: 'Hetast just nu',
+        headline: hottest.team.name,
+        detail: `Poäng i ${hottest.currentStreak} frågor i rad`,
+        teamColor: hottest.team.color,
+        tone: 'rose',
+      });
+    } else {
+      const bestEverStreak = [...standings]
+        .filter((s) => s.bestStreak >= 2)
+        .sort((a, b) => b.bestStreak - a.bestStreak || b.team.score - a.team.score)[0];
+      if (bestEverStreak) {
+        stats.push({
+          id: 'best-streak',
+          icon: '🔥',
+          label: 'Längsta poängsviten',
+          headline: bestEverStreak.team.name,
+          detail: `${bestEverStreak.bestStreak} poängfrågor på raken`,
+          teamColor: bestEverStreak.team.color,
+          tone: 'rose',
+        });
+      }
+    }
+
+    // 3. Specialutmärkelse baserat på spelade frågetyper (Exakt träff / Våghals / Snabbaste ögat / Full pott)
+    const exactCounts = new Map<string, number>();
+    let boldestWin: { team: NewYearTeam; marginPct: ConfidenceMarginPct; points: number; roundNumber: number } | null = null;
+    const step1Counts = new Map<string, number>();
+    const fullSweepCounts = new Map<string, number>();
+    let biggestSingle: { team: NewYearTeam; points: number; title: string; roundNumber: number } | null = null;
+
+    for (const entry of roundHistory) {
+      for (const o of entry.outcomes) {
+        const team = activeTeamMap.get(o.teamId);
+        if (!team) continue;
+
+        if (o.points > 0 && (!biggestSingle || o.points > biggestSingle.points)) {
+          biggestSingle = { team, points: o.points, title: entry.title, roundNumber: entry.roundNumber };
+        }
+        if (entry.kind === 'confidence' && o.scored) {
+          if (o.exactHit) {
+            exactCounts.set(team.id, (exactCounts.get(team.id) ?? 0) + 1);
+          }
+          if (
+            o.marginPct !== undefined &&
+            o.marginPct <= 10 &&
+            (!boldestWin || o.marginPct < boldestWin.marginPct || (o.marginPct === boldestWin.marginPct && o.points > boldestWin.points))
+          ) {
+            boldestWin = { team, marginPct: o.marginPct, points: o.points, roundNumber: entry.roundNumber };
+          }
+        }
+        if (entry.kind === 'portrait' && o.scored && o.lockedStep === 1) {
+          step1Counts.set(team.id, (step1Counts.get(team.id) ?? 0) + 1);
+        }
+        if (entry.kind === 'match' && o.fullSweep) {
+          fullSweepCounts.set(team.id, (fullSweepCounts.get(team.id) ?? 0) + 1);
+        }
+      }
+    }
+
+    if (exactCounts.size > 0) {
+      const [teamId, count] = [...exactCounts.entries()].sort((a, b) => b[1] - a[1])[0]!;
+      const team = activeTeamMap.get(teamId)!;
+      stats.push({
+        id: 'exact-shooter',
+        icon: '🎯',
+        label: 'Prickskytten',
+        headline: team.name,
+        detail: count === 1 ? 'Satte ett facit helt exakt!' : `Prickade ${count} facit helt exakt!`,
+        teamColor: team.color,
+        tone: 'gold',
+      });
+    } else if (step1Counts.size > 0) {
+      const [teamId, count] = [...step1Counts.entries()].sort((a, b) => b[1] - a[1])[0]!;
+      const team = activeTeamMap.get(teamId)!;
+      stats.push({
+        id: 'sharp-eye',
+        icon: '⚡',
+        label: 'Snabbaste ögat',
+        headline: team.name,
+        detail: count === 1 ? 'Satte ett porträtt på Steg 1 (10 p)' : `${count} porträtt direkt på Steg 1!`,
+        teamColor: team.color,
+        tone: 'cyan',
+      });
+    } else if (fullSweepCounts.size > 0) {
+      const [teamId, count] = [...fullSweepCounts.entries()].sort((a, b) => b[1] - a[1])[0]!;
+      const team = activeTeamMap.get(teamId)!;
+      stats.push({
+        id: 'puzzle-master',
+        icon: '🧩',
+        label: 'Pusselmästaren',
+        headline: team.name,
+        detail: count === 1 ? 'Slog till med full pott i Para ihop!' : `${count} fulla potter i Para ihop!`,
+        teamColor: team.color,
+        tone: 'violet',
+      });
+    } else if (boldestWin) {
+      stats.push({
+        id: 'daredevil',
+        icon: '🎲',
+        label: 'Kvällens våghals',
+        headline: boldestWin.team.name,
+        detail:
+          boldestWin.marginPct === 0
+            ? `Vågade exakt-gissning och tog +${boldestWin.points} p!`
+            : `Satte ett snävt ±${boldestWin.marginPct}%-intervall (+${boldestWin.points} p)`,
+        teamColor: boldestWin.team.color,
+        tone: 'cyan',
+      });
+    }
+
+    // 4. Rekordrunda (högsta enskilda poängskörd)
+    if (biggestSingle && roundsPlayed >= 2) {
+      stats.push({
+        id: 'record-round',
+        icon: '💥',
+        label: 'Största poängskörden',
+        headline: `${biggestSingle.team.name} · +${biggestSingle.points} p`,
+        detail: `Fråga #${biggestSingle.roundNumber}: ${biggestSingle.title}`,
+        teamColor: biggestSingle.team.color,
+        tone: 'gold',
+      });
+    }
+
+    // 5. Toppstrid / rysare ELLER svåraste frågan / träffprocent
+    if (sortedTeams.length >= 2 && leaderScore > 0) {
+      const second = sortedTeams[1]!;
+      const topGap = leaderScore - second.score;
+      if (topGap === 0) {
+        stats.push({
+          id: 'race-drama',
+          icon: '⚔️',
+          label: 'Delad ledning!',
+          headline: `${sortedTeams[0]!.name} & ${second.name}`,
+          detail: `Helt lika i topp på ${leaderScore} p`,
+          tone: 'violet',
+        });
+      } else if (topGap <= 4) {
+        stats.push({
+          id: 'race-drama',
+          icon: '⚡',
+          label: 'Rysare i toppen',
+          headline: `Bara ${topGap} p skiljer #1 och #2`,
+          detail: `${second.name} jagar ${sortedTeams[0]!.name}`,
+          teamColor: second.color,
+          tone: 'cyan',
+        });
+      }
+    }
+
+    // 6. Svåraste frågan eller samlad träffprocent som reserv om vi har färre än 4 kort
+    if (stats.length < 4 && roundsPlayed >= 2) {
+      const byDifficulty = [...roundHistory].map((r) => {
+        const scoredCount = r.outcomes.filter((o) => activeTeamMap.has(o.teamId) && o.scored && o.points > 0).length;
+        return { entry: r, scoredCount };
+      });
+      byDifficulty.sort((a, b) => a.scoredCount - b.scoredCount || b.entry.roundNumber - a.entry.roundNumber);
+      const hardest = byDifficulty[0];
+      if (hardest && hardest.scoredCount < sortedTeams.length) {
+        stats.push({
+          id: 'hardest-question',
+          icon: '🧠',
+          label: 'Klurigaste frågan hittills',
+          headline: `Fråga #${hardest.entry.roundNumber}`,
+          detail:
+            hardest.scoredCount === 0
+              ? `Ingen satte "${hardest.entry.title}"`
+              : `Bara ${hardest.scoredCount} av ${sortedTeams.length} lag tog poäng`,
+          tone: 'violet',
+        });
+      }
+    }
+
+    if (stats.length < 4 && overallHitRatePct !== null) {
+      stats.push({
+        id: 'overall-pace',
+        icon: '📈',
+        label: 'Kvällens tempo',
+        headline: `${overallHitRatePct} % träffrate`,
+        detail: `${totalPointsAwarded} poäng utdelade på ${roundsPlayed} ${roundsPlayed === 1 ? 'fråga' : 'frågor'}`,
+        tone: 'emerald',
+      });
+    }
+  }
+
+  return {
+    standings,
+    lastRound,
+    roundsPlayed,
+    totalPointsAwarded,
+    overallHitRatePct,
+    isTiedForLead,
+    leadChangedLastRound,
+    stats: stats.slice(0, 4),
+    progression: {
+      roundNumbers,
+      series,
+      maxPoints,
+    },
+  };
+}
+
 export interface NewYearSnapshot {
   code: string;
   version: number;
@@ -424,6 +877,7 @@ export interface NewYearSnapshot {
   phase: NewYearPhase;
   teams: NewYearTeam[];
   announcement: NewYearAnnouncement | null;
+  roundHistory: NewYearRoundHistoryEntry[];
   activeConfidenceRound: NewYearConfidenceRoundView | null;
   activePortraitRound: NewYearPortraitRoundView | null;
   activeMatchRound: NewYearMatchRoundView | null;
@@ -480,6 +934,7 @@ export interface SubmitConfidenceAnswerRequest {
 
 export type NewYearAdminAction =
   | { type: 'set_phase'; phase: NewYearPhase }
+  | { type: 'show_standings' }
   | { type: 'set_meta'; title?: string; subtitle?: string }
   | { type: 'announce'; text: string }
   | { type: 'clear_announcement' }

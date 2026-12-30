@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Sparkles, LogOut, Megaphone, Trophy, Users } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Flame, Sparkles, LogOut, Megaphone, Trophy, Users } from 'lucide-react';
 import {
   MAX_NYAR_TEAM_NAME_LENGTH,
   NEW_YEAR_TEAM_COLORS,
+  computeNewYearStatusSummary,
   type NewYearPhase,
 } from '../../../shared/newYearQuiz.ts';
 import {
@@ -52,6 +53,16 @@ export const TeamView: React.FC<TeamViewProps> = ({ code, onNavigate }) => {
     if (!session || !snapshot) return null;
     return snapshot.teams.find((t) => t.id === session.teamId) ?? null;
   }, [session, snapshot]);
+
+  const statusSummary = useMemo(() => {
+    if (!snapshot) return null;
+    return computeNewYearStatusSummary(snapshot.teams, snapshot.roundHistory ?? []);
+  }, [snapshot]);
+
+  const myStanding = useMemo(() => {
+    if (!session || !statusSummary) return null;
+    return statusSummary.standings.find((s) => s.team.id === session.teamId) ?? null;
+  }, [session, statusSummary]);
 
   // Om quizmaster rensat eller tagit bort laget, släpp gammal lokal session
   const sessionRemoved = Boolean(session && snapshot && !myTeam);
@@ -214,35 +225,136 @@ export const TeamView: React.FC<TeamViewProps> = ({ code, onNavigate }) => {
           ) : (
             <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
                   <span className="nyar-team-swatch" style={{ background: myTeam?.color ?? session.color }} />
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>{myTeam?.name ?? session.teamName}</div>
-                    <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>Ert lag är anslutet</div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: '1.1rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {myTeam?.name ?? session.teamName}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      {myStanding && (statusSummary?.roundsPlayed ?? 0) > 0 ? (
+                        <>
+                          <span>Plats #{myStanding.rank} av {statusSummary?.standings.length ?? 0}</span>
+                          {myStanding.rankDelta !== 0 && (
+                            <span
+                              className={`nyar-status-rank-delta ${myStanding.rankDelta > 0 ? 'nyar-status-rank-delta--up' : 'nyar-status-rank-delta--down'}`}
+                            >
+                              {myStanding.rankDelta > 0 ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}
+                              {Math.abs(myStanding.rankDelta)}
+                            </span>
+                          )}
+                          {myStanding.currentStreak >= 2 && (
+                            <span className="nyar-status-streak-chip">
+                              <Flame size={11} />
+                              {myStanding.currentStreak}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span>Ert lag är anslutet</span>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div className="nyar-pill nyar-pill--gold" style={{ fontSize: '0.95rem' }}>
+                <div className="nyar-pill nyar-pill--gold" style={{ fontSize: '0.95rem', flexShrink: 0 }}>
                   <Trophy size={15} />
                   {myTeam?.score ?? 0} p
                 </div>
               </div>
 
-              <div
-                style={{
-                  padding: '1rem',
-                  borderRadius: '12px',
-                  background: 'rgba(8, 13, 30, 0.55)',
-                  border: '1px dashed var(--nyar-border)',
-                  color: 'var(--nyar-text-muted)',
-                  fontSize: '0.92rem',
-                  lineHeight: 1.5,
-                }}
-              >
-                {snapshot?.phase === 'lobby' && 'Snyggt! Ni är med i lobbyn. Titta på storskärmen medan övriga lag ansluter.'}
-                {snapshot?.phase === 'active' && 'Quizet är igång — väntar på att quizmaster startar nästa fråga.'}
-                {snapshot?.phase === 'paused' && 'Paus just nu. Fyll på glasen så kör vi snart vidare!'}
-                {snapshot?.phase === 'finished' && 'Tack för ikväll! Se slutresultatet på storskärmen.'}
-              </div>
+              {statusSummary && statusSummary.roundsPlayed > 0 && snapshot?.phase !== 'lobby' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {myStanding && myStanding.lastRoundPoints !== null && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.65rem 0.85rem',
+                        borderRadius: '12px',
+                        background: 'rgba(8, 13, 30, 0.6)',
+                        border: '1px solid var(--nyar-border)',
+                        fontSize: '0.88rem',
+                      }}
+                    >
+                      <span style={{ color: 'var(--nyar-text-muted)' }}>
+                        Senaste frågan (#{statusSummary.roundsPlayed})
+                      </span>
+                      <strong style={{ color: myStanding.lastRoundPoints > 0 ? '#34d399' : '#94a3b8' }}>
+                        +{myStanding.lastRoundPoints} p
+                      </strong>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--nyar-gold-soft)' }}>
+                      Ställning efter {statusSummary.roundsPlayed} {statusSummary.roundsPlayed === 1 ? 'fråga' : 'frågor'}
+                    </div>
+                    {statusSummary.standings.map((row) => {
+                      const isMe = row.team.id === session.teamId;
+                      return (
+                        <div
+                          key={row.team.id}
+                          className="nyar-team-row"
+                          style={{
+                            padding: '0.5rem 0.7rem',
+                            borderColor: isMe ? 'var(--nyar-gold)' : undefined,
+                            background: isMe ? 'rgba(251, 191, 36, 0.12)' : undefined,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                            <span style={{ fontWeight: 800, width: '1.8rem', color: row.rank === 1 ? '#fbbf24' : '#94a3b8' }}>
+                              #{row.rank}
+                            </span>
+                            <span className="nyar-team-swatch" style={{ width: 10, height: 10, background: row.team.color }} />
+                            <span style={{ fontWeight: isMe ? 800 : 600, fontSize: '0.92rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {row.team.name}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexShrink: 0 }}>
+                            {row.lastRoundPoints !== null && row.lastRoundPoints > 0 && (
+                              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#34d399' }}>
+                                +{row.lastRoundPoints}
+                              </span>
+                            )}
+                            <strong style={{ fontSize: '0.95rem' }}>{row.team.score} p</strong>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {statusSummary.stats[0] && (
+                    <div className="nyar-stat-card" style={{ borderColor: 'var(--nyar-border)' }}>
+                      <div className="nyar-stat-label">
+                        <span>{statusSummary.stats[0].icon}</span>
+                        <span>{statusSummary.stats[0].label}</span>
+                      </div>
+                      <div className="nyar-stat-headline" style={{ fontSize: '0.94rem' }}>
+                        {statusSummary.stats[0].headline}
+                      </div>
+                      <div className="nyar-stat-detail">{statusSummary.stats[0].detail}</div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: '1rem',
+                    borderRadius: '12px',
+                    background: 'rgba(8, 13, 30, 0.55)',
+                    border: '1px dashed var(--nyar-border)',
+                    color: 'var(--nyar-text-muted)',
+                    fontSize: '0.92rem',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {snapshot?.phase === 'lobby' && 'Snyggt! Ni är med i lobbyn. Titta på storskärmen medan övriga lag ansluter.'}
+                  {snapshot?.phase === 'active' && 'Quizet är igång — väntar på att quizmaster startar nästa fråga.'}
+                  {snapshot?.phase === 'paused' && 'Paus just nu. Fyll på glasen så kör vi snart vidare!'}
+                  {snapshot?.phase === 'finished' && 'Tack för ikväll! Se slutresultatet på storskärmen.'}
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem', color: 'var(--nyar-text-muted)' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>

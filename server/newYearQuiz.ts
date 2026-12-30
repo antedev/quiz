@@ -18,7 +18,9 @@ import {
   NEW_YEAR_TEAM_COLORS,
   NYAR_GAME_CODE_ALPHABET,
   NYAR_GAME_CODE_LENGTH,
+  computeCompetitionRanks,
   computeConfidenceInterval,
+  formatNyarNumber,
   getConfidenceRevealTimings,
   getMatchRevealDurationMs,
   getPortraitStepPoints,
@@ -52,6 +54,8 @@ import {
   type NewYearPortraitRoundView,
   type NewYearPortraitStatus,
   type NewYearRole,
+  type NewYearRoundHistoryEntry,
+  type NewYearRoundTeamOutcome,
   type NewYearSnapshot,
   type NewYearTeam,
   type PortraitStep,
@@ -150,6 +154,7 @@ interface StoredGameState {
   phase: NewYearPhase;
   teams: StoredTeam[];
   announcement: NewYearAnnouncement | null;
+  roundHistory: NewYearRoundHistoryEntry[];
   confidenceQuestions: NewYearConfidenceQuestion[];
   portraitQuestions: NewYearPortraitQuestion[];
   matchSets: NewYearMatchSet[];
@@ -623,6 +628,7 @@ function createInitialGameState(
     phase: 'lobby',
     teams: [],
     announcement: null,
+    roundHistory: [],
     confidenceQuestions: DEFAULT_CONFIDENCE_QUESTIONS.map((q) => ({ ...q })),
     portraitQuestions: DEFAULT_PORTRAIT_QUESTIONS.map((q) => ({
       ...q,
@@ -677,6 +683,7 @@ function hydrateGameState(
       raw.announcement && typeof raw.announcement.text === 'string'
         ? raw.announcement
         : null,
+    roundHistory: Array.isArray(raw.roundHistory) ? raw.roundHistory : [],
     confidenceQuestions: [...customConfidenceQuestions, ...initial.confidenceQuestions],
     // Använd alltid uppdaterad kod-lista för porträtt- & matchningsfrågor tills redigerings-UI byggs
     portraitQuestions: initial.portraitQuestions,
@@ -1101,6 +1108,7 @@ export class NewYearQuizManager {
       phase: game.phase,
       teams,
       announcement: game.announcement,
+      roundHistory: game.roundHistory,
       activeConfidenceRound: this.projectConfidenceRound(game, role, teamId),
       activePortraitRound: this.projectPortraitRound(game, role, teamId),
       activeMatchRound: this.projectMatchRound(game, role, teamId),
@@ -1384,6 +1392,16 @@ export class NewYearQuizManager {
         this.touchAndBroadcast(game);
         return this.buildSnapshot(game, 'admin');
       }
+      case 'show_standings': {
+        game.activeConfidenceRound = null;
+        game.activePortraitRound = null;
+        game.activeMatchRound = null;
+        if (game.phase === 'lobby') {
+          game.phase = 'active';
+        }
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
+      }
       case 'set_meta': {
         if (action.title !== undefined) {
           const cleanTitle = sanitizeNyarText(action.title, MAX_NYAR_TITLE_LENGTH);
@@ -1521,10 +1539,15 @@ export class NewYearQuizManager {
         const guessesAlreadyShown = round.status === 'guesses_revealed';
 
         if (!round.scored) {
+          const rankBeforeByTeam = computeCompetitionRanks(game.teams);
           const results: ConfidenceTeamResult[] = [];
+          const outcomes: NewYearRoundTeamOutcome[] = [];
           for (const team of game.teams) {
             const sub = round.submissions[team.id];
-            if (!sub) continue;
+            if (!sub) {
+              outcomes.push({ teamId: team.id, points: 0, scored: false });
+              continue;
+            }
             const { interval, hit, exactHit, points } = scoreConfidenceGuess(
               sub.value,
               sub.marginPct,
@@ -1546,7 +1569,28 @@ export class NewYearQuizManager {
               ...(exactHit ? { exactHit: true } : {}),
               points,
             });
+            outcomes.push({
+              teamId: team.id,
+              points,
+              scored: hit && points > 0,
+              marginPct: sub.marginPct,
+              ...(exactHit ? { exactHit: true } : {}),
+            });
           }
+          const rankAfterByTeam = computeCompetitionRanks(game.teams);
+          const shortTitle =
+            round.prompt.length > 64 ? `${round.prompt.slice(0, 61).trimEnd()}…` : round.prompt;
+          game.roundHistory.push({
+            roundNumber: game.roundHistory.length + 1,
+            kind: 'confidence',
+            questionId: round.questionId,
+            title: shortTitle,
+            answerSummary: `${formatNyarNumber(round.answer)} ${round.unit}`,
+            revealedAt: this.now(),
+            rankBeforeByTeam,
+            rankAfterByTeam,
+            outcomes,
+          });
           round.results = results;
           round.scored = true;
         }
@@ -1610,13 +1654,34 @@ export class NewYearQuizManager {
         const round = game.activePortraitRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv porträttfråga');
         if (!round.scored) {
+          const rankBeforeByTeam = computeCompetitionRanks(game.teams);
           const results = this.evaluatePortraitSubmissions(game, round);
-          for (const r of results) {
-            if (r.points > 0) {
-              const team = game.teams.find((t) => t.id === r.teamId);
-              if (team) team.score += r.points;
+          const resultByTeam = new Map(results.map((r) => [r.teamId, r]));
+          const outcomes: NewYearRoundTeamOutcome[] = [];
+          for (const team of game.teams) {
+            const r = resultByTeam.get(team.id);
+            if (r && r.points > 0) {
+              team.score += r.points;
             }
+            outcomes.push({
+              teamId: team.id,
+              points: r?.points ?? 0,
+              scored: Boolean(r?.correct && r.points > 0),
+              ...(r ? { lockedStep: r.lockedStep } : {}),
+            });
           }
+          const rankAfterByTeam = computeCompetitionRanks(game.teams);
+          game.roundHistory.push({
+            roundNumber: game.roundHistory.length + 1,
+            kind: 'portrait',
+            questionId: round.questionId,
+            title: round.name,
+            answerSummary: `${round.name} (${round.lifespan})`,
+            revealedAt: this.now(),
+            rankBeforeByTeam,
+            rankAfterByTeam,
+            outcomes,
+          });
           round.results = results;
           round.scored = true;
         }
@@ -1692,11 +1757,22 @@ export class NewYearQuizManager {
         const round = game.activeMatchRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv matchningsrunda');
         if (!round.scored) {
+          const rankBeforeByTeam = computeCompetitionRanks(game.teams);
           const pairIds = round.pairs.map((p) => p.id);
           const results: MatchTeamResult[] = [];
+          const outcomes: NewYearRoundTeamOutcome[] = [];
           for (const team of game.teams) {
             const sub = round.submissions[team.id];
-            if (!sub) continue;
+            if (!sub) {
+              outcomes.push({
+                teamId: team.id,
+                points: 0,
+                scored: false,
+                correctCount: 0,
+                totalPairs: pairIds.length,
+              });
+              continue;
+            }
             const scored = scoreMatchMapping(sub.mapping, pairIds);
             if (scored.points > 0) {
               team.score += scored.points;
@@ -1711,7 +1787,27 @@ export class NewYearQuizManager {
               fullSweep: scored.fullSweep,
               points: scored.points,
             });
+            outcomes.push({
+              teamId: team.id,
+              points: scored.points,
+              scored: scored.points > 0,
+              correctCount: scored.correctCount,
+              totalPairs: pairIds.length,
+              ...(scored.fullSweep ? { fullSweep: true } : {}),
+            });
           }
+          const rankAfterByTeam = computeCompetitionRanks(game.teams);
+          game.roundHistory.push({
+            roundNumber: game.roundHistory.length + 1,
+            kind: 'match',
+            questionId: round.setId,
+            title: round.title,
+            answerSummary: `${pairIds.length} par`,
+            revealedAt: this.now(),
+            rankBeforeByTeam,
+            rankAfterByTeam,
+            outcomes,
+          });
           round.results = results;
           round.scored = true;
         }

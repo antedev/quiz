@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BarChart3,
+  Check,
   ChevronRight,
   Eye,
   Image as ImageIcon,
@@ -14,10 +16,12 @@ import {
   Smartphone,
   Target,
   Trash2,
+  Trophy,
   X,
 } from 'lucide-react';
 import {
   PORTRAIT_STEPS,
+  computeNewYearStatusSummary,
   formatNyarNumber,
   type NewYearPhase,
 } from '../../../shared/newYearQuiz.ts';
@@ -95,6 +99,88 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
     adminAuth: auth,
     enabled: unlocked,
   });
+
+  const statusSummary = useMemo(
+    () =>
+      snapshot
+        ? computeNewYearStatusSummary(snapshot.teams, snapshot.roundHistory ?? [])
+        : null,
+    [snapshot]
+  );
+
+  const playedIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of snapshot?.roundHistory ?? []) {
+      set.add(r.questionId);
+    }
+    return set;
+  }, [snapshot?.roundHistory]);
+
+  const hasRevealedRound = Boolean(
+    snapshot?.activeConfidenceRound?.status === 'revealed' ||
+      snapshot?.activePortraitRound?.status === 'revealed' ||
+      snapshot?.activeMatchRound?.status === 'revealed'
+  );
+
+  const hasAnyActiveRound = Boolean(
+    snapshot?.activeConfidenceRound ||
+      snapshot?.activePortraitRound ||
+      snapshot?.activeMatchRound
+  );
+
+  const suggestedNext = useMemo(() => {
+    if (!snapshot || hasAnyActiveRound) return null;
+    const last = statusSummary?.lastRound;
+    if (!last) return null;
+
+    if (last.kind === 'portrait') {
+      const list = snapshot.portraitQuestions ?? [];
+      const curIdx = list.findIndex((q) => q.id === last.questionId);
+      const next =
+        (curIdx >= 0 ? list.slice(curIdx + 1).find((q) => !playedIds.has(q.id)) : undefined) ??
+        list.find((q) => !playedIds.has(q.id));
+      if (next) {
+        return {
+          label: `Nästa porträtt: ${next.name}`,
+          action: { type: 'start_portrait_round' as const, questionId: next.id },
+        };
+      }
+    } else if (last.kind === 'confidence') {
+      const list = snapshot.confidenceQuestions ?? [];
+      const curIdx = list.findIndex((q) => q.id === last.questionId);
+      const next =
+        (curIdx >= 0 ? list.slice(curIdx + 1).find((q) => !playedIds.has(q.id)) : undefined) ??
+        list.find((q) => !playedIds.has(q.id));
+      if (next) {
+        const shortPrompt = next.prompt.length > 42 ? `${next.prompt.slice(0, 39).trimEnd()}…` : next.prompt;
+        return {
+          label: `Nästa intervallfråga: ${shortPrompt}`,
+          action: {
+            type: 'start_confidence_round' as const,
+            questionId: next.id,
+            timeLimitSec,
+          },
+        };
+      }
+    } else if (last.kind === 'match') {
+      const list = snapshot.matchSets ?? [];
+      const curIdx = list.findIndex((s) => s.id === last.questionId);
+      const next =
+        (curIdx >= 0 ? list.slice(curIdx + 1).find((s) => !playedIds.has(s.id)) : undefined) ??
+        list.find((s) => !playedIds.has(s.id));
+      if (next) {
+        return {
+          label: `Nästa: ${next.title}`,
+          action: {
+            type: 'start_match_round' as const,
+            setId: next.id,
+            timeLimitSec: matchTimeLimitSec,
+          },
+        };
+      }
+    }
+    return null;
+  }, [snapshot, hasAnyActiveRound, statusSummary?.lastRound, playedIds, timeLimitSec, matchTimeLimitSec]);
 
   useEffect(() => {
     if (snapshot) {
@@ -197,6 +283,18 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
             <span className={`nyar-dot ${connected ? 'nyar-dot--online' : ''}`} />
             {connected ? 'Live' : 'Frånkopplad'}
           </span>
+          <button
+            type="button"
+            className={`nyar-btn ${hasRevealedRound ? 'nyar-btn--primary' : ''}`}
+            disabled={busy || (!hasAnyActiveRound && snapshot?.phase === 'active')}
+            onClick={() => runAction({ type: 'show_standings' })}
+            title="Visa statusskärm med ställning och statistik på TV:n"
+          >
+            <BarChart3 size={15} />
+            {!hasAnyActiveRound && snapshot?.phase === 'active'
+              ? 'Statusskärm visas'
+              : 'Visa statusskärm'}
+          </button>
           <a className="nyar-btn" href={getNyarUrl('tv', code)} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
             <Monitor size={15} />
             Öppna TV-vy
@@ -209,6 +307,77 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
       </div>
 
       {actionError && <div className="nyar-error">{actionError}</div>}
+
+      {/* Statusskärm / Nästa steg-banner längst upp så flödet Resultat → Statusskärm → Nästa fråga alltid är ett klick bort */}
+      {hasRevealedRound && (
+        <div className="nyar-card nyar-admin-status-banner">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--nyar-gold-soft)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Resultat visas på TV:n
+            </div>
+            <div style={{ fontWeight: 700, fontSize: '1.05rem', marginTop: '0.15rem' }}>
+              Redo för statusskärmen med ställning & rolig statistik?
+            </div>
+          </div>
+          <button
+            type="button"
+            className="nyar-btn nyar-btn--primary"
+            disabled={busy}
+            onClick={() => runAction({ type: 'show_standings' })}
+          >
+            <BarChart3 size={16} />
+            Visa statusskärm (ställning & statistik)
+          </button>
+        </div>
+      )}
+
+      {!hasAnyActiveRound && snapshot && snapshot.phase !== 'lobby' && (
+        <div className="nyar-card nyar-admin-status-banner">
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--nyar-gold-soft)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              {snapshot.phase === 'finished'
+                ? 'Slutresultat visas på TV:n'
+                : snapshot.phase === 'paused'
+                  ? 'Paus & statusskärm visas på TV:n'
+                  : 'Statusskärm visas på TV:n'}
+              {statusSummary && statusSummary.roundsPlayed > 0
+                ? ` · ${statusSummary.roundsPlayed} ${statusSummary.roundsPlayed === 1 ? 'fråga' : 'frågor'} spelade`
+                : ''}
+            </div>
+            <div style={{ fontWeight: 700, fontSize: '1.02rem', marginTop: '0.18rem' }}>
+              {statusSummary && statusSummary.standings.length > 0 && statusSummary.standings[0]!.team.score > 0
+                ? statusSummary.isTiedForLead
+                  ? `Delad ledning på ${statusSummary.standings[0]!.team.score} p`
+                  : `Leder: ${statusSummary.standings[0]!.team.name} (${statusSummary.standings[0]!.team.score} p)`
+                : 'Välj nästa fråga nedan när alla är redo!'}
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {suggestedNext && snapshot.phase !== 'finished' && (
+              <button
+                type="button"
+                className="nyar-btn nyar-btn--primary"
+                disabled={busy}
+                onClick={() => runAction(suggestedNext.action)}
+              >
+                <Play size={15} />
+                {suggestedNext.label}
+              </button>
+            )}
+            {snapshot.phase !== 'finished' && (statusSummary?.roundsPlayed ?? 0) > 0 && (
+              <button
+                type="button"
+                className="nyar-btn"
+                disabled={busy}
+                onClick={() => runAction({ type: 'set_phase', phase: 'finished' })}
+              >
+                <Trophy size={15} />
+                Visa slutresultat
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Para ihop (Ansikte <-> Verk) – styrning */}
       <div className="nyar-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
@@ -306,25 +475,38 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                     Avslöja på TV & ge poäng
                   </button>
                 ) : snapshot.activeMatchRound.status === 'revealed' ? (
+                  <>
+                    <button
+                      type="button"
+                      className="nyar-btn nyar-btn--primary"
+                      disabled={busy}
+                      onClick={() => runAction({ type: 'show_standings' })}
+                    >
+                      <BarChart3 size={15} />
+                      Visa statusskärm
+                    </button>
+                    <button
+                      type="button"
+                      className="nyar-btn"
+                      disabled={busy}
+                      onClick={() => runAction({ type: 'reveal_match_round' })}
+                    >
+                      <RotateCcw size={15} />
+                      Spela upp reveal igen
+                    </button>
+                  </>
+                ) : null}
+                {snapshot.activeMatchRound.status !== 'revealed' && (
                   <button
                     type="button"
-                    className="nyar-btn"
+                    className="nyar-btn nyar-btn--ghost"
                     disabled={busy}
-                    onClick={() => runAction({ type: 'reveal_match_round' })}
+                    onClick={() => runAction({ type: 'close_match_round' })}
                   >
-                    <RotateCcw size={15} />
-                    Spela upp reveal igen
+                    <X size={15} />
+                    Stäng
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="nyar-btn nyar-btn--ghost"
-                  disabled={busy}
-                  onClick={() => runAction({ type: 'close_match_round' })}
-                >
-                  <X size={15} />
-                  Stäng
-                </button>
+                )}
               </div>
             </div>
           </div>
@@ -340,7 +522,15 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                 style={{ borderColor: isCurrent ? 'var(--nyar-gold)' : undefined }}
               >
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700 }}>{set.title}</div>
+                  <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span>{set.title}</span>
+                    {playedIds.has(set.id) && (
+                      <span className="nyar-played-badge">
+                        <Check size={11} />
+                        Spelad
+                      </span>
+                    )}
+                  </div>
                   <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
                     {set.pairs.map((p) => p.name).join(' · ')}
                   </div>
@@ -430,31 +620,28 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                     Avslöja & ge poäng
                   </button>
                 )}
-                {snapshot.activePortraitRound.status === 'revealed' && (() => {
-                  const list = snapshot.portraitQuestions ?? [];
-                  const curIdx = list.findIndex((q) => q.id === snapshot.activePortraitRound?.questionId);
-                  const nextQ = curIdx >= 0 && curIdx + 1 < list.length ? list[curIdx + 1] : null;
-                  return nextQ ? (
-                    <button
-                      type="button"
-                      className="nyar-btn nyar-btn--primary"
-                      disabled={busy}
-                      onClick={() => runAction({ type: 'start_portrait_round', questionId: nextQ.id })}
-                    >
-                      <ChevronRight size={15} />
-                      Nästa: {nextQ.name}
-                    </button>
-                  ) : null;
-                })()}
-                <button
-                  type="button"
-                  className="nyar-btn nyar-btn--ghost"
-                  disabled={busy}
-                  onClick={() => runAction({ type: 'close_portrait_round' })}
-                >
-                  <X size={15} />
-                  Stäng
-                </button>
+                {snapshot.activePortraitRound.status === 'revealed' && (
+                  <button
+                    type="button"
+                    className="nyar-btn nyar-btn--primary"
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'show_standings' })}
+                  >
+                    <BarChart3 size={15} />
+                    Visa statusskärm
+                  </button>
+                )}
+                {snapshot.activePortraitRound.status !== 'revealed' && (
+                  <button
+                    type="button"
+                    className="nyar-btn nyar-btn--ghost"
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'close_portrait_round' })}
+                  >
+                    <X size={15} />
+                    Stäng
+                  </button>
+                )}
               </div>
             </div>
 
@@ -497,8 +684,13 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                     style={{ width: 38, height: 38, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
                   />
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.92rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {q.name}
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center' }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{q.name}</span>
+                      {playedIds.has(q.id) && (
+                        <span className="nyar-played-badge" style={{ flexShrink: 0 }}>
+                          <Check size={10} />
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: '0.76rem', color: 'var(--nyar-text-muted)' }}>{q.lifespan}</div>
                   </div>
@@ -616,25 +808,38 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                     2. Avslöja facit & ge poäng
                   </button>
                 ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="nyar-btn nyar-btn--primary"
+                      disabled={busy}
+                      onClick={() => runAction({ type: 'show_standings' })}
+                    >
+                      <BarChart3 size={15} />
+                      Visa statusskärm
+                    </button>
+                    <button
+                      type="button"
+                      className="nyar-btn"
+                      disabled={busy}
+                      onClick={() => runAction({ type: 'reveal_confidence_round' })}
+                    >
+                      <RotateCcw size={15} />
+                      Spela upp reveal igen
+                    </button>
+                  </>
+                )}
+                {snapshot.activeConfidenceRound.status !== 'revealed' && (
                   <button
                     type="button"
-                    className="nyar-btn"
+                    className="nyar-btn nyar-btn--ghost"
                     disabled={busy}
-                    onClick={() => runAction({ type: 'reveal_confidence_round' })}
+                    onClick={() => runAction({ type: 'close_confidence_round' })}
                   >
-                    <RotateCcw size={15} />
-                    Spela upp reveal igen
+                    <X size={15} />
+                    Stäng fråga
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="nyar-btn nyar-btn--ghost"
-                  disabled={busy}
-                  onClick={() => runAction({ type: 'close_confidence_round' })}
-                >
-                  <X size={15} />
-                  Stäng fråga
-                </button>
               </div>
             </div>
           </div>
@@ -657,6 +862,12 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                   <div style={{ fontWeight: 600 }}>
                     <span style={{ color: 'var(--nyar-text-muted)', marginRight: '0.4rem' }}>{idx + 1}.</span>
                     {q.prompt}
+                    {playedIds.has(q.id) && (
+                      <span className="nyar-played-badge">
+                        <Check size={11} />
+                        Spelad
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
                     Facit: {formatNyarNumber(q.answer)} {q.unit}

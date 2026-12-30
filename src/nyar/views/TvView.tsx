@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Megaphone, Trophy } from 'lucide-react';
+import { Megaphone } from 'lucide-react';
 import {
   generateJoinQrDataUrl,
   getNyarUrl,
@@ -8,6 +8,7 @@ import {
 import { ConfidenceTvBoard } from '../components/ConfidenceTvBoard.tsx';
 import { PortraitTvBoard } from '../components/PortraitTvBoard.tsx';
 import { MatchTvBoard } from '../components/MatchTvBoard.tsx';
+import { StatusTvBoard } from '../components/StatusTvBoard.tsx';
 
 interface TvViewProps {
   code: string;
@@ -87,9 +88,6 @@ export const TvView: React.FC<TvViewProps> = ({ code }) => {
       }))
       .sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
   }, [snapshot, activeRound, activeMatch, pendingRevealAt, now]);
-
-  const topScore = Math.max(1, sortedTeams[0]?.score ?? 1);
-  const leaderScore = sortedTeams[0]?.score ?? 0;
 
   // ---------------------------------------------------------------------------
   // 1. AKTIV FRÅGA — tar hela TV-skärmen utan distraktioner
@@ -246,31 +244,13 @@ export const TvView: React.FC<TvViewProps> = ({ code }) => {
   }
 
   // ---------------------------------------------------------------------------
-  // 3. STÄLLNING MELLAN FRÅGOR / PAUS / SLUTRESULTAT (musikquiz-stil)
+  // 3. STATUSSKÄRM MELLAN FRÅGOR / PAUS / SLUTRESULTAT (ställning + statistik)
   // ---------------------------------------------------------------------------
-  const isFinished = snapshot.phase === 'finished';
-  const isPaused = snapshot.phase === 'paused';
-  const eyebrow = isFinished
-    ? 'SLUTRESULTAT · NYÅRSQUIZ 2026'
-    : isPaused
-      ? 'PAUS · AKTUELL STÄLLNING'
-      : 'AKTUELL STÄLLNING';
-
   return (
     <div className="nyar-tv-shell">
       {!connected && (
         <div className="nyar-tv-reconnect">Återansluter till servern...</div>
       )}
-
-      <header className="nyar-tv-header">
-        <div>
-          <div className="nyar-tv-eyebrow">{eyebrow}</div>
-          <h1 className="nyar-title" style={{ fontSize: 'clamp(1.9rem, 3.4vw, 2.9rem)', display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
-            {isFinished && <Trophy size={34} style={{ color: 'var(--nyar-gold)', flexShrink: 0 }} />}
-            {isFinished ? (sortedTeams[0] ? `${sortedTeams[0].name} vinner!` : 'Slutresultat') : snapshot.title}
-          </h1>
-        </div>
-      </header>
 
       {snapshot.announcement && (
         <div className="nyar-announcement" style={{ fontSize: '1.15rem' }}>
@@ -281,60 +261,12 @@ export const TvView: React.FC<TvViewProps> = ({ code }) => {
 
       {error && <div className="nyar-error">{error}</div>}
 
-      <div className="nyar-tv-standings">
-        {sortedTeams.length === 0 ? (
-          <div className="nyar-tv-empty">Inga lag anslutna ännu.</div>
-        ) : (
-          sortedTeams.map((team, idx) => {
-            const rank = idx + 1;
-            const pct = team.score > 0 ? Math.max(10, Math.round((team.score / topScore) * 100)) : 4;
-            const gap = leaderScore - team.score;
-            const isLeader = rank === 1 && team.score > 0;
-
-            return (
-              <div
-                key={team.id}
-                className={`nyar-tv-standing-row ${isLeader ? 'nyar-tv-standing-row--leader' : ''}`}
-              >
-                <div
-                  className="nyar-tv-standing-fill"
-                  style={{
-                    width: `${pct}%`,
-                    background: `${team.color}38`,
-                  }}
-                />
-                <div className="nyar-tv-standing-content">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', minWidth: 0 }}>
-                    <span
-                      className="nyar-tv-standing-rank"
-                      style={{ color: rank === 1 ? '#fbbf24' : rank === 2 ? '#e2e8f0' : rank === 3 ? '#fdba74' : '#94a3b8' }}
-                    >
-                      #{rank}
-                    </span>
-                    <span
-                      className="nyar-team-swatch"
-                      style={{
-                        width: 16,
-                        height: 16,
-                        background: team.color,
-                        boxShadow: `0 0 12px ${team.color}aa`,
-                      }}
-                    />
-                    <span className="nyar-tv-standing-name">{team.name}</span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '1.1rem', flexShrink: 0 }}>
-                    {rank > 1 && gap > 0 && (
-                      <span className="nyar-tv-standing-gap">−{gap} p</span>
-                    )}
-                    <span className="nyar-tv-standing-score">{team.score} p</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+      <StatusTvBoard
+        title={snapshot.title}
+        phase={snapshot.phase}
+        teams={sortedTeams}
+        roundHistory={snapshot.roundHistory ?? []}
+      />
 
       <footer className="nyar-tv-footer">
         <span>
