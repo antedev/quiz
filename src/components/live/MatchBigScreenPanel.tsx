@@ -258,7 +258,7 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
           </div>
         )}
 
-        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ marginTop: '6px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ fontSize: '0.88rem', color: '#94a3b8', fontWeight: 700 }}>
             {isRevealed
               ? isSv ? 'Resultat för lagen:' : 'Team results:'

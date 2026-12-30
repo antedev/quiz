@@ -53,12 +53,26 @@ export const GuessInput: React.FC<GuessInputProps> = ({
   }, [autoFocus]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!showSuggestions || suggestions.length === 0) {
-      if (e.key === 'Escape') {
-        onCloseSuggestions();
-      }
+    if (e.key === 'Escape') {
+      if (showSuggestions && suggestions.length > 0) e.preventDefault();
+      onCloseSuggestions();
       return;
     }
+
+    if (suggestions.length === 0) return;
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const candidate = suggestions[highlightedIndex];
+      const target =
+        candidate && !wrongGuesses.some((wg) => wg.id === candidate.id)
+          ? candidate
+          : suggestions.find((p) => !wrongGuesses.some((wg) => wg.id === p.id));
+      if (target) onSelectGuess(target);
+      return;
+    }
+
+    if (!showSuggestions) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -66,15 +80,6 @@ export const GuessInput: React.FC<GuessInputProps> = ({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setHighlightedIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const target = suggestions[highlightedIndex] ?? suggestions[0];
-      if (target && !wrongGuesses.some((wg) => wg.id === target.id)) {
-        onSelectGuess(target);
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onCloseSuggestions();
     }
   };
 

@@ -33,6 +33,7 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
   const [query, setQuery] = useState('');
   const [selectedPersonId, setSelectedPersonId] = useState<string | undefined>(undefined);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -94,6 +95,10 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
     }));
   }, [query, searchIndex, lang]);
 
+  useEffect(() => {
+    setHighlightedIndex(0);
+  }, [query, suggestions.length]);
+
   if (!round) return null;
 
   const stepConfig = PORTRAIT_STEPS.find((s) => s.step === round.step) ?? PORTRAIT_STEPS[0]!;
@@ -113,11 +118,17 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
   }, [isRevealed, round.results, snapshot.selfTeam]);
 
   const trimmedQuery = query.trim();
+  const activeSuggestion =
+    !selectedPersonId && showDropdown && suggestions.length > 0
+      ? (suggestions[highlightedIndex] ?? suggestions[0] ?? null)
+      : null;
+  const effectiveName = activeSuggestion ? activeSuggestion.name : trimmedQuery;
+  const effectivePersonId = activeSuggestion ? activeSuggestion.id : selectedPersonId;
   const isSameAsActive = Boolean(
     mySub &&
-      trimmedQuery &&
-      ((selectedPersonId && mySub.personId && selectedPersonId === mySub.personId) ||
-        normalizePortraitGuess(trimmedQuery) === normalizePortraitGuess(mySub.guess))
+      effectiveName &&
+      ((effectivePersonId && mySub.personId && effectivePersonId === mySub.personId) ||
+        normalizePortraitGuess(effectiveName) === normalizePortraitGuess(mySub.guess))
   );
 
   const handleSubmit = async (guessName: string, personId?: string) => {
@@ -363,7 +374,8 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void handleSubmit(query, selectedPersonId);
+              if (!effectiveName || isSameAsActive) return;
+              void handleSubmit(effectiveName, effectivePersonId);
             }}
             style={{ display: 'flex', flexDirection: 'column', gap: '8px', position: 'relative' }}
           >
@@ -380,6 +392,23 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
                   setSavedMsg(null);
                 }}
                 onFocus={() => setShowDropdown(true)}
+                onKeyDown={(e) => {
+                  if (showDropdown && suggestions.length > 0) {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setHighlightedIndex((prev) => (prev + 1) % suggestions.length);
+                      return;
+                    }
+                    if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setHighlightedIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length);
+                      return;
+                    }
+                  }
+                  if (e.key === 'Escape') {
+                    setShowDropdown(false);
+                  }
+                }}
                 placeholder={mySub ? (isSv ? 'Byt gissning — sök nytt namn...' : 'Change guess — search name...') : isSv ? 'Sök personens namn...' : 'Search name...'}
                 autoComplete="off"
                 disabled={isPaused || submitting}
@@ -412,31 +441,62 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
                   overflowY: 'auto',
                 }}
               >
-                {suggestions.map((s, idx) => (
-                  <button
-                    key={`${s.id ?? s.name}-${idx}`}
-                    type="button"
-                    onClick={() => {
-                      setQuery(s.name);
-                      setSelectedPersonId(s.id);
-                      setShowDropdown(false);
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '11px 14px',
-                      textAlign: 'left',
-                      border: 'none',
-                      borderBottom: idx < suggestions.length - 1 ? '1px solid #f1f5f9' : 'none',
-                      background: '#fff',
-                      color: '#0f172a',
-                      fontWeight: 700,
-                      fontSize: '0.92rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {s.name}
-                  </button>
-                ))}
+                {suggestions.map((s, idx) => {
+                  const isHighlighted = idx === highlightedIndex && !selectedPersonId;
+                  const rowIsSameAsActive = Boolean(
+                    mySub &&
+                      ((s.id && mySub.personId && s.id === mySub.personId) ||
+                        normalizePortraitGuess(s.name) === normalizePortraitGuess(mySub.guess))
+                  );
+                  return (
+                    <button
+                      key={`${s.id ?? s.name}-${idx}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isHighlighted}
+                      onMouseEnter={() => setHighlightedIndex(idx)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        if (rowIsSameAsActive) {
+                          setQuery(s.name);
+                          setSelectedPersonId(s.id);
+                          setShowDropdown(false);
+                          return;
+                        }
+                        void handleSubmit(s.name, s.id);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '11px 14px',
+                        textAlign: 'left',
+                        border: 'none',
+                        borderBottom: idx < suggestions.length - 1 ? '1px solid #f1f5f9' : 'none',
+                        background: isHighlighted ? '#eff6ff' : '#fff',
+                        color: '#0f172a',
+                        fontWeight: isHighlighted ? 800 : 700,
+                        fontSize: '0.92rem',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {s.name}
+                      </span>
+                      {rowIsSameAsActive ? (
+                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', flexShrink: 0 }}>
+                          {isSv ? 'Vald' : 'Active'}
+                        </span>
+                      ) : isHighlighted ? (
+                        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#1d4ed8', background: '#dbeafe', padding: '2px 7px', borderRadius: '999px', flexShrink: 0 }}>
+                          {isSv ? '↵ Gissa' : '↵ Guess'}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -453,13 +513,13 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
 
             <button
               type="submit"
-              disabled={submitting || isPaused || !trimmedQuery || isSameAsActive}
+              disabled={submitting || isPaused || !effectiveName || isSameAsActive}
               style={{
                 minHeight: '46px',
                 borderRadius: '12px',
                 border: 'none',
                 background:
-                  !trimmedQuery || isSameAsActive || isPaused
+                  !effectiveName || isSameAsActive || isPaused
                     ? '#94a3b8'
                     : 'linear-gradient(135deg, #1e3a8a, #2563eb)',
                 color: '#fff',
@@ -469,22 +529,31 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '7px',
-                cursor: !trimmedQuery || isSameAsActive || isPaused ? 'default' : 'pointer',
+                padding: '0 14px',
+                cursor: !effectiveName || isSameAsActive || isPaused ? 'default' : 'pointer',
               }}
             >
-              <Send size={15} />
-              <span>
+              <Send size={15} style={{ flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {isSameAsActive
                   ? isSv
                     ? `Redan ert svar (Steg ${mySub!.submittedStep})`
                     : 'Already selected'
-                  : mySub
-                    ? isSv
-                      ? `Byt svar (Steg ${round.step} · ${stepConfig.points} p)`
-                      : `Change answer (${stepConfig.points} pts)`
-                    : isSv
-                      ? `Skicka svar (${stepConfig.points} p)`
-                      : `Submit (${stepConfig.points} pts)`}
+                  : activeSuggestion
+                    ? mySub
+                      ? isSv
+                        ? `Byt till "${activeSuggestion.name}" (${stepConfig.points} p)`
+                        : `Switch to "${activeSuggestion.name}" (${stepConfig.points} pts)`
+                      : isSv
+                        ? `Skicka "${activeSuggestion.name}" (${stepConfig.points} p)`
+                        : `Submit "${activeSuggestion.name}" (${stepConfig.points} pts)`
+                    : mySub
+                      ? isSv
+                        ? `Byt svar (Steg ${round.step} · ${stepConfig.points} p)`
+                        : `Change answer (${stepConfig.points} pts)`
+                      : isSv
+                        ? `Skicka svar (${stepConfig.points} p)`
+                        : `Submit (${stepConfig.points} pts)`}
               </span>
             </button>
           </form>
