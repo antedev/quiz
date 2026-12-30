@@ -1,0 +1,264 @@
+{
+  "id": "italien-quiz",
+  "name": "Italienquiz",
+  "subtitle": "Livslinjen, siffergissning & italienska profiler",
+  "description": "Ett komplett Italien-tema med 7 kända italienare i Livslinjen, 8 intervallfrågor om italiensk historia, geografi och sport, samt 2 Para ihop-set där ansikten möter yrken.",
+  "items": [
+    {
+      "id": "intro-italien-welcome",
+      "kind": "intro",
+      "introFor": "quiz",
+      "eyebrow": "VÄLKOMNA · ITALIENQUIZ",
+      "title": "Benvenuti! Stora Italienquizet",
+      "body": "Ikväll reser vi genom Italien — från antika Rom och renässansen till 2026 års OS och F1 — genom tre ronder: Livslinjen, Intervallgissning och Para ihop!",
+      "bullets": [
+        "En mobil per lag räcker — diskutera ihop innan ni svarar",
+        "Tre olika speltyper i en och samma poängtabell",
+        "Ställningen uppdateras gemensamt mellan varje fråga"
+      ]
+    },
+    {
+      "id": "intro-italien-geo",
+      "kind": "intro",
+      "introFor": "geo",
+      "eyebrow": "ROND 1 · LIVSLINJEN",
+      "title": "Vem har levt här?",
+      "body": "Ni ser en italiensk profils livslinje på kartan. Lista ut vem det är — ju färre ledtrådar ni öppnar, desto fler poäng!",
+      "bullets": [
+        "Baspoäng: Lätt 16 p · Standard 20 p · Svår 24 p · Mycket svår 30 p",
+        "Ledtrådar kostar 2–7 p · Felgissning -2 p",
+        "Första laget med rätt svar får +2 p bonus!"
+      ]
+    },
+    {
+      "id": "it-geo-mussolini",
+      "kind": "geo",
+      "personId": "Q23559",
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "it-geo-vivaldi",
+      "kind": "geo",
+      "personId": "Q1340",
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "it-geo-bocelli",
+      "kind": "geo",
+      "personId": "Q42402",
+      "isLiving": true,
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "it-geo-michelangelo",
+      "kind": "geo",
+      "personId": "Q5592",
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "it-geo-caesar",
+      "kind": "geo",
+      "personId": "Q1048",
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "it-geo-valentino",
+      "kind": "geo",
+      "personId": "Q379664",
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "it-geo-leonardo",
+      "kind": "geo",
+      "personId": "Q762",
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "intro-italien-confidence",
+      "kind": "intro",
+      "introFor": "confidence",
+      "eyebrow": "ROND 2 · INTERVALLGISSNING",
+      "title": "Italien i siffror",
+      "body": "Skriv in er bästa siffergissning och välj sedan hur brett intervall ni vågar chansa med. Smalt ger mycket poäng — brett är säkrare!",
+      "bullets": [
+        "Steg 1: Skriv ert tal i mobilen",
+        "Steg 2: Välj bredd på intervallet (2 p upp till 30 p)",
+        "Exakt träff ger alltid +2 p bonus ovanpå!"
+      ]
+    },
+    {
+      "id": "it-conf-roman-empire",
+      "kind": "confidence",
+      "prompt": "Hur många år existerade det romerska kejsardömet, räknat från kejsar Augustus till Västromerska rikets fall?",
+      "unit": "år",
+      "answer": 502,
+      "explanation": "Det romerska kejsardömet brukar räknas från 27 f.Kr. (Augustus) till Västromerska rikets fall 476 e.Kr. — 502 år (eftersom det inte finns något år 0).",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "it-conf-regions",
+      "kind": "confidence",
+      "prompt": "Hur många regioner har Italien?",
+      "unit": "regioner",
+      "answer": 20,
+      "explanation": "Italien är indelat i 20 regioner, varav 5 har särskild autonom status (bl.a. Sicilien och Sardinien).",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "it-conf-seven-hills",
+      "kind": "confidence",
+      "prompt": "Hur många kullar brukar traditionellt sägas ha format det antika Rom?",
+      "unit": "kullar",
+      "answer": 7,
+      "explanation": "Det antika Rom sägs ha grundats på sju kullar: Aventinen, Caelius, Capitolium, Esquilinen, Palatinen, Quirinalen och Viminalen.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "it-conf-world-cup-wins",
+      "kind": "confidence",
+      "prompt": "Hur många gånger har Italien vunnit herrarnas fotbolls-VM till och med 2022?",
+      "unit": "gånger",
+      "answer": 4,
+      "explanation": "Italien har vunnit herrarnas fotbolls-VM 4 gånger: 1934, 1938, 1982 och 2006.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "it-conf-population",
+      "kind": "confidence",
+      "prompt": "Hur många miljoner invånare har Italien (avrundat till närmaste hel miljon)?",
+      "unit": "miljoner",
+      "answer": 59,
+      "explanation": "Enligt Italiens statistikmyndighet ISTAT hade Italien cirka 58,9 miljoner invånare 2026 (avrundat till 59 miljoner).",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "it-conf-last-olympics",
+      "kind": "confidence",
+      "prompt": "Vilket år arrangerade Italien ett OS senast?",
+      "unit": "årtal",
+      "answer": 2026,
+      "explanation": "Italien stod värd för vinter-OS i Milano-Cortina 2026! (Dessförinnan Turin 2006, Rom 1960 och Cortina d'Ampezzo 1956.)",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "it-conf-olympics-2026-medals",
+      "kind": "confidence",
+      "prompt": "Hur många medaljer tog Italien totalt under vinter-OS i Milano-Cortina 2026?",
+      "unit": "medaljer",
+      "answer": 30,
+      "explanation": "Värdnationen Italien slog sitt eget rekord med 30 medaljer (10 guld, 6 silver och 14 brons) i vinter-OS 2026.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "it-conf-last-world-cup-years",
+      "kind": "confidence",
+      "prompt": "Hur många år sedan är det (räknat från 2026) som Italien senast var med i herrarnas fotbolls-VM?",
+      "unit": "år",
+      "answer": 12,
+      "explanation": "Senast Italien deltog i herrarnas fotbolls-VM var 2014 i Brasilien — de missade VM 2018, 2022 och 2026 (12 år sedan 2014).",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "intro-italien-match",
+      "kind": "intro",
+      "introFor": "match",
+      "eyebrow": "ROND 3 · PARA IHOP",
+      "title": "Ansikte möter yrke",
+      "body": "Para ihop rätt italiensk profil med rätt yrke innan tiden går ut. Se upp — två av yrkena i varje omgång är villospår!",
+      "bullets": [
+        "Varje rätt ihopparat par ger 4 poäng",
+        "Varje yrke kan bara kopplas till en person",
+        "Uppdatera fritt på mobilen tills tiden går ut eller svaren låses"
+      ]
+    },
+    {
+      "id": "it-match-set-1",
+      "kind": "match",
+      "title": "Para ihop 1: Italienska profiler",
+      "subtitle": "5 ansikten, 7 yrken — två är villospår!",
+      "timeLimitSec": 75,
+      "pairs": [
+        {
+          "id": "maria-montessori",
+          "name": "Maria Montessori",
+          "lifespan": "1870–1952",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Maria_Montessori_%28portrait%29.jpg/500px-Maria_Montessori_%28portrait%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Grundare till pedagogisk inriktning och lärare"
+        },
+        {
+          "id": "galileo-galilei",
+          "name": "Galileo Galilei",
+          "lifespan": "1564–1642",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/Galileo.arp.300pix.jpg/500px-Galileo.arp.300pix.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Astronom och fysiker"
+        },
+        {
+          "id": "donatella-versace",
+          "name": "Donatella Versace",
+          "lifespan": "f. 1955",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Donatella_Versace_Time_Shankbone_2010_%28cropped%29.jpg/500px-Donatella_Versace_Time_Shankbone_2010_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Modeskapare"
+        },
+        {
+          "id": "federico-fellini",
+          "name": "Federico Fellini",
+          "lifespan": "1920–1993",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Federico_Fellini_NYWTS_2.jpg/500px-Federico_Fellini_NYWTS_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Filmregissör och manusförfattare"
+        },
+        {
+          "id": "gianluigi-buffon",
+          "name": "Gianluigi Buffon",
+          "lifespan": "f. 1978",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Gianluigi_Buffon_%2831784615942%29_%28cropped%29.jpg/500px-Gianluigi_Buffon_%2831784615942%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Fotbollsmålvakt"
+        }
+      ],
+      "distractors": [
+        { "workId": "fake-chef", "workLabel": "Kock och TV-profil" },
+        { "workId": "fake-architect", "workLabel": "Arkitekt" }
+      ]
+    },
+    {
+      "id": "it-match-set-2",
+      "kind": "match",
+      "title": "Para ihop 2: Italienska profiler",
+      "subtitle": "4 ansikten, 6 yrken — två är villospår!",
+      "timeLimitSec": 60,
+      "pairs": [
+        {
+          "id": "samantha-cristoforetti",
+          "name": "Samantha Cristoforetti",
+          "lifespan": "f. 1977",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/Samantha_Cristoforetti_portrait.jpg/500px-Samantha_Cristoforetti_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Astronaut och tidigare stridspilot"
+        },
+        {
+          "id": "kimi-antonelli",
+          "name": "Kimi Antonelli",
+          "lifespan": "f. 2006",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Kimi_Antonelli_at_the_Melbourne_Walk_during_the_2026_Australian_Grand_Prix_%28028A7923%29_cropped.jpg/500px-Kimi_Antonelli_at_the_Melbourne_Walk_during_the_2026_Australian_Grand_Prix_%28028A7923%29_cropped.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "F1-världsmästare 2026"
+        },
+        {
+          "id": "dante-alighieri",
+          "name": "Dante Alighieri",
+          "lifespan": "1265–1321",
+          "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Portrait_de_Dante.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+          "workLabel": "Författare och poet"
+        },
+        {
+          "id": "damiano-david",
+          "name": "Damiano David",
+          "lifespan": "f. 1999",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Damiano_David_interview_with_Musica_e_TV_2.0_in_2025.png/500px-Damiano_David_interview_with_Musica_e_TV_2.0_in_2025.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Sångare och låtskrivare (Måneskin)"
+        }
+      ],
+      "distractors": [
+        { "workId": "fake-opera", "workLabel": "Operasångare" },
+        { "workId": "fake-tennis", "workLabel": "Tennisspelare" }
+      ]
+    }
+  ]
+}
