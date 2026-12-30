@@ -9,19 +9,24 @@ import { ConfidenceTvBoard } from '../components/ConfidenceTvBoard.tsx';
 import { PortraitTvBoard } from '../components/PortraitTvBoard.tsx';
 import { MatchTvBoard } from '../components/MatchTvBoard.tsx';
 
-export const TvView: React.FC = () => {
-  const { snapshot, connected, error } = useNewYearSession('screen');
+interface TvViewProps {
+  code: string;
+}
+
+export const TvView: React.FC<TvViewProps> = ({ code }) => {
+  const { snapshot, connected, error } = useNewYearSession(code, 'screen');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [now, setNow] = useState(() => Date.now());
-  const joinUrl = useMemo(() => getNyarUrl('team'), []);
-  const joinDisplayUrl = useMemo(() => {
+  const joinUrl = useMemo(() => getNyarUrl('team', code), [code]);
+  const hubDisplayUrl = useMemo(() => {
     try {
-      const u = new URL(joinUrl);
+      const u = new URL(getNyarUrl('hub'));
       return `${u.host}${u.pathname}`;
     } catch {
-      return joinUrl;
+      return '/nyar';
     }
-  }, [joinUrl]);
+  }, []);
+  const spacedCode = code.toUpperCase().split('').join(' ');
 
   const activeRound = snapshot?.activeConfidenceRound ?? null;
   const activePortrait = snapshot?.activePortraitRound ?? null;
@@ -158,9 +163,36 @@ export const TvView: React.FC = () => {
             ) : (
               <div className="nyar-tv-qr-placeholder">Skapar QR-kod...</div>
             )}
-            <div style={{ textAlign: 'center' }}>
-              <div className="nyar-tv-qr-label">SCANNA ELLER GÅ TILL</div>
-              <div className="nyar-tv-qr-url">{joinDisplayUrl}</div>
+            <div style={{ textAlign: 'center', width: '100%' }}>
+              <div className="nyar-tv-qr-label">SCANNA QR ELLER GÅ TILL</div>
+              <div className="nyar-tv-qr-url">{hubDisplayUrl}</div>
+            </div>
+            <div
+              style={{
+                width: '100%',
+                background: '#0f172a',
+                color: '#fff',
+                borderRadius: '14px',
+                padding: '0.75rem 1rem',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8', letterSpacing: '0.1em' }}>
+                RUMSKOD
+              </div>
+              <div
+                style={{
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                  fontSize: '2.4rem',
+                  fontWeight: 900,
+                  letterSpacing: '0.18em',
+                  color: '#fbbf24',
+                  lineHeight: 1.15,
+                  marginTop: '0.15rem',
+                }}
+              >
+                {spacedCode}
+              </div>
             </div>
           </div>
 
@@ -305,7 +337,9 @@ export const TvView: React.FC = () => {
       </div>
 
       <footer className="nyar-tv-footer">
-        <span>Gå med på mobilen: <strong>{joinDisplayUrl}</strong></span>
+        <span>
+          Gå med på mobilen: <strong>{hubDisplayUrl}</strong> · Kod: <strong>{code.toUpperCase()}</strong>
+        </span>
       </footer>
     </div>
   );

@@ -4,6 +4,7 @@ import type { NewYearMatchRoundView } from '../../../shared/newYearQuiz.ts';
 import { submitMatchAnswer, type StoredNyarTeamSession } from '../nyarClient.ts';
 
 interface MatchTeamPanelProps {
+  code: string;
   round: NewYearMatchRoundView;
   session: StoredNyarTeamSession;
 }
@@ -19,7 +20,7 @@ const PAIR_BADGE_COLORS = [
   '#f472b6',
 ] as const;
 
-export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ round, session }) => {
+export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ code, round, session }) => {
   const [mapping, setMapping] = useState<Record<string, string>>(
     () => round.mySubmission?.mapping ?? {}
   );
@@ -132,7 +133,7 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ round, session }
     setFeedback(null);
     setSubmitting(true);
     try {
-      await submitMatchAnswer(session.teamToken, {
+      await submitMatchAnswer(code, session.teamToken, {
         teamId: session.teamId,
         mapping,
       });

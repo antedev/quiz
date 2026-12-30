@@ -9,11 +9,12 @@ import { submitPortraitAnswer, type StoredNyarTeamSession } from '../nyarClient.
 import { PixelatedPortrait } from './PixelatedPortrait.tsx';
 
 interface PortraitTeamPanelProps {
+  code: string;
   round: NewYearPortraitRoundView;
   session: StoredNyarTeamSession;
 }
 
-export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({ round, session }) => {
+export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({ code, round, session }) => {
   const [guess, setGuess] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +40,7 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({ round, ses
     setError(null);
     setSubmitting(true);
     try {
-      await submitPortraitAnswer(session.teamToken, {
+      await submitPortraitAnswer(code, session.teamToken, {
         teamId: session.teamId,
         guess,
       });

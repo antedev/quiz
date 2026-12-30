@@ -17,39 +17,43 @@ describe('Nyårsquiz – Porträtt-klarnaren (3 steg)', () => {
     const manager = new NewYearQuizManager({ statePath: null, adminPin: '2027' });
 
     try {
-      const t1 = manager.joinTeam('Lag A');
-      const t2 = manager.joinTeam('Lag B');
-      const t3 = manager.joinTeam('Lag C');
+      const game = manager.createGame({ adminPin: '1234' });
+      const code = game.code;
+      const auth = { pin: '1234' };
+
+      const t1 = manager.joinTeam(code, 'Lag A');
+      const t2 = manager.joinTeam(code, 'Lag B');
+      const t3 = manager.joinTeam(code, 'Lag C');
 
       // Starta Sam Neill på Steg 1 (10p)
-      manager.adminAction('2027', {
+      manager.adminAction(code, auth, {
         type: 'start_portrait_round',
         questionId: 'portrait-sam-neill',
       });
 
-      const screenStep1 = manager.getSnapshot('screen');
+      const screenStep1 = manager.getSnapshot(code, 'screen');
       expect(screenStep1.activePortraitRound?.step).toBe(1);
       expect(screenStep1.activePortraitRound?.visibleClues).toHaveLength(1);
       expect(screenStep1.activePortraitRound?.answerName).toBeUndefined();
 
       // Lag A låser in rätt på Steg 1 (10p) och får inte ändra efteråt
-      manager.submitPortraitAnswer(t1.teamToken, t1.team.id, 'Sam Neill');
+      manager.submitPortraitAnswer(code, t1.teamToken, t1.team.id, 'Sam Neill');
       expect(() =>
-        manager.submitPortraitAnswer(t1.teamToken, t1.team.id, 'Clint Eastwood')
+        manager.submitPortraitAnswer(code, t1.teamToken, t1.team.id, 'Clint Eastwood')
       ).toThrow(/redan låst/);
 
       // Steg 2 (6p) -> Lag B låser in med litet stavfel ("Sam Neil")
-      manager.adminAction('2027', { type: 'advance_portrait_step' });
-      expect(manager.getSnapshot('screen').activePortraitRound?.visibleClues).toHaveLength(2);
-      manager.submitPortraitAnswer(t2.teamToken, t2.team.id, 'Sam Neil');
+      manager.adminAction(code, auth, { type: 'advance_portrait_step' });
+      expect(manager.getSnapshot(code, 'screen').activePortraitRound?.visibleClues).toHaveLength(2);
+      manager.submitPortraitAnswer(code, t2.teamToken, t2.team.id, 'Sam Neil');
 
       // Steg 3 (3p) -> Lag C gissar fel
-      manager.adminAction('2027', { type: 'advance_portrait_step' });
-      expect(manager.getSnapshot('screen').activePortraitRound?.visibleClues).toHaveLength(3);
-      manager.submitPortraitAnswer(t3.teamToken, t3.team.id, 'Madonna');
+      manager.adminAction(code, auth, { type: 'advance_portrait_step' });
+      expect(manager.getSnapshot(code, 'screen').activePortraitRound?.visibleClues).toHaveLength(3);
+      manager.submitPortraitAnswer(code, t3.teamToken, t3.team.id, 'Madonna');
 
       // Avslöja facit
-      const revealed = manager.adminAction('2027', { type: 'reveal_portrait_round' });
+      const revealed = manager.adminAction(code, auth, { type: 'reveal_portrait_round' });
       expect(revealed.activePortraitRound?.status).toBe('revealed');
       expect(revealed.activePortraitRound?.answerName).toBe('Sam Neill');
       expect(revealed.teams.find((t) => t.id === t1.team.id)?.score).toBe(10);
@@ -57,7 +61,7 @@ describe('Nyårsquiz – Porträtt-klarnaren (3 steg)', () => {
       expect(revealed.teams.find((t) => t.id === t3.team.id)?.score).toBe(0);
 
       // Reveal igen får inte dubbelräkna
-      const again = manager.adminAction('2027', { type: 'reveal_portrait_round' });
+      const again = manager.adminAction(code, auth, { type: 'reveal_portrait_round' });
       expect(again.teams.find((t) => t.id === t1.team.id)?.score).toBe(10);
     } finally {
       manager.dispose();

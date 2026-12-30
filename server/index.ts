@@ -30,6 +30,7 @@ import {
 import type { CreateLiveRoomRequest, HostActionRequest, LiveRole } from '../shared/liveRoom.ts';
 import {
   isValidNewYearRole,
+  type CreateNewYearGameRequest,
   type JoinNewYearTeamRequest,
   type NewYearAdminAction,
   type SubmitConfidenceAnswerRequest,
@@ -171,87 +172,113 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
       return sendJson(res, 200, { ok: true });
     }
 
-    // Nyårsquiz endpoints: /api/nyar/...
-    if (parts[1] === 'nyar') {
-      const sub = parts[2];
-      // GET /api/nyar/state?role=screen|team|admin&teamId=...
-      if (parts.length === 3 && sub === 'state') {
-        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
-        const rawRole = url.searchParams.get('role') ?? 'screen';
-        if (!isValidNewYearRole(rawRole)) throw new HttpError(400, 'Invalid role');
-        if (rawRole === 'admin') {
-          const pin = typeof req.headers['x-admin-pin'] === 'string' ? req.headers['x-admin-pin'] : undefined;
-          nyarManager.verifyAdminPin(pin);
-        }
-        const teamId = url.searchParams.get('teamId') ?? undefined;
-        return sendJson(res, 200, nyarManager.getSnapshot(rawRole, teamId));
+    // Nyårsquiz endpoints: /api/nyar/games...
+    if (parts[1] === 'nyar' && parts[2] === 'games') {
+      // POST /api/nyar/games -> skapa nytt spel med unik 4-teckens rumskod
+      if (parts.length === 3) {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        if (!allowWrite(clientIp(req))) throw new HttpError(429, 'Too many requests, try again later');
+        const body = (await readJsonBody(req)) as CreateNewYearGameRequest;
+        return sendJson(res, 201, nyarManager.createGame(body));
       }
-      // GET /api/nyar/stream?role=screen|team|admin&teamId=...&pin=...
-      if (parts.length === 3 && sub === 'stream') {
+
+      const code = parts[3]!;
+      // GET /api/nyar/games/:code -> publik info om spelet
+      if (parts.length === 4) {
+        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        const info = nyarManager.getPublicInfo(code);
+        if (!info) throw new HttpError(404, `Spelet ${code.toUpperCase()} hittades inte`);
+        return sendJson(res, 200, info);
+      }
+
+      const sub = parts[4];
+      const extractAdminAuth = () => ({
+        pin:
+          (typeof req.headers['x-admin-pin'] === 'string' ? req.headers['x-admin-pin'] : undefined) ??
+          url.searchParams.get('pin') ??
+          undefined,
+        hostToken:
+          (typeof req.headers['x-host-token'] === 'string' ? req.headers['x-host-token'] : undefined) ??
+          url.searchParams.get('token') ??
+          undefined,
+      });
+
+      // GET /api/nyar/games/:code/state?role=screen|team|admin&teamId=...
+      if (parts.length === 5 && sub === 'state') {
         if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
         const rawRole = url.searchParams.get('role') ?? 'screen';
         if (!isValidNewYearRole(rawRole)) throw new HttpError(400, 'Invalid role');
         if (rawRole === 'admin') {
-          const pin = url.searchParams.get('pin') ?? undefined;
-          nyarManager.verifyAdminPin(pin);
+          nyarManager.verifyAdminAuth(code, extractAdminAuth());
         }
         const teamId = url.searchParams.get('teamId') ?? undefined;
-        nyarManager.subscribe(rawRole, teamId, req, res);
+        return sendJson(res, 200, nyarManager.getSnapshot(code, rawRole, teamId));
+      }
+
+      // GET /api/nyar/games/:code/stream?role=screen|team|admin&teamId=...&pin=...&token=...
+      if (parts.length === 5 && sub === 'stream') {
+        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        const rawRole = url.searchParams.get('role') ?? 'screen';
+        if (!isValidNewYearRole(rawRole)) throw new HttpError(400, 'Invalid role');
+        if (rawRole === 'admin') {
+          nyarManager.verifyAdminAuth(code, extractAdminAuth());
+        }
+        const teamId = url.searchParams.get('teamId') ?? undefined;
+        nyarManager.subscribe(code, rawRole, teamId, req, res);
         return;
       }
-      // POST /api/nyar/teams/join
-      if (parts.length === 4 && sub === 'teams' && parts[3] === 'join') {
+
+      // POST /api/nyar/games/:code/teams/...
+      if (parts.length === 6 && sub === 'teams') {
         if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
-        const body = (await readJsonBody(req)) as JoinNewYearTeamRequest;
-        return sendJson(res, 201, nyarManager.joinTeam(body.name, body.color, body.isKidsTeam));
-      }
-      // POST /api/nyar/teams/confidence-answer
-      if (parts.length === 4 && sub === 'teams' && parts[3] === 'confidence-answer') {
-        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        const action = parts[5];
+        if (action === 'join') {
+          const body = (await readJsonBody(req)) as JoinNewYearTeamRequest;
+          return sendJson(res, 201, nyarManager.joinTeam(code, body.name, body.color, body.isKidsTeam));
+        }
         const teamToken = typeof req.headers['x-team-token'] === 'string' ? req.headers['x-team-token'] : undefined;
-        const body = (await readJsonBody(req)) as SubmitConfidenceAnswerRequest;
-        return sendJson(
-          res,
-          200,
-          nyarManager.submitConfidenceAnswer(teamToken, body.teamId, body.value, body.marginPct)
-        );
+        if (action === 'confidence-answer') {
+          const body = (await readJsonBody(req)) as SubmitConfidenceAnswerRequest;
+          return sendJson(
+            res,
+            200,
+            nyarManager.submitConfidenceAnswer(code, teamToken, body.teamId, body.value, body.marginPct)
+          );
+        }
+        if (action === 'portrait-answer') {
+          const body = (await readJsonBody(req)) as SubmitPortraitAnswerRequest;
+          return sendJson(
+            res,
+            200,
+            nyarManager.submitPortraitAnswer(code, teamToken, body.teamId, body.guess)
+          );
+        }
+        if (action === 'match-answer') {
+          const body = (await readJsonBody(req)) as SubmitMatchAnswerRequest;
+          return sendJson(
+            res,
+            200,
+            nyarManager.submitMatchAnswer(code, teamToken, body.teamId, body.mapping)
+          );
+        }
+        throw new HttpError(404, 'Not found');
       }
-      // POST /api/nyar/teams/portrait-answer
-      if (parts.length === 4 && sub === 'teams' && parts[3] === 'portrait-answer') {
+
+      // POST /api/nyar/games/:code/admin/(verify|action)
+      if (parts.length === 6 && sub === 'admin') {
         if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
-        const teamToken = typeof req.headers['x-team-token'] === 'string' ? req.headers['x-team-token'] : undefined;
-        const body = (await readJsonBody(req)) as SubmitPortraitAnswerRequest;
-        return sendJson(
-          res,
-          200,
-          nyarManager.submitPortraitAnswer(teamToken, body.teamId, body.guess)
-        );
+        const auth = extractAdminAuth();
+        if (parts[5] === 'verify') {
+          nyarManager.verifyAdminAuth(code, auth);
+          return sendJson(res, 200, { ok: true, snapshot: nyarManager.getSnapshot(code, 'admin') });
+        }
+        if (parts[5] === 'action') {
+          const body = (await readJsonBody(req)) as NewYearAdminAction;
+          return sendJson(res, 200, nyarManager.adminAction(code, auth, body));
+        }
+        throw new HttpError(404, 'Not found');
       }
-      // POST /api/nyar/teams/match-answer
-      if (parts.length === 4 && sub === 'teams' && parts[3] === 'match-answer') {
-        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
-        const teamToken = typeof req.headers['x-team-token'] === 'string' ? req.headers['x-team-token'] : undefined;
-        const body = (await readJsonBody(req)) as SubmitMatchAnswerRequest;
-        return sendJson(
-          res,
-          200,
-          nyarManager.submitMatchAnswer(teamToken, body.teamId, body.mapping)
-        );
-      }
-      // POST /api/nyar/admin/verify
-      if (parts.length === 4 && sub === 'admin' && parts[3] === 'verify') {
-        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
-        const pin = typeof req.headers['x-admin-pin'] === 'string' ? req.headers['x-admin-pin'] : undefined;
-        nyarManager.verifyAdminPin(pin);
-        return sendJson(res, 200, { ok: true, snapshot: nyarManager.getSnapshot('admin') });
-      }
-      // POST /api/nyar/admin/action
-      if (parts.length === 4 && sub === 'admin' && parts[3] === 'action') {
-        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
-        const pin = typeof req.headers['x-admin-pin'] === 'string' ? req.headers['x-admin-pin'] : undefined;
-        const body = (await readJsonBody(req)) as NewYearAdminAction;
-        return sendJson(res, 200, nyarManager.adminAction(pin, body));
-      }
+
       throw new HttpError(404, 'Not found');
     }
 

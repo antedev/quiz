@@ -46,11 +46,15 @@ describe('Nyårsquiz – Intervallgissning (Confidence Interval)', () => {
     });
 
     try {
-      const t1 = manager.joinTeam('Lag A');
-      const t2 = manager.joinTeam('Lag B');
+      const game = manager.createGame({ title: 'Testspel', adminPin: '1111' });
+      const code = game.code;
+      const auth = { hostToken: game.hostToken };
+
+      const t1 = manager.joinTeam(code, 'Lag A');
+      const t2 = manager.joinTeam(code, 'Lag B');
 
       // Lägg till fråga med facit 100
-      const added = manager.adminAction('2027', {
+      const added = manager.adminAction(code, auth, {
         type: 'add_confidence_question',
         prompt: 'Testfråga',
         unit: 'st',
@@ -59,41 +63,41 @@ describe('Nyårsquiz – Intervallgissning (Confidence Interval)', () => {
       const qId = added.confidenceQuestions![0]!.id;
 
       // Starta med 30 s timer
-      manager.adminAction('2027', {
+      manager.adminAction(code, auth, {
         type: 'start_confidence_round',
         questionId: qId,
         timeLimitSec: 30,
       });
 
       // Skärmen får INTE se facit före reveal
-      const screenBefore = manager.getSnapshot('screen');
+      const screenBefore = manager.getSnapshot(code, 'screen');
       expect(screenBefore.activeConfidenceRound?.answer).toBeUndefined();
       expect(screenBefore.activeConfidenceRound?.results).toBeUndefined();
 
       // Lag A svarar 100 med 0% (15p) och kan uppdatera innan tiden går ut
-      manager.submitConfidenceAnswer(t1.teamToken, t1.team.id, 95, 10);
-      manager.submitConfidenceAnswer(t1.teamToken, t1.team.id, 100, 0);
+      manager.submitConfidenceAnswer(code, t1.teamToken, t1.team.id, 95, 10);
+      manager.submitConfidenceAnswer(code, t1.teamToken, t1.team.id, 100, 0);
 
       // Tiden går ut (31 s)
       clock += 31_000;
 
       // Lag A har redan svarat -> kan inte ändra efter tiden gått ut
       expect(() =>
-        manager.submitConfidenceAnswer(t1.teamToken, t1.team.id, 100, 5)
+        manager.submitConfidenceAnswer(code, t1.teamToken, t1.team.id, 100, 5)
       ).toThrow(/Tiden har gått ut/);
 
       // Lag B har INTE svarat än -> får fortfarande chansen att skicka in innan låsning!
-      manager.submitConfidenceAnswer(t2.teamToken, t2.team.id, 92, 10); // 82..102 -> träff (8p)
+      manager.submitConfidenceAnswer(code, t2.teamToken, t2.team.id, 92, 10); // 82..102 -> träff (8p)
 
       // Quizmaster låser -> nu kan ingen ändra
-      manager.adminAction('2027', { type: 'lock_confidence_round' });
+      manager.adminAction(code, auth, { type: 'lock_confidence_round' });
       expect(() =>
-        manager.submitConfidenceAnswer(t2.teamToken, t2.team.id, 100, 0)
+        manager.submitConfidenceAnswer(code, t2.teamToken, t2.team.id, 100, 0)
       ).toThrow(/låst/);
 
       // Steg 1: Visa gissningar (paus före facit) -> inga spoilers & inga poäng utdelade ännu
-      manager.adminAction('2027', { type: 'reveal_confidence_guesses' });
-      const screenGuesses = manager.getSnapshot('screen');
+      manager.adminAction(code, auth, { type: 'reveal_confidence_guesses' });
+      const screenGuesses = manager.getSnapshot(code, 'screen');
       expect(screenGuesses.activeConfidenceRound?.status).toBe('guesses_revealed');
       expect(screenGuesses.activeConfidenceRound?.answer).toBeUndefined();
       expect(screenGuesses.activeConfidenceRound?.results).toHaveLength(2);
@@ -101,14 +105,14 @@ describe('Nyårsquiz – Intervallgissning (Confidence Interval)', () => {
       expect(screenGuesses.teams.find((t) => t.id === t1.team.id)?.score).toBe(0);
 
       // Steg 2: Avslöja facit -> poäng delas ut (Lag A exakt 100 med 0% = 15 + 1 exaktbonus = 16p)
-      const revealed = manager.adminAction('2027', { type: 'reveal_confidence_round' });
+      const revealed = manager.adminAction(code, auth, { type: 'reveal_confidence_round' });
       expect(revealed.activeConfidenceRound?.status).toBe('revealed');
       expect(revealed.activeConfidenceRound?.answer).toBe(100);
       expect(revealed.teams.find((t) => t.id === t1.team.id)?.score).toBe(16);
       expect(revealed.teams.find((t) => t.id === t2.team.id)?.score).toBe(8);
 
       // Att spela upp reveal igen får INTE dubbelräkna poängen
-      const replayed = manager.adminAction('2027', { type: 'reveal_confidence_round' });
+      const replayed = manager.adminAction(code, auth, { type: 'reveal_confidence_round' });
       expect(replayed.teams.find((t) => t.id === t1.team.id)?.score).toBe(16);
       expect(replayed.teams.find((t) => t.id === t2.team.id)?.score).toBe(8);
     } finally {

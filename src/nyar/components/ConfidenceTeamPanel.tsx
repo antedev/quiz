@@ -10,12 +10,14 @@ import {
 import { submitConfidenceAnswer, type StoredNyarTeamSession } from '../nyarClient.ts';
 
 interface ConfidenceTeamPanelProps {
+  code: string;
   round: NewYearConfidenceRoundView;
   session: StoredNyarTeamSession;
   teamColor: string;
 }
 
 export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
+  code,
   round,
   session,
   teamColor,
@@ -144,7 +146,7 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
     setFeedback(null);
     setSubmitting(true);
     try {
-      await submitConfidenceAnswer(session.teamToken, {
+      await submitConfidenceAnswer(code, session.teamToken, {
         teamId: session.teamId,
         value: parsedValue,
         marginPct,

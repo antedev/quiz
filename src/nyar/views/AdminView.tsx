@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ChevronRight,
   Eye,
@@ -23,11 +23,13 @@ import {
 } from '../../../shared/newYearQuiz.ts';
 import {
   getNyarUrl,
-  loadAdminPin,
-  saveAdminPin,
+  loadAdminAuth,
+  rememberRecentGame,
+  saveAdminAuth,
   sendNyarAdminAction,
   useNewYearSession,
-  verifyNyarAdminPin,
+  verifyNyarAdminAuth,
+  type StoredNyarAdminAuth,
 } from '../nyarClient.ts';
 
 const PHASES: { value: NewYearPhase; label: string }[] = [
@@ -37,10 +39,16 @@ const PHASES: { value: NewYearPhase; label: string }[] = [
   { value: 'finished', label: 'Avslutad' },
 ];
 
-export const AdminView: React.FC = () => {
-  const [pin, setPin] = useState<string>(() => loadAdminPin());
-  const [pinInput, setPinInput] = useState<string>(() => loadAdminPin());
+interface AdminViewProps {
+  code: string;
+  onNavigate: (path: string) => void;
+}
+
+export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
+  const [auth, setAuth] = useState<StoredNyarAdminAuth | null>(() => loadAdminAuth(code));
+  const [pinInput, setPinInput] = useState<string>(() => loadAdminAuth(code)?.pin ?? '');
   const [unlocked, setUnlocked] = useState<boolean>(false);
+  const [verifyingSaved, setVerifyingSaved] = useState<boolean>(() => Boolean(loadAdminAuth(code)));
   const [authError, setAuthError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [announcementText, setAnnouncementText] = useState('');
@@ -52,20 +60,59 @@ export const AdminView: React.FC = () => {
   const [newExplanation, setNewExplanation] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const { snapshot, connected } = useNewYearSession('admin', {
-    adminPin: pin,
+  // Auto-lås upp om vi redan har sparat hostToken/PIN för just detta spel
+  useEffect(() => {
+    const saved = loadAdminAuth(code);
+    setAuth(saved);
+    setPinInput(saved?.pin ?? '');
+    setUnlocked(false);
+    setAuthError(null);
+    if (!saved || (!saved.hostToken && !saved.pin)) {
+      setVerifyingSaved(false);
+      return;
+    }
+    let active = true;
+    setVerifyingSaved(true);
+    verifyNyarAdminAuth(code, saved)
+      .then((res) => {
+        if (!active) return;
+        setUnlocked(true);
+        rememberRecentGame({ code: res.snapshot.code, title: res.snapshot.title, role: 'admin' });
+      })
+      .catch(() => {
+        if (!active) return;
+        setUnlocked(false);
+      })
+      .finally(() => {
+        if (active) setVerifyingSaved(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [code]);
+
+  const { snapshot, connected } = useNewYearSession(code, 'admin', {
+    adminAuth: auth,
     enabled: unlocked,
   });
+
+  useEffect(() => {
+    if (snapshot) {
+      rememberRecentGame({ code: snapshot.code, title: snapshot.title, role: 'admin' });
+    }
+  }, [snapshot?.code, snapshot?.title]);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     setBusy(true);
     try {
-      await verifyNyarAdminPin(pinInput);
-      saveAdminPin(pinInput);
-      setPin(pinInput);
+      const nextAuth: StoredNyarAdminAuth = { pin: pinInput.trim() };
+      const res = await verifyNyarAdminAuth(code, nextAuth);
+      saveAdminAuth(code, nextAuth);
+      setAuth(nextAuth);
       setUnlocked(true);
+      rememberRecentGame({ code: res.snapshot.code, title: res.snapshot.title, role: 'admin' });
     } catch (err: unknown) {
       setAuthError(err instanceof Error ? err.message : 'Fel PIN');
     } finally {
@@ -73,11 +120,12 @@ export const AdminView: React.FC = () => {
     }
   };
 
-  const runAction = async (action: Parameters<typeof sendNyarAdminAction>[1]) => {
+  const runAction = async (action: Parameters<typeof sendNyarAdminAction>[2]) => {
+    if (!auth) return;
     setActionError(null);
     setBusy(true);
     try {
-      await sendNyarAdminAction(pin, action);
+      await sendNyarAdminAction(code, auth, action);
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : 'Kunde inte utföra åtgärden');
     } finally {
@@ -85,16 +133,26 @@ export const AdminView: React.FC = () => {
     }
   };
 
+  if (verifyingSaved) {
+    return (
+      <div className="nyar-main nyar-main--narrow">
+        <div className="nyar-card nyar-card--hero" style={{ textAlign: 'center', padding: '2rem' }}>
+          Öppnar kontrollpanelen för <strong>{code.toUpperCase()}</strong>...
+        </div>
+      </div>
+    );
+  }
+
   if (!unlocked) {
     return (
       <div className="nyar-main nyar-main--narrow">
         <form className="nyar-card nyar-card--hero" onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <Lock size={20} style={{ color: 'var(--nyar-gold)' }} />
-            <h1 className="nyar-title" style={{ fontSize: '1.5rem' }}>Quizmaster-kontroll</h1>
+            <h1 className="nyar-title" style={{ fontSize: '1.5rem' }}>Quizmaster — {code.toUpperCase()}</h1>
           </div>
           <p className="nyar-subtitle" style={{ margin: 0 }}>
-            Ange admin-PIN för att styra Nyårsquizet (standard: <code>2027</code>).
+            Ange spelets admin-PIN för att styra rum <strong>{code.toUpperCase()}</strong>.
           </p>
           <input
             className="nyar-input"
@@ -106,9 +164,14 @@ export const AdminView: React.FC = () => {
             autoFocus
           />
           {authError && <div className="nyar-error">{authError}</div>}
-          <button className="nyar-btn nyar-btn--primary" type="submit" disabled={busy || !pinInput.trim()}>
-            {busy ? 'Verifierar...' : 'Lås upp kontrollpanelen'}
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button className="nyar-btn nyar-btn--primary" type="submit" disabled={busy || !pinInput.trim()} style={{ flex: 1 }}>
+              {busy ? 'Verifierar...' : 'Lås upp kontrollpanelen'}
+            </button>
+            <button type="button" className="nyar-btn" onClick={() => onNavigate('/nyar')}>
+              Byt spel
+            </button>
+          </div>
         </form>
       </div>
     );
@@ -120,7 +183,13 @@ export const AdminView: React.FC = () => {
         <div>
           <h1 className="nyar-title" style={{ fontSize: '1.65rem' }}>Quizmaster — {snapshot?.title ?? 'Nyårsquiz'}</h1>
           <p className="nyar-subtitle" style={{ margin: '0.2rem 0 0' }}>
-            {snapshot?.connectedScreens ?? 0} storskärm(ar) · {snapshot?.teams.length ?? 0} lag
+            Rumskod: <strong style={{ color: 'var(--nyar-gold-soft)', fontFamily: 'monospace' }}>{code.toUpperCase()}</strong>
+            {snapshot?.adminPin && (
+              <>
+                {' · '}PIN: <strong style={{ color: '#fff', fontFamily: 'monospace' }}>{snapshot.adminPin}</strong>
+              </>
+            )}
+            {' · '}{snapshot?.connectedScreens ?? 0} storskärm(ar) · {snapshot?.teams.length ?? 0} lag
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -128,11 +197,11 @@ export const AdminView: React.FC = () => {
             <span className={`nyar-dot ${connected ? 'nyar-dot--online' : ''}`} />
             {connected ? 'Live' : 'Frånkopplad'}
           </span>
-          <a className="nyar-btn" href={getNyarUrl('tv')} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+          <a className="nyar-btn" href={getNyarUrl('tv', code)} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
             <Monitor size={15} />
             Öppna TV-vy
           </a>
-          <a className="nyar-btn" href={`${getNyarUrl('team')}?fresh=1`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+          <a className="nyar-btn" href={`${getNyarUrl('team', code)}?fresh=1`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
             <Smartphone size={15} />
             Öppna ny Lag-flik
           </a>

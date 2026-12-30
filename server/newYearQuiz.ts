@@ -10,11 +10,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   CONFIDENCE_MARGIN_TIERS,
   MAX_NYAR_ANNOUNCEMENT_LENGTH,
+  MAX_NYAR_PIN_LENGTH,
   MAX_NYAR_PROMPT_LENGTH,
   MAX_NYAR_TEAM_NAME_LENGTH,
   MAX_NYAR_TITLE_LENGTH,
   MAX_NYAR_UNIT_LENGTH,
   NEW_YEAR_TEAM_COLORS,
+  NYAR_GAME_CODE_ALPHABET,
+  NYAR_GAME_CODE_LENGTH,
   computeConfidenceInterval,
   getConfidenceRevealTimings,
   getMatchRevealDurationMs,
@@ -22,11 +25,14 @@ import {
   isPortraitGuessCorrect,
   isValidConfidenceMargin,
   isValidNewYearPhase,
+  normalizeNewYearGameCode,
   sanitizeNyarText,
   scoreConfidenceGuess,
   scoreMatchMapping,
   type ConfidenceSubmission,
   type ConfidenceTeamResult,
+  type CreateNewYearGameRequest,
+  type CreateNewYearGameResponse,
   type JoinNewYearTeamResponse,
   type MatchPairItem,
   type MatchPublicWork,
@@ -37,6 +43,7 @@ import {
   type NewYearConfidenceQuestion,
   type NewYearConfidenceRoundView,
   type NewYearConfidenceStatus,
+  type NewYearGamePublicInfo,
   type NewYearMatchRoundView,
   type NewYearMatchSet,
   type NewYearMatchStatus,
@@ -54,6 +61,13 @@ import {
 
 const SSE_HEARTBEAT_MS = 20_000;
 const MAX_TEAMS = 16;
+const MAX_GAMES = 64;
+const GAME_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface NewYearAdminAuth {
+  pin?: string;
+  hostToken?: string;
+}
 
 export class NewYearHttpError extends Error {
   status: number;
@@ -125,7 +139,10 @@ interface StoredMatchRound {
   scored: boolean;
 }
 
-interface StoredState {
+interface StoredGameState {
+  code: string;
+  adminPin: string;
+  hostToken: string;
   version: number;
   title: string;
   subtitle: string;
@@ -138,7 +155,13 @@ interface StoredState {
   activeConfidenceRound: StoredConfidenceRound | null;
   activePortraitRound: StoredPortraitRound | null;
   activeMatchRound: StoredMatchRound | null;
+  createdAt: number;
   updatedAt: number;
+}
+
+interface StoredRegistry {
+  schemaVersion: 2;
+  games: Record<string, StoredGameState>;
 }
 
 interface SseClient {
@@ -561,95 +584,174 @@ function shuffleWorkIds(ids: readonly string[]): string[] {
   return arr;
 }
 
-function createInitialState(now: number): StoredState {
-  return {
-    version: 1,
-    title: 'Nyårsquiz 2026',
-    subtitle: 'Året som gick — på ett lite roligare sätt',
-    phase: 'lobby',
-    teams: [],
-    announcement: null,
-    confidenceQuestions: DEFAULT_CONFIDENCE_QUESTIONS.map((q) => ({ ...q })),
-    portraitQuestions: DEFAULT_PORTRAIT_QUESTIONS.map((q) => ({ ...q, aliases: [...q.aliases], clues: [...q.clues] as [string, string, string] })),
-    matchSets: DEFAULT_MATCH_SETS.map((s) => ({ ...s, pairs: s.pairs.map((p) => ({ ...p })) })),
-    activeConfidenceRound: null,
-    activePortraitRound: null,
-    activeMatchRound: null,
-    updatedAt: now,
-  };
-}
-
 function randomId(bytes = 6): string {
   return randomBytes(bytes).toString('hex');
 }
 
+function randomGameCode(): string {
+  const bytes = randomBytes(NYAR_GAME_CODE_LENGTH);
+  let code = '';
+  for (let i = 0; i < NYAR_GAME_CODE_LENGTH; i++) {
+    code += NYAR_GAME_CODE_ALPHABET[bytes[i]! % NYAR_GAME_CODE_ALPHABET.length]!;
+  }
+  return code;
+}
+
+function randomNumericPin(): string {
+  const bytes = randomBytes(4);
+  let pin = '';
+  for (let i = 0; i < 4; i++) {
+    pin += String(bytes[i]! % 10);
+  }
+  return pin;
+}
+
+function createInitialGameState(
+  code: string,
+  adminPin: string,
+  now: number,
+  meta?: { title?: string; subtitle?: string }
+): StoredGameState {
+  return {
+    code,
+    adminPin,
+    hostToken: randomId(16),
+    version: 1,
+    title: meta?.title || 'Nyårsquiz 2026',
+    subtitle: meta?.subtitle ?? 'Året som gick — på ett lite roligare sätt',
+    phase: 'lobby',
+    teams: [],
+    announcement: null,
+    confidenceQuestions: DEFAULT_CONFIDENCE_QUESTIONS.map((q) => ({ ...q })),
+    portraitQuestions: DEFAULT_PORTRAIT_QUESTIONS.map((q) => ({
+      ...q,
+      aliases: [...q.aliases],
+      clues: [...q.clues] as [string, string, string],
+    })),
+    matchSets: DEFAULT_MATCH_SETS.map((s) => ({
+      ...s,
+      pairs: s.pairs.map((p) => ({ ...p })),
+      ...(s.distractors ? { distractors: s.distractors.map((d) => ({ ...d })) } : {}),
+    })),
+    activeConfidenceRound: null,
+    activePortraitRound: null,
+    activeMatchRound: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function hydrateGameState(
+  raw: Partial<StoredGameState>,
+  code: string,
+  fallbackPin: string,
+  now: number
+): StoredGameState {
+  const initial = createInitialGameState(code, fallbackPin, now);
+  const customConfidenceQuestions = Array.isArray(raw.confidenceQuestions)
+    ? raw.confidenceQuestions.filter(
+        (q) =>
+          typeof q?.id === 'string' &&
+          !q.id.startsWith('demo-conf-') &&
+          !initial.confidenceQuestions.some((d) => d.id === q.id)
+      )
+    : [];
+
+  return {
+    code,
+    adminPin:
+      typeof raw.adminPin === 'string' && raw.adminPin.trim()
+        ? raw.adminPin.trim()
+        : fallbackPin,
+    hostToken:
+      typeof raw.hostToken === 'string' && raw.hostToken.trim()
+        ? raw.hostToken.trim()
+        : initial.hostToken,
+    version: typeof raw.version === 'number' ? raw.version : initial.version,
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : initial.title,
+    subtitle: typeof raw.subtitle === 'string' ? raw.subtitle : initial.subtitle,
+    phase: isValidNewYearPhase(raw.phase) ? raw.phase : initial.phase,
+    teams: Array.isArray(raw.teams) ? raw.teams : [],
+    announcement:
+      raw.announcement && typeof raw.announcement.text === 'string'
+        ? raw.announcement
+        : null,
+    confidenceQuestions: [...customConfidenceQuestions, ...initial.confidenceQuestions],
+    // Använd alltid uppdaterad kod-lista för porträtt- & matchningsfrågor tills redigerings-UI byggs
+    portraitQuestions: initial.portraitQuestions,
+    matchSets: initial.matchSets,
+    activeConfidenceRound: raw.activeConfidenceRound ?? null,
+    activePortraitRound: raw.activePortraitRound ?? null,
+    activeMatchRound: raw.activeMatchRound ?? null,
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : now,
+    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : now,
+  };
+}
+
 export class NewYearQuizManager {
   private readonly statePath: string | null;
-  private readonly adminPin: string;
+  private readonly masterPin: string;
   private readonly now: () => number;
-  private state: StoredState;
-  private readonly clients = new Map<string, SseClient>();
+  private readonly games = new Map<string, StoredGameState>();
+  private readonly clientsByGame = new Map<string, Map<string, SseClient>>();
   private readonly heartbeatTimer: ReturnType<typeof setInterval>;
 
   constructor(options: NewYearManagerOptions = {}) {
     this.statePath = options.statePath === undefined ? null : options.statePath;
-    this.adminPin = (options.adminPin ?? process.env.NYAR_ADMIN_PIN ?? '2027').trim() || '2027';
+    this.masterPin = (options.adminPin ?? process.env.NYAR_ADMIN_PIN ?? '2027').trim() || '2027';
     this.now = options.now ?? (() => Date.now());
-    this.state = this.loadState();
+    this.loadRegistry();
 
     this.heartbeatTimer = setInterval(() => {
-      for (const [id, client] of this.clients) {
-        if (client.res.writableEnded) {
-          this.clients.delete(id);
-          continue;
-        }
-        try {
-          client.res.write(': ping\n\n');
-        } catch {
-          this.clients.delete(id);
+      for (const clients of this.clientsByGame.values()) {
+        for (const [id, client] of clients) {
+          if (client.res.writableEnded) {
+            clients.delete(id);
+            continue;
+          }
+          try {
+            client.res.write(': ping\n\n');
+          } catch {
+            clients.delete(id);
+          }
         }
       }
     }, SSE_HEARTBEAT_MS);
     this.heartbeatTimer.unref();
   }
 
-  private loadState(): StoredState {
-    if (!this.statePath || !existsSync(this.statePath)) {
-      return createInitialState(this.now());
-    }
+  private loadRegistry(): void {
+    if (!this.statePath || !existsSync(this.statePath)) return;
     try {
-      const raw = JSON.parse(readFileSync(this.statePath, 'utf8')) as Partial<StoredState>;
-      const initial = createInitialState(this.now());
-      const customConfidenceQuestions = Array.isArray(raw.confidenceQuestions)
-        ? raw.confidenceQuestions.filter(
-            (q) =>
-              typeof q?.id === 'string' &&
-              !q.id.startsWith('demo-conf-') &&
-              !initial.confidenceQuestions.some((d) => d.id === q.id)
-          )
-        : [];
-      return {
-        version: typeof raw.version === 'number' ? raw.version : initial.version,
-        title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : initial.title,
-        subtitle: typeof raw.subtitle === 'string' ? raw.subtitle : initial.subtitle,
-        phase: isValidNewYearPhase(raw.phase) ? raw.phase : initial.phase,
-        teams: Array.isArray(raw.teams) ? raw.teams : [],
-        announcement:
-          raw.announcement && typeof raw.announcement.text === 'string'
-            ? raw.announcement
-            : null,
-        confidenceQuestions: [...customConfidenceQuestions, ...initial.confidenceQuestions],
-        // Använd alltid uppdaterad kod-lista för porträtt- & matchningsfrågor tills redigerings-UI byggs
-        portraitQuestions: initial.portraitQuestions,
-        matchSets: initial.matchSets,
-        activeConfidenceRound: raw.activeConfidenceRound ?? null,
-        activePortraitRound: raw.activePortraitRound ?? null,
-        activeMatchRound: raw.activeMatchRound ?? null,
-        updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : initial.updatedAt,
-      };
+      const parsed = JSON.parse(readFileSync(this.statePath, 'utf8')) as
+        | Partial<StoredRegistry>
+        | Partial<StoredGameState>;
+      const now = this.now();
+
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        'schemaVersion' in parsed &&
+        parsed.schemaVersion === 2 &&
+        parsed.games &&
+        typeof parsed.games === 'object'
+      ) {
+        for (const [rawKey, rawGame] of Object.entries(parsed.games)) {
+          const code = normalizeNewYearGameCode(rawGame?.code ?? rawKey);
+          if (!code || !rawGame) continue;
+          this.games.set(code, hydrateGameState(rawGame, code, this.masterPin, now));
+        }
+        this.pruneExpiredGames();
+        return;
+      }
+
+      // Migrera äldre singel-spelsfil (v1) till rumskod NYAR om den innehåller lag
+      const legacy = parsed as Partial<StoredGameState>;
+      if (Array.isArray(legacy?.teams) && legacy.teams.length > 0) {
+        this.games.set('NYAR', hydrateGameState(legacy, 'NYAR', this.masterPin, now));
+      }
     } catch (err) {
       console.warn('[nyar] Kunde inte läsa sparad nyårsstatus, startar rent:', err);
-      return createInitialState(this.now());
     }
   }
 
@@ -657,17 +759,117 @@ export class NewYearQuizManager {
     if (!this.statePath) return;
     try {
       mkdirSync(dirname(this.statePath), { recursive: true });
+      const registry: StoredRegistry = {
+        schemaVersion: 2,
+        games: Object.fromEntries(this.games.entries()),
+      };
       const tmpPath = `${this.statePath}.tmp`;
-      writeFileSync(tmpPath, JSON.stringify(this.state, null, 2), 'utf8');
+      writeFileSync(tmpPath, JSON.stringify(registry, null, 2), 'utf8');
       renameSync(tmpPath, this.statePath);
     } catch (err) {
       console.error('[nyar] Kunde inte spara nyårsstatus:', err);
     }
   }
 
-  private getConnectedTeamIds(): Set<string> {
+  private pruneExpiredGames(): void {
+    const now = this.now();
+    for (const [code, game] of this.games) {
+      const activeClients = this.clientsByGame.get(code)?.size ?? 0;
+      if (activeClients === 0 && now - game.updatedAt > GAME_TTL_MS) {
+        this.games.delete(code);
+        this.clientsByGame.delete(code);
+      }
+    }
+    if (this.games.size > MAX_GAMES) {
+      const sorted = [...this.games.values()].sort((a, b) => a.updatedAt - b.updatedAt);
+      for (const game of sorted) {
+        if (this.games.size <= MAX_GAMES) break;
+        const activeClients = this.clientsByGame.get(game.code)?.size ?? 0;
+        if (activeClients === 0) {
+          this.games.delete(game.code);
+          this.clientsByGame.delete(game.code);
+        }
+      }
+    }
+  }
+
+  private requireGame(rawCode: string): StoredGameState {
+    const code = normalizeNewYearGameCode(rawCode);
+    if (!code) {
+      throw new NewYearHttpError(400, 'Ogiltig rumskod (ska vara 4 tecken)');
+    }
+    const game = this.games.get(code);
+    if (!game) {
+      throw new NewYearHttpError(404, `Spelet ${code} hittades inte`);
+    }
+    return game;
+  }
+
+  private getGameClients(code: string): Map<string, SseClient> {
+    let map = this.clientsByGame.get(code);
+    if (!map) {
+      map = new Map<string, SseClient>();
+      this.clientsByGame.set(code, map);
+    }
+    return map;
+  }
+
+  public createGame(req: CreateNewYearGameRequest = {}): CreateNewYearGameResponse {
+    this.pruneExpiredGames();
+
+    let code = '';
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const candidate = randomGameCode();
+      if (!this.games.has(candidate)) {
+        code = candidate;
+        break;
+      }
+    }
+    if (!code) {
+      throw new NewYearHttpError(503, 'Kunde inte generera en ledig rumskod');
+    }
+
+    const title = sanitizeNyarText(req.title, MAX_NYAR_TITLE_LENGTH) || 'Nyårsquiz 2026';
+    const subtitle =
+      req.subtitle !== undefined
+        ? sanitizeNyarText(req.subtitle, MAX_NYAR_ANNOUNCEMENT_LENGTH)
+        : 'Året som gick — på ett lite roligare sätt';
+    const requestedPin = sanitizeNyarText(req.adminPin, MAX_NYAR_PIN_LENGTH);
+    const adminPin = requestedPin || randomNumericPin();
+
+    const game = createInitialGameState(code, adminPin, this.now(), { title, subtitle });
+    this.games.set(code, game);
+    this.persist();
+
+    return {
+      code,
+      adminPin,
+      hostToken: game.hostToken,
+      snapshot: this.buildSnapshot(game, 'admin'),
+    };
+  }
+
+  public getPublicInfo(rawCode: string): NewYearGamePublicInfo | null {
+    const code = normalizeNewYearGameCode(rawCode);
+    if (!code) return null;
+    const game = this.games.get(code);
+    if (!game) return null;
+    return {
+      code: game.code,
+      title: game.title,
+      subtitle: game.subtitle,
+      phase: game.phase,
+      teamCount: game.teams.length,
+      createdAt: game.createdAt,
+      updatedAt: game.updatedAt,
+    };
+  }
+
+  private getConnectedTeamIds(code: string): Set<string> {
     const connected = new Set<string>();
-    for (const client of this.clients.values()) {
+    const clients = this.clientsByGame.get(code);
+    if (!clients) return connected;
+    for (const client of clients.values()) {
       if (client.role === 'team' && client.teamId) {
         connected.add(client.teamId);
       }
@@ -675,19 +877,22 @@ export class NewYearQuizManager {
     return connected;
   }
 
-  private getConnectedScreenCount(): number {
+  private getConnectedScreenCount(code: string): number {
+    const clients = this.clientsByGame.get(code);
+    if (!clients) return 0;
     let count = 0;
-    for (const client of this.clients.values()) {
+    for (const client of clients.values()) {
       if (client.role === 'screen') count++;
     }
     return count;
   }
 
   private projectConfidenceRound(
+    game: StoredGameState,
     role: NewYearRole,
     teamId?: string
   ): NewYearConfidenceRoundView | null {
-    const round = this.state.activeConfidenceRound;
+    const round = game.activeConfidenceRound;
     if (!round) return null;
 
     const revealed = round.status === 'revealed';
@@ -719,15 +924,18 @@ export class NewYearQuizManager {
       view.results = round.results;
     } else if (guessesRevealed) {
       // Skicka lagens gissningar & intervall UTAN facit eller träff-status!
-      view.results = this.buildGuessPreviewResults(round);
+      view.results = this.buildGuessPreviewResults(game, round);
     }
 
     return view;
   }
 
-  private buildGuessPreviewResults(round: StoredConfidenceRound): ConfidenceTeamResult[] {
+  private buildGuessPreviewResults(
+    game: StoredGameState,
+    round: StoredConfidenceRound
+  ): ConfidenceTeamResult[] {
     const list: ConfidenceTeamResult[] = [];
-    for (const team of this.state.teams) {
+    for (const team of game.teams) {
       const sub = round.submissions[team.id];
       if (!sub) continue;
       const interval = computeConfidenceInterval(sub.value, sub.marginPct, {
@@ -748,10 +956,11 @@ export class NewYearQuizManager {
   }
 
   private projectPortraitRound(
+    game: StoredGameState,
     role: NewYearRole,
     teamId?: string
   ): NewYearPortraitRoundView | null {
-    const round = this.state.activePortraitRound;
+    const round = game.activePortraitRound;
     if (!round) return null;
 
     const revealed = round.status === 'revealed';
@@ -784,15 +993,18 @@ export class NewYearQuizManager {
       view.results = round.results;
     } else if (role === 'admin') {
       // Admin kan se lagens inlåsta svar live i kontrollpanelen
-      view.results = this.evaluatePortraitSubmissions(round);
+      view.results = this.evaluatePortraitSubmissions(game, round);
     }
 
     return view;
   }
 
-  private evaluatePortraitSubmissions(round: StoredPortraitRound): PortraitTeamResult[] {
+  private evaluatePortraitSubmissions(
+    game: StoredGameState,
+    round: StoredPortraitRound
+  ): PortraitTeamResult[] {
     const list: PortraitTeamResult[] = [];
-    for (const team of this.state.teams) {
+    for (const team of game.teams) {
       const sub = round.submissions[team.id];
       if (!sub) continue;
       const correct = isPortraitGuessCorrect(sub.guess, round.name, round.aliases);
@@ -811,10 +1023,11 @@ export class NewYearQuizManager {
   }
 
   private projectMatchRound(
+    game: StoredGameState,
     role: NewYearRole,
     teamId?: string
   ): NewYearMatchRoundView | null {
-    const round = this.state.activeMatchRound;
+    const round = game.activeMatchRound;
     if (!round) return null;
 
     const revealed = round.status === 'revealed';
@@ -858,9 +1071,13 @@ export class NewYearQuizManager {
     return view;
   }
 
-  public getSnapshot(role: NewYearRole = 'screen', teamId?: string): NewYearSnapshot {
-    const connectedTeams = this.getConnectedTeamIds();
-    const teams: NewYearTeam[] = this.state.teams.map((t) => ({
+  private buildSnapshot(
+    game: StoredGameState,
+    role: NewYearRole = 'screen',
+    teamId?: string
+  ): NewYearSnapshot {
+    const connectedTeams = this.getConnectedTeamIds(game.code);
+    const teams: NewYearTeam[] = game.teams.map((t) => ({
       id: t.id,
       name: t.name,
       color: t.color,
@@ -871,65 +1088,84 @@ export class NewYearQuizManager {
     }));
 
     return {
-      version: this.state.version,
-      title: this.state.title,
-      subtitle: this.state.subtitle,
-      phase: this.state.phase,
+      code: game.code,
+      version: game.version,
+      title: game.title,
+      subtitle: game.subtitle,
+      phase: game.phase,
       teams,
-      announcement: this.state.announcement,
-      activeConfidenceRound: this.projectConfidenceRound(role, teamId),
-      activePortraitRound: this.projectPortraitRound(role, teamId),
-      activeMatchRound: this.projectMatchRound(role, teamId),
+      announcement: game.announcement,
+      activeConfidenceRound: this.projectConfidenceRound(game, role, teamId),
+      activePortraitRound: this.projectPortraitRound(game, role, teamId),
+      activeMatchRound: this.projectMatchRound(game, role, teamId),
       ...(role === 'admin'
         ? {
-            confidenceQuestions: this.state.confidenceQuestions,
-            portraitQuestions: this.state.portraitQuestions,
-            matchSets: this.state.matchSets,
+            adminPin: game.adminPin,
+            confidenceQuestions: game.confidenceQuestions,
+            portraitQuestions: game.portraitQuestions,
+            matchSets: game.matchSets,
           }
         : {}),
-      connectedScreens: this.getConnectedScreenCount(),
-      updatedAt: this.state.updatedAt,
+      connectedScreens: this.getConnectedScreenCount(game.code),
+      createdAt: game.createdAt,
+      updatedAt: game.updatedAt,
     };
   }
 
-  private broadcast(): void {
-    for (const [id, client] of this.clients) {
+  public getSnapshot(rawCode: string, role: NewYearRole = 'screen', teamId?: string): NewYearSnapshot {
+    const game = this.requireGame(rawCode);
+    return this.buildSnapshot(game, role, teamId);
+  }
+
+  private broadcast(game: StoredGameState): void {
+    const clients = this.clientsByGame.get(game.code);
+    if (!clients) return;
+    for (const [id, client] of clients) {
       if (client.res.writableEnded) {
-        this.clients.delete(id);
+        clients.delete(id);
         continue;
       }
       try {
-        const snap = this.getSnapshot(client.role, client.teamId);
+        const snap = this.buildSnapshot(game, client.role, client.teamId);
         client.res.write(`event: state\ndata: ${JSON.stringify(snap)}\n\n`);
       } catch {
-        this.clients.delete(id);
+        clients.delete(id);
       }
     }
   }
 
-  private touchAndBroadcast(): void {
-    this.state.version += 1;
-    this.state.updatedAt = this.now();
+  private touchAndBroadcast(game: StoredGameState): void {
+    game.version += 1;
+    game.updatedAt = this.now();
     this.persist();
-    this.broadcast();
+    this.broadcast(game);
   }
 
-  public verifyAdminPin(pin: string | undefined): void {
-    if (!pin || pin.trim() !== this.adminPin) {
-      throw new NewYearHttpError(401, 'Fel admin-PIN');
-    }
+  public verifyAdminAuth(rawCode: string, auth: NewYearAdminAuth): void {
+    const game = this.requireGame(rawCode);
+    const token = auth.hostToken?.trim();
+    if (token && token === game.hostToken) return;
+    const pin = auth.pin?.trim();
+    if (pin && (pin === game.adminPin || pin === this.masterPin)) return;
+    throw new NewYearHttpError(401, 'Fel admin-PIN för detta spel');
   }
 
-  public joinTeam(rawName: unknown, rawColor?: unknown, rawIsKidsTeam?: unknown): JoinNewYearTeamResponse {
+  public joinTeam(
+    rawCode: string,
+    rawName: unknown,
+    rawColor?: unknown,
+    rawIsKidsTeam?: unknown
+  ): JoinNewYearTeamResponse {
+    const game = this.requireGame(rawCode);
     const name = sanitizeNyarText(rawName, MAX_NYAR_TEAM_NAME_LENGTH);
     if (!name) {
       throw new NewYearHttpError(400, 'Ange ett lagnamn');
     }
-    if (this.state.teams.length >= MAX_TEAMS) {
+    if (game.teams.length >= MAX_TEAMS) {
       throw new NewYearHttpError(409, 'Max antal lag är redan anslutna');
     }
 
-    const duplicate = this.state.teams.find(
+    const duplicate = game.teams.find(
       (t) => t.name.toLocaleLowerCase('sv-SE') === name.toLocaleLowerCase('sv-SE')
     );
     if (duplicate) {
@@ -940,7 +1176,7 @@ export class NewYearQuizManager {
     const palette: readonly string[] = NEW_YEAR_TEAM_COLORS;
     const color = palette.includes(requestedColor)
       ? requestedColor
-      : NEW_YEAR_TEAM_COLORS[this.state.teams.length % NEW_YEAR_TEAM_COLORS.length]!;
+      : NEW_YEAR_TEAM_COLORS[game.teams.length % NEW_YEAR_TEAM_COLORS.length]!;
 
     const stored: StoredTeam = {
       id: randomId(6),
@@ -952,22 +1188,24 @@ export class NewYearQuizManager {
       joinedAt: this.now(),
     };
 
-    this.state.teams.push(stored);
-    this.touchAndBroadcast();
+    game.teams.push(stored);
+    this.touchAndBroadcast(game);
 
-    const snapshot = this.getSnapshot('team', stored.id);
+    const snapshot = this.buildSnapshot(game, 'team', stored.id);
     const team = snapshot.teams.find((t) => t.id === stored.id)!;
     return { team, teamToken: stored.token, snapshot };
   }
 
   public submitConfidenceAnswer(
+    rawCode: string,
     teamToken: string | undefined,
     rawTeamId: unknown,
     rawValue: unknown,
     rawMarginPct: unknown
   ): NewYearSnapshot {
+    const game = this.requireGame(rawCode);
     const teamId = typeof rawTeamId === 'string' ? rawTeamId.trim() : '';
-    const team = this.state.teams.find((t) => t.id === teamId);
+    const team = game.teams.find((t) => t.id === teamId);
     if (!team) {
       throw new NewYearHttpError(404, 'Laget hittades inte');
     }
@@ -975,7 +1213,7 @@ export class NewYearQuizManager {
       throw new NewYearHttpError(401, 'Ogiltig lag-session');
     }
 
-    const round = this.state.activeConfidenceRound;
+    const round = game.activeConfidenceRound;
     if (!round) {
       throw new NewYearHttpError(409, 'Ingen aktiv fråga just nu');
     }
@@ -1007,17 +1245,19 @@ export class NewYearQuizManager {
       submittedAt: this.now(),
     };
 
-    this.touchAndBroadcast();
-    return this.getSnapshot('team', team.id);
+    this.touchAndBroadcast(game);
+    return this.buildSnapshot(game, 'team', team.id);
   }
 
   public submitPortraitAnswer(
+    rawCode: string,
     teamToken: string | undefined,
     rawTeamId: unknown,
     rawGuess: unknown
   ): NewYearSnapshot {
+    const game = this.requireGame(rawCode);
     const teamId = typeof rawTeamId === 'string' ? rawTeamId.trim() : '';
-    const team = this.state.teams.find((t) => t.id === teamId);
+    const team = game.teams.find((t) => t.id === teamId);
     if (!team) {
       throw new NewYearHttpError(404, 'Laget hittades inte');
     }
@@ -1025,7 +1265,7 @@ export class NewYearQuizManager {
       throw new NewYearHttpError(401, 'Ogiltig lag-session');
     }
 
-    const round = this.state.activePortraitRound;
+    const round = game.activePortraitRound;
     if (!round) {
       throw new NewYearHttpError(409, 'Ingen aktiv porträttfråga just nu');
     }
@@ -1048,17 +1288,19 @@ export class NewYearQuizManager {
       submittedAt: this.now(),
     };
 
-    this.touchAndBroadcast();
-    return this.getSnapshot('team', team.id);
+    this.touchAndBroadcast(game);
+    return this.buildSnapshot(game, 'team', team.id);
   }
 
   public submitMatchAnswer(
+    rawCode: string,
     teamToken: string | undefined,
     rawTeamId: unknown,
     rawMapping: unknown
   ): NewYearSnapshot {
+    const game = this.requireGame(rawCode);
     const teamId = typeof rawTeamId === 'string' ? rawTeamId.trim() : '';
-    const team = this.state.teams.find((t) => t.id === teamId);
+    const team = game.teams.find((t) => t.id === teamId);
     if (!team) {
       throw new NewYearHttpError(404, 'Laget hittades inte');
     }
@@ -1066,7 +1308,7 @@ export class NewYearQuizManager {
       throw new NewYearHttpError(401, 'Ogiltig lag-session');
     }
 
-    const round = this.state.activeMatchRound;
+    const round = game.activeMatchRound;
     if (!round) {
       throw new NewYearHttpError(409, 'Ingen aktiv matchningsrunda just nu');
     }
@@ -1111,12 +1353,17 @@ export class NewYearQuizManager {
       submittedAt: this.now(),
     };
 
-    this.touchAndBroadcast();
-    return this.getSnapshot('team', team.id);
+    this.touchAndBroadcast(game);
+    return this.buildSnapshot(game, 'team', team.id);
   }
 
-  public adminAction(pin: string | undefined, action: NewYearAdminAction): NewYearSnapshot {
-    this.verifyAdminPin(pin);
+  public adminAction(
+    rawCode: string,
+    auth: NewYearAdminAuth,
+    action: NewYearAdminAction
+  ): NewYearSnapshot {
+    this.verifyAdminAuth(rawCode, auth);
+    const game = this.requireGame(rawCode);
 
     if (!action || typeof action !== 'object' || typeof action.type !== 'string') {
       throw new NewYearHttpError(400, 'Ogiltig åtgärd');
@@ -1127,63 +1374,63 @@ export class NewYearQuizManager {
         if (!isValidNewYearPhase(action.phase)) {
           throw new NewYearHttpError(400, 'Ogiltig fas');
         }
-        this.state.phase = action.phase;
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        game.phase = action.phase;
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'set_meta': {
         if (action.title !== undefined) {
           const cleanTitle = sanitizeNyarText(action.title, MAX_NYAR_TITLE_LENGTH);
-          if (cleanTitle) this.state.title = cleanTitle;
+          if (cleanTitle) game.title = cleanTitle;
         }
         if (action.subtitle !== undefined) {
-          this.state.subtitle = sanitizeNyarText(action.subtitle, MAX_NYAR_ANNOUNCEMENT_LENGTH);
+          game.subtitle = sanitizeNyarText(action.subtitle, MAX_NYAR_ANNOUNCEMENT_LENGTH);
         }
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'announce': {
         const text = sanitizeNyarText(action.text, MAX_NYAR_ANNOUNCEMENT_LENGTH);
         if (!text) {
           throw new NewYearHttpError(400, 'Meddelandet kan inte vara tomt');
         }
-        this.state.announcement = {
+        game.announcement = {
           id: randomId(4),
           text,
           sentAt: this.now(),
         };
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'clear_announcement': {
-        this.state.announcement = null;
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        game.announcement = null;
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'adjust_score': {
-        const team = this.state.teams.find((t) => t.id === action.teamId);
+        const team = game.teams.find((t) => t.id === action.teamId);
         if (!team) throw new NewYearHttpError(404, 'Laget hittades inte');
         const delta = Number(action.delta);
         if (!Number.isFinite(delta)) throw new NewYearHttpError(400, 'Ogiltig poängändring');
         team.score = Math.max(0, Math.round(team.score + delta));
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'remove_team': {
-        const idx = this.state.teams.findIndex((t) => t.id === action.teamId);
+        const idx = game.teams.findIndex((t) => t.id === action.teamId);
         if (idx === -1) throw new NewYearHttpError(404, 'Laget hittades inte');
-        const [removed] = this.state.teams.splice(idx, 1);
-        if (removed && this.state.activeConfidenceRound) {
-          delete this.state.activeConfidenceRound.submissions[removed.id];
+        const [removed] = game.teams.splice(idx, 1);
+        if (removed && game.activeConfidenceRound) {
+          delete game.activeConfidenceRound.submissions[removed.id];
         }
-        if (removed && this.state.activePortraitRound) {
-          delete this.state.activePortraitRound.submissions[removed.id];
+        if (removed && game.activePortraitRound) {
+          delete game.activePortraitRound.submissions[removed.id];
         }
-        if (removed && this.state.activeMatchRound) {
-          delete this.state.activeMatchRound.submissions[removed.id];
+        if (removed && game.activeMatchRound) {
+          delete game.activeMatchRound.submissions[removed.id];
         }
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'add_confidence_question': {
         const prompt = sanitizeNyarText(action.prompt, MAX_NYAR_PROMPT_LENGTH);
@@ -1204,12 +1451,12 @@ export class NewYearQuizManager {
           ...(explanation ? { explanation } : {}),
           ...(answer < 0 ? { allowNegative: true } : {}),
         };
-        this.state.confidenceQuestions.unshift(created);
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        game.confidenceQuestions.unshift(created);
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'start_confidence_round': {
-        const q = this.state.confidenceQuestions.find((item) => item.id === action.questionId);
+        const q = game.confidenceQuestions.find((item) => item.id === action.questionId);
         if (!q) throw new NewYearHttpError(404, 'Frågan hittades inte');
         const now = this.now();
         const limitSec =
@@ -1217,10 +1464,10 @@ export class NewYearQuizManager {
             ? Math.min(300, Math.round(action.timeLimitSec))
             : null;
 
-        this.state.phase = 'active';
-        this.state.activePortraitRound = null;
-        this.state.activeMatchRound = null;
-        this.state.activeConfidenceRound = {
+        game.phase = 'active';
+        game.activePortraitRound = null;
+        game.activeMatchRound = null;
+        game.activeConfidenceRound = {
           questionId: q.id,
           prompt: q.prompt,
           unit: q.unit,
@@ -1237,20 +1484,20 @@ export class NewYearQuizManager {
           results: null,
           scored: false,
         };
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'lock_confidence_round': {
-        const round = this.state.activeConfidenceRound;
+        const round = game.activeConfidenceRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv fråga');
         if (round.status === 'answering') {
           round.status = 'locked';
-          this.touchAndBroadcast();
+          this.touchAndBroadcast(game);
         }
-        return this.getSnapshot('admin');
+        return this.buildSnapshot(game, 'admin');
       }
       case 'reveal_confidence_guesses': {
-        const round = this.state.activeConfidenceRound;
+        const round = game.activeConfidenceRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv fråga');
         if (round.status === 'revealed') {
           throw new NewYearHttpError(409, 'Facit är redan avslöjat');
@@ -1258,18 +1505,18 @@ export class NewYearQuizManager {
         round.status = 'guesses_revealed';
         round.revealNonce += 1;
         round.revealAnswerAt = null;
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'reveal_confidence_round': {
-        const round = this.state.activeConfidenceRound;
+        const round = game.activeConfidenceRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv fråga');
 
         const guessesAlreadyShown = round.status === 'guesses_revealed';
 
         if (!round.scored) {
           const results: ConfidenceTeamResult[] = [];
-          for (const team of this.state.teams) {
+          for (const team of game.teams) {
             const sub = round.submissions[team.id];
             if (!sub) continue;
             const { interval, hit, exactHit, points } = scoreConfidenceGuess(
@@ -1310,21 +1557,21 @@ export class NewYearQuizManager {
         round.status = 'revealed';
         round.revealNonce += 1;
         round.revealAnswerAt = this.now() + timings.scorePopMs;
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'close_confidence_round': {
-        this.state.activeConfidenceRound = null;
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        game.activeConfidenceRound = null;
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'start_portrait_round': {
-        const q = this.state.portraitQuestions.find((item) => item.id === action.questionId);
+        const q = game.portraitQuestions.find((item) => item.id === action.questionId);
         if (!q) throw new NewYearHttpError(404, 'Porträttfrågan hittades inte');
-        this.state.phase = 'active';
-        this.state.activeConfidenceRound = null;
-        this.state.activeMatchRound = null;
-        this.state.activePortraitRound = {
+        game.phase = 'active';
+        game.activeConfidenceRound = null;
+        game.activeMatchRound = null;
+        game.activePortraitRound = {
           questionId: q.id,
           name: q.name,
           aliases: [...q.aliases],
@@ -1340,27 +1587,27 @@ export class NewYearQuizManager {
           results: null,
           scored: false,
         };
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'advance_portrait_step': {
-        const round = this.state.activePortraitRound;
+        const round = game.activePortraitRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv porträttfråga');
         if (round.status !== 'active') throw new NewYearHttpError(409, 'Frågan är redan avslöjad');
         if (round.step < 3) {
           round.step = (round.step + 1) as PortraitStep;
-          this.touchAndBroadcast();
+          this.touchAndBroadcast(game);
         }
-        return this.getSnapshot('admin');
+        return this.buildSnapshot(game, 'admin');
       }
       case 'reveal_portrait_round': {
-        const round = this.state.activePortraitRound;
+        const round = game.activePortraitRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv porträttfråga');
         if (!round.scored) {
-          const results = this.evaluatePortraitSubmissions(round);
+          const results = this.evaluatePortraitSubmissions(game, round);
           for (const r of results) {
             if (r.points > 0) {
-              const team = this.state.teams.find((t) => t.id === r.teamId);
+              const team = game.teams.find((t) => t.id === r.teamId);
               if (team) team.score += r.points;
             }
           }
@@ -1368,16 +1615,16 @@ export class NewYearQuizManager {
           round.scored = true;
         }
         round.status = 'revealed';
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'close_portrait_round': {
-        this.state.activePortraitRound = null;
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        game.activePortraitRound = null;
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'start_match_round': {
-        const set = this.state.matchSets.find((s) => s.id === action.setId);
+        const set = game.matchSets.find((s) => s.id === action.setId);
         if (!set) throw new NewYearHttpError(404, 'Matchningspaketet hittades inte');
         const now = this.now();
         const limitSec =
@@ -1391,10 +1638,10 @@ export class NewYearQuizManager {
           ...distractors.map((d) => d.workId),
         ];
 
-        this.state.phase = 'active';
-        this.state.activeConfidenceRound = null;
-        this.state.activePortraitRound = null;
-        this.state.activeMatchRound = {
+        game.phase = 'active';
+        game.activeConfidenceRound = null;
+        game.activePortraitRound = null;
+        game.activeMatchRound = {
           setId: set.id,
           title: set.title,
           subtitle: set.subtitle,
@@ -1410,25 +1657,25 @@ export class NewYearQuizManager {
           results: null,
           scored: false,
         };
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'lock_match_round': {
-        const round = this.state.activeMatchRound;
+        const round = game.activeMatchRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv matchningsrunda');
         if (round.status === 'answering') {
           round.status = 'locked';
-          this.touchAndBroadcast();
+          this.touchAndBroadcast(game);
         }
-        return this.getSnapshot('admin');
+        return this.buildSnapshot(game, 'admin');
       }
       case 'reveal_match_round': {
-        const round = this.state.activeMatchRound;
+        const round = game.activeMatchRound;
         if (!round) throw new NewYearHttpError(409, 'Ingen aktiv matchningsrunda');
         if (!round.scored) {
           const pairIds = round.pairs.map((p) => p.id);
           const results: MatchTeamResult[] = [];
-          for (const team of this.state.teams) {
+          for (const team of game.teams) {
             const sub = round.submissions[team.id];
             if (!sub) continue;
             const scored = scoreMatchMapping(sub.mapping, pairIds);
@@ -1452,36 +1699,34 @@ export class NewYearQuizManager {
         round.status = 'revealed';
         round.revealNonce += 1;
         round.revealAnswerAt = this.now() + getMatchRevealDurationMs(round.pairs.length);
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'close_match_round': {
-        this.state.activeMatchRound = null;
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        game.activeMatchRound = null;
+        this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
       }
       case 'reset': {
         const prevTeams = action.keepTeams
-          ? this.state.teams.map((t) => ({ ...t, score: 0 }))
+          ? game.teams.map((t) => ({ ...t, score: 0 }))
           : [];
-        const prevTitle = this.state.title;
-        const prevSubtitle = this.state.subtitle;
-        const prevQuestions = this.state.confidenceQuestions;
-        const prevPortraits = this.state.portraitQuestions;
-        const prevMatches = this.state.matchSets;
-        const prevVersion = this.state.version;
-        this.state = {
-          ...createInitialState(this.now()),
-          version: prevVersion,
-          title: prevTitle,
-          subtitle: prevSubtitle,
+        const resetGame: StoredGameState = {
+          ...createInitialGameState(game.code, game.adminPin, this.now(), {
+            title: game.title,
+            subtitle: game.subtitle,
+          }),
+          hostToken: game.hostToken,
+          createdAt: game.createdAt,
+          version: game.version,
           teams: prevTeams,
-          confidenceQuestions: prevQuestions,
-          portraitQuestions: prevPortraits,
-          matchSets: prevMatches,
+          confidenceQuestions: game.confidenceQuestions,
+          portraitQuestions: game.portraitQuestions,
+          matchSets: game.matchSets,
         };
-        this.touchAndBroadcast();
-        return this.getSnapshot('admin');
+        this.games.set(game.code, resetGame);
+        this.touchAndBroadcast(resetGame);
+        return this.buildSnapshot(resetGame, 'admin');
       }
       default:
         throw new NewYearHttpError(400, 'Okänd admin-åtgärd');
@@ -1489,11 +1734,15 @@ export class NewYearQuizManager {
   }
 
   public subscribe(
+    rawCode: string,
     role: NewYearRole,
     teamId: string | undefined,
     req: IncomingMessage,
     res: ServerResponse
   ): void {
+    const game = this.requireGame(rawCode);
+    const clients = this.getGameClients(game.code);
+
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -1503,32 +1752,38 @@ export class NewYearQuizManager {
 
     const clientId = randomId(8);
     const validTeamId =
-      role === 'team' && teamId && this.state.teams.some((t) => t.id === teamId)
+      role === 'team' && teamId && game.teams.some((t) => t.id === teamId)
         ? teamId
         : undefined;
 
-    this.clients.set(clientId, { id: clientId, role, teamId: validTeamId, res });
+    clients.set(clientId, { id: clientId, role, teamId: validTeamId, res });
 
-    // Skicka nuvarande state direkt och uppdatera närvaro till övriga
-    res.write(`event: state\ndata: ${JSON.stringify(this.getSnapshot(role, validTeamId))}\n\n`);
-    this.broadcast();
+    // Skicka nuvarande state direkt och uppdatera närvaro till övriga i samma spel
+    res.write(`event: state\ndata: ${JSON.stringify(this.buildSnapshot(game, role, validTeamId))}\n\n`);
+    this.broadcast(game);
 
     req.on('close', () => {
-      if (this.clients.delete(clientId)) {
-        this.broadcast();
+      if (clients.delete(clientId)) {
+        const currentGame = this.games.get(game.code);
+        if (currentGame) {
+          this.broadcast(currentGame);
+        }
       }
     });
   }
 
   public dispose(): void {
     clearInterval(this.heartbeatTimer);
-    for (const client of this.clients.values()) {
-      try {
-        client.res.end();
-      } catch {
-        // ignore
+    for (const clients of this.clientsByGame.values()) {
+      for (const client of clients.values()) {
+        try {
+          client.res.end();
+        } catch {
+          // ignore
+        }
       }
+      clients.clear();
     }
-    this.clients.clear();
+    this.clientsByGame.clear();
   }
 }

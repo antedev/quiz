@@ -29,16 +29,20 @@ describe('Nyårsquiz – Para ihop (Ansikte ↔ Verk)', () => {
     const manager = new NewYearQuizManager({ statePath: null, adminPin: '2027' });
 
     try {
-      const t1 = manager.joinTeam('Lag A');
-      const t2 = manager.joinTeam('Lag B');
+      const game = manager.createGame({ adminPin: '5678' });
+      const code = game.code;
+      const auth = { hostToken: game.hostToken };
 
-      manager.adminAction('2027', {
+      const t1 = manager.joinTeam(code, 'Lag A');
+      const t2 = manager.joinTeam(code, 'Lag B');
+
+      manager.adminAction(code, auth, {
         type: 'start_match_round',
         setId: 'match-set-1',
         timeLimitSec: 60,
       });
 
-      const screenBefore = manager.getSnapshot('screen');
+      const screenBefore = manager.getSnapshot(code, 'screen');
       expect(screenBefore.activeMatchRound?.portraits).toHaveLength(4);
       // 4 riktiga verk + 2 fejkade villospår = 6 svarsalternativ!
       expect(screenBefore.activeMatchRound?.works).toHaveLength(6);
@@ -46,14 +50,14 @@ describe('Nyårsquiz – Para ihop (Ansikte ↔ Verk)', () => {
 
       // Dubbelkoppling till samma verk ska avvisas
       expect(() =>
-        manager.submitMatchAnswer(t1.teamToken, t1.team.id, {
+        manager.submitMatchAnswer(code, t1.teamToken, t1.team.id, {
           'robert-duvall': 'dolly-parton',
           'dolly-parton': 'dolly-parton',
         })
       ).toThrow(/bara kopplas till ett porträtt/);
 
       // Lag A sätter alla 4 rätt -> 4*2 + 2 = 10p
-      manager.submitMatchAnswer(t1.teamToken, t1.team.id, {
+      manager.submitMatchAnswer(code, t1.teamToken, t1.team.id, {
         'robert-duvall': 'robert-duvall',
         'dolly-parton': 'dolly-parton',
         'tim-curry': 'tim-curry',
@@ -61,21 +65,21 @@ describe('Nyårsquiz – Para ihop (Ansikte ↔ Verk)', () => {
       });
 
       // Lag B går på ett villospår ('fake-scarface') och sätter 2 av 4 rätt -> 4p
-      manager.submitMatchAnswer(t2.teamToken, t2.team.id, {
+      manager.submitMatchAnswer(code, t2.teamToken, t2.team.id, {
         'robert-duvall': 'fake-scarface',
         'dolly-parton': 'dolly-parton',
         'tim-curry': 'fake-i-will-survive',
         'bonnie-tyler': 'bonnie-tyler',
       });
 
-      const revealed = manager.adminAction('2027', { type: 'reveal_match_round' });
+      const revealed = manager.adminAction(code, auth, { type: 'reveal_match_round' });
       expect(revealed.activeMatchRound?.status).toBe('revealed');
       expect(revealed.activeMatchRound?.solutionPairs).toHaveLength(4);
       expect(revealed.teams.find((t) => t.id === t1.team.id)?.score).toBe(10);
       expect(revealed.teams.find((t) => t.id === t2.team.id)?.score).toBe(4);
 
       // Spela upp reveal igen får inte dubbelräkna
-      const replayed = manager.adminAction('2027', { type: 'reveal_match_round' });
+      const replayed = manager.adminAction(code, auth, { type: 'reveal_match_round' });
       expect(replayed.teams.find((t) => t.id === t1.team.id)?.score).toBe(10);
     } finally {
       manager.dispose();

@@ -8,6 +8,7 @@ import {
 import {
   joinNyarTeam,
   loadTeamSession,
+  rememberRecentGame,
   saveTeamSession,
   useNewYearSession,
   type StoredNyarTeamSession,
@@ -23,15 +24,30 @@ const PHASE_LABELS: Record<NewYearPhase, string> = {
   finished: 'Final & resultat',
 };
 
-export const TeamView: React.FC = () => {
-  const [session, setSession] = useState<StoredNyarTeamSession | null>(() => loadTeamSession());
+interface TeamViewProps {
+  code: string;
+  onNavigate: (path: string) => void;
+}
+
+export const TeamView: React.FC<TeamViewProps> = ({ code, onNavigate }) => {
+  const [session, setSession] = useState<StoredNyarTeamSession | null>(() => loadTeamSession(code));
   const [name, setName] = useState('');
   const [color, setColor] = useState<string>(NEW_YEAR_TEAM_COLORS[0]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  const { snapshot, connected, error } = useNewYearSession('team', { teamId: session?.teamId });
+  useEffect(() => {
+    setSession(loadTeamSession(code));
+  }, [code]);
+
+  const { snapshot, connected, error } = useNewYearSession(code, 'team', { teamId: session?.teamId });
+
+  useEffect(() => {
+    if (snapshot) {
+      rememberRecentGame({ code: snapshot.code, title: snapshot.title, role: 'team' });
+    }
+  }, [snapshot?.code, snapshot?.title]);
 
   const activeRound = snapshot?.activeConfidenceRound ?? null;
   const activeMatch = snapshot?.activeMatchRound ?? null;
@@ -83,14 +99,14 @@ export const TeamView: React.FC = () => {
     setFormError(null);
     setSubmitting(true);
     try {
-      const res = await joinNyarTeam({ name, color });
+      const res = await joinNyarTeam(code, { name, color });
       const nextSession: StoredNyarTeamSession = {
         teamId: res.team.id,
         teamName: res.team.name,
         teamToken: res.teamToken,
         color: res.team.color,
       };
-      saveTeamSession(nextSession);
+      saveTeamSession(code, nextSession);
       setSession(nextSession);
       setName('');
     } catch (err: unknown) {
@@ -101,7 +117,7 @@ export const TeamView: React.FC = () => {
   };
 
   const handleLeaveLocal = () => {
-    saveTeamSession(null);
+    saveTeamSession(code, null);
     setSession(null);
   };
 
@@ -139,7 +155,21 @@ export const TeamView: React.FC = () => {
         </div>
       )}
 
-      {error && <div className="nyar-error">{error}</div>}
+      {error && (
+        <div className="nyar-error" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          <span>{error}</span>
+          {!snapshot && (
+            <button
+              type="button"
+              className="nyar-btn"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => onNavigate('/nyar')}
+            >
+              Tillbaka till startsidan
+            </button>
+          )}
+        </div>
+      )}
 
       {!session || sessionRemoved ? (
         <form className="nyar-card" onSubmit={handleJoin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -211,6 +241,7 @@ export const TeamView: React.FC = () => {
               </div>
               {snapshot.activeConfidenceRound && (
                 <ConfidenceTeamPanel
+                  code={code}
                   round={snapshot.activeConfidenceRound}
                   session={session}
                   teamColor={myTeam?.color ?? session.color}
@@ -218,12 +249,14 @@ export const TeamView: React.FC = () => {
               )}
               {snapshot.activePortraitRound && (
                 <PortraitTeamPanel
+                  code={code}
                   round={snapshot.activePortraitRound}
                   session={session}
                 />
               )}
               {snapshot.activeMatchRound && (
                 <MatchTeamPanel
+                  code={code}
                   round={snapshot.activeMatchRound}
                   session={session}
                 />

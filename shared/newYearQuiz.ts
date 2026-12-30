@@ -415,6 +415,7 @@ export interface NewYearAnnouncement {
 }
 
 export interface NewYearSnapshot {
+  code: string;
   version: number;
   title: string;
   subtitle: string;
@@ -424,12 +425,37 @@ export interface NewYearSnapshot {
   activeConfidenceRound: NewYearConfidenceRoundView | null;
   activePortraitRound: NewYearPortraitRoundView | null;
   activeMatchRound: NewYearMatchRoundView | null;
-  /** Endast ifyllt i admin-snapshot så quizmaster kan välja/skapa frågor. */
+  /** Endast ifyllt i admin-snapshot så quizmaster kan välja/skapa frågor och se rummets PIN. */
+  adminPin?: string;
   confidenceQuestions?: NewYearConfidenceQuestion[];
   portraitQuestions?: NewYearPortraitQuestion[];
   matchSets?: NewYearMatchSet[];
   connectedScreens: number;
+  createdAt: number;
   updatedAt: number;
+}
+
+export interface NewYearGamePublicInfo {
+  code: string;
+  title: string;
+  subtitle: string;
+  phase: NewYearPhase;
+  teamCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CreateNewYearGameRequest {
+  title?: string;
+  subtitle?: string;
+  adminPin?: string;
+}
+
+export interface CreateNewYearGameResponse {
+  code: string;
+  adminPin: string;
+  hostToken: string;
+  snapshot: NewYearSnapshot;
 }
 
 export interface JoinNewYearTeamRequest {
@@ -545,6 +571,21 @@ export const MAX_NYAR_TITLE_LENGTH = 60;
 export const MAX_NYAR_ANNOUNCEMENT_LENGTH = 180;
 export const MAX_NYAR_PROMPT_LENGTH = 240;
 export const MAX_NYAR_UNIT_LENGTH = 24;
+export const MAX_NYAR_PIN_LENGTH = 16;
+
+export const NYAR_GAME_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const NYAR_GAME_CODE_LENGTH = 4;
+
+export function normalizeNewYearGameCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.replace(/\s+/g, '').toUpperCase();
+  if (!/^[A-Z0-9]{4}$/.test(cleaned)) return null;
+  return cleaned;
+}
+
+export function isValidNewYearGameCode(raw: unknown): raw is string {
+  return normalizeNewYearGameCode(raw) !== null;
+}
 
 export function sanitizeNyarText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
