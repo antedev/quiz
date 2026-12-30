@@ -279,6 +279,10 @@ export interface LiveUnifiedRoundHistoryEntry {
   kind: Exclude<LiveItemKind, 'intro'>;
   title: string;
   answerSummary: string;
+  personId?: string;
+  fastestTeamName?: string;
+  fastestTeamColor?: string;
+  fastestSolveMs?: number;
   topTeamName?: string;
   topTeamColor?: string;
   topScore?: number;
@@ -320,6 +324,7 @@ export interface LiveRoomSnapshot {
   currentItemKind?: LiveItemKind | null;
   questionNumber?: number;
   totalQuestions?: number;
+  hasMoreQuestions?: boolean;
   playedItemIds?: string[];
   announcement?: LiveAnnouncement | null;
   activeIntro?: IntroQuizItem | null;

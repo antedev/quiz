@@ -421,4 +421,103 @@ describe('Question Pack API (/api/packs) & concurrent multi-room isolation', () 
       store.close();
     }
   });
+
+  it('keeps unified standings/history spoiler-free after intros + first Geo question, supports skip/finish, and runs music countdown in mixed rooms', async () => {
+    const store = new QuizStore(':memory:');
+    let fakeNow = 1_700_000_000_000;
+    const personTiers = new Map<string, string>([
+      ['Q1', 'easy'],
+      ['Q2', 'standard'],
+      ['Q3', 'easy'],
+    ]);
+    const manager = new LiveRoomManager(store, {
+      personTiers,
+      now: () => fakeNow,
+      geoReadyCountdownMs: 0,
+      musicCountdownGraceMs: 10,
+    });
+
+    try {
+      const room = manager.createRoom({
+        name: 'Italienquiz',
+        items: [
+          { id: 'intro-w', kind: 'intro', introFor: 'quiz', title: 'Välkommen', body: 'Hej' },
+          { id: 'intro-g', kind: 'intro', introFor: 'geo', title: 'Livslinjen', body: 'Karta' },
+          { id: 'g1', kind: 'geo', personId: 'Q1', roundDurationSeconds: 120 },
+          { id: 'g2', kind: 'geo', personId: 'Q2', roundDurationSeconds: 120 },
+          { id: 'g3', kind: 'geo', personId: 'Q3', roundDurationSeconds: 120 },
+          { id: 'm1', kind: 'music', title: 'Volare', artist: 'Domenico Modugno' },
+        ],
+      });
+
+      const t1 = manager.joinTeam(room.code, 'Jolly Fox');
+      const t2 = manager.joinTeam(room.code, 'Lucky Dragon');
+
+      // Start -> intro-w -> intro-g -> g1
+      manager.hostAction(room.code, room.hostToken, { action: 'start' });
+      manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+      manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+
+      // Jolly Fox solves Q1 after 10s
+      fakeNow += 10_000;
+      manager.submitGuess(room.code, t1.teamToken, 'Q1');
+      manager.hostAction(room.code, room.hostToken, { action: 'end_round' });
+      const lb = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+
+      // Standings must show ONLY 1 played question (no intro dots, no unplayed Q2/Q3 spoiler!)
+      expect(lb.roundHistory).toBeUndefined();
+      expect(lb.questionNumber).toBe(1);
+      expect(lb.totalQuestions).toBe(4);
+      expect(lb.hasMoreQuestions).toBe(true);
+      expect(lb.unifiedRoundHistory).toHaveLength(1);
+      expect(lb.unifiedRoundHistory?.[0]?.personId).toBe('Q1');
+      expect(lb.unifiedRoundHistory?.[0]?.solvedCount).toBe(1);
+      expect(lb.unifiedRoundHistory?.[0]?.fastestTeamName).toBe('Jolly Fox');
+      expect(lb.unifiedRoundHistory?.[0]?.fastestSolveMs).toBe(10_000);
+      expect(lb.highlights?.fastestSolve?.roundIndex).toBe(0);
+      expect(lb.highlights?.fastestSolve?.personId).toBe('Q1');
+      expect(lb.teams.find((t) => t.id === t1.teamId)?.roundOutcomes).toEqual(['solved']);
+      expect(lb.teams.find((t) => t.id === t2.teamId)?.roundOutcomes).toEqual(['missed']);
+      expect(lb.teams.find((t) => t.id === t1.teamId)?.lastRoundSolved).toBe(true);
+
+      // Next -> g2, skip_geo_round should succeed and advance to g3 with totalQuestions = 3
+      const g2Snap = manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+      expect(g2Snap.currentItemId).toBe('g2');
+      const afterSkip = manager.hostAction(room.code, room.hostToken, { action: 'skip_geo_round' });
+      expect(afterSkip.currentItemId).toBe('g3');
+      expect(afterSkip.totalQuestions).toBe(3);
+
+      // finish_geo_quiz from active g3 ends the unified room cleanly preserving completed g1
+      const finished = manager.hostAction(room.code, room.hostToken, { action: 'finish_geo_quiz' });
+      expect(finished.phase).toBe('finished');
+      expect(finished.unifiedRoundHistory).toHaveLength(1);
+      expect(finished.totalQuestions).toBe(1);
+
+      // Verify music countdown works in a mixed unified room
+      const room2 = manager.createRoom({
+        name: 'Mix Musik',
+        items: [
+          { id: 'c1', kind: 'confidence', prompt: 'Hur många?', unit: 'st', answer: 10 },
+          { id: 'm1', kind: 'music', title: 'Test', artist: 'Artist' },
+        ],
+      });
+      manager.joinTeam(room2.code, 'Team M');
+      manager.hostAction(room2.code, room2.hostToken, { action: 'start' });
+      manager.hostAction(room2.code, room2.hostToken, { action: 'start_item', itemIndex: 1 });
+      const cdSnap = manager.hostAction(room2.code, room2.hostToken, {
+        action: 'start_music_countdown',
+        seconds: 10,
+      });
+      expect(cdSnap.phase).toBe('music_part1');
+      expect(cdSnap.roundEndsAt).not.toBeNull();
+      const plusSnap = manager.hostAction(room2.code, room2.hostToken, {
+        action: 'add_time',
+        seconds: 5,
+      });
+      expect(plusSnap.roundEndsAt).toBe((cdSnap.roundEndsAt ?? 0) + 5000);
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
 });

@@ -148,6 +148,11 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
   const track = snapshot.musicCurrentTrack;
   const total = snapshot.musicTotalTracks ?? snapshot.totalRounds;
   const trackIdx = snapshot.musicTrackIndex ?? snapshot.roundIndex;
+  const isLastMusicItem =
+    snapshot.hasMoreQuestions !== undefined
+      ? !snapshot.hasMoreQuestions
+      : trackIdx + 1 >= total;
+  const isUnified = Boolean(snapshot.hostPlaylist && snapshot.hostPlaylist.length > 0);
   const { remainingMs, remainingSeconds, isCountdownActive } = useLiveCountdown(
     snapshot,
     clockOffsetMs
@@ -1286,7 +1291,7 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                 >
                   <Trophy size={16} />
                   <span>
-                    {trackIdx + 1 >= total
+                    {isLastMusicItem
                       ? isSv ? 'Visa Slutresultat →' : 'Show Final Results →'
                       : isSv ? 'Visa Ställning →' : 'Show Standings →'}
                   </span>
@@ -1315,7 +1320,11 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                     gap: '7px',
                   }}
                 >
-                  <span>{isSv ? `Gå till Låt ${trackIdx + 2}` : `Go to Track ${trackIdx + 2}`}</span>
+                  <span>
+                    {isUnified
+                      ? isSv ? 'Nästa punkt i batteriet' : 'Next item'
+                      : isSv ? `Gå till Låt ${trackIdx + 2}` : `Go to Track ${trackIdx + 2}`}
+                  </span>
                   <ArrowRight size={16} />
                 </button>
               )}

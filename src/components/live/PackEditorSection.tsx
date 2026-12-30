@@ -500,7 +500,7 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
       </div>
 
       {/* Spellista */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '380px', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '440px', overflowY: 'auto', paddingRight: '4px' }}>
         {items.length === 0 ? (
           <div style={{ padding: '18px', textAlign: 'center', borderRadius: '12px', border: '1.5px dashed #cbd5e1', color: '#64748b', fontSize: '0.86rem' }}>
             {isSv
@@ -522,6 +522,7 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
               <div
                 key={item.id}
                 style={{
+                  flexShrink: 0,
                   borderRadius: '10px',
                   border: `1.5px solid ${item.kind === 'intro' ? '#93c5fd' : '#cbd5e1'}`,
                   background: item.kind === 'intro' ? '#eff6ff' : '#fff',
@@ -667,7 +668,7 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 80px', gap: '6px' }}>
                           <input type="text" value={item.name} onChange={(e) => updateItem(idx, { ...item, name: e.target.value })} placeholder="Namn" style={inputStyle} />
-                          <input type="text" value={item.lifespan} onChange={(e) => updateItem(idx, { ...item, lifespan: e.target.value })} placeholder="1947–2026" style={inputStyle} />
+                          <input type="text" value={item.lifespan} onChange={(e) => updateItem(idx, { ...item, lifespan: e.target.value })} placeholder="1879–1955 el. 1947–" style={inputStyle} />
                           <input type="number" value={item.stepDurationSec ?? 15} onChange={(e) => updateItem(idx, { ...item, stepDurationSec: Number(e.target.value) || null })} placeholder="s/steg" style={inputStyle} />
                         </div>
                         <input type="text" value={item.imageUrl} onChange={(e) => updateItem(idx, { ...item, imageUrl: e.target.value })} placeholder="Bild-URL (https://...)" style={inputStyle} />

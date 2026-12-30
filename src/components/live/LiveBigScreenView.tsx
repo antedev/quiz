@@ -1133,8 +1133,8 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
               >
                 <div style={{ fontSize: '1rem', fontWeight: 900, color: '#fbbf24', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
                   {isSv
-                    ? `FRÅGA ${snapshot.roundIndex + 1} AV ${snapshot.totalRounds}`
-                    : `ROUND ${snapshot.roundIndex + 1} OF ${snapshot.totalRounds}`}
+                    ? `FRÅGA ${snapshot.questionNumber || snapshot.roundIndex + 1} AV ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                    : `ROUND ${snapshot.questionNumber || snapshot.roundIndex + 1} OF ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
                 </div>
                 <div
                   key={readyCountdownSeconds}
@@ -1339,7 +1339,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <span style={{ padding: '5px 12px', borderRadius: '9px', background: '#c59b27', color: '#fff', fontWeight: 900, fontSize: '0.92rem' }}>
-              {isSv ? `FACIT · Fråga ${snapshot.roundIndex + 1}/${snapshot.totalRounds}` : `ANSWER · Round ${snapshot.roundIndex + 1}/${snapshot.totalRounds}`}
+              {isSv
+                ? `FACIT · Fråga ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                : `ANSWER · Round ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`}
             </span>
             <span style={{ color: '#cbd5e1', fontWeight: 700 }}>{snapshot.name}</span>
           </div>
@@ -1537,6 +1539,8 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   // ---------------------------------------------------------------------------
   const isFinished = snapshot.phase === 'finished';
   const topScore = Math.max(1, snapshot.teams[0]?.totalScore ?? 1);
+  const qNum = snapshot.questionNumber || (snapshot.roundIndex + 1);
+  const qTot = snapshot.totalQuestions ?? snapshot.totalRounds;
 
   return (
     <div
@@ -1559,15 +1563,15 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 ? isSv ? 'SLUTRESULTAT' : 'FINAL STANDINGS'
                 : snapshot.mode === 'mixed'
                   ? isSv
-                    ? `STÄLLNING EFTER FRÅGA ${snapshot.questionNumber ?? snapshot.roundIndex + 1} AV ${snapshot.totalQuestions ?? snapshot.totalRounds}`
-                    : `STANDINGS AFTER QUESTION ${snapshot.questionNumber ?? snapshot.roundIndex + 1} OF ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                    ? `STÄLLNING EFTER FRÅGA ${qNum} AV ${qTot}`
+                    : `STANDINGS AFTER QUESTION ${qNum} OF ${qTot}`
                   : snapshot.mode === 'music'
                   ? isSv
-                    ? `STÄLLNING EFTER LÅT ${snapshot.roundIndex + 1} AV ${snapshot.totalRounds}`
-                    : `STANDINGS AFTER TRACK ${snapshot.roundIndex + 1} OF ${snapshot.totalRounds}`
+                    ? `STÄLLNING EFTER LÅT ${qNum} AV ${qTot}`
+                    : `STANDINGS AFTER TRACK ${qNum} OF ${qTot}`
                   : isSv
-                    ? `STÄLLNING EFTER FRÅGA ${snapshot.roundIndex + 1} AV ${snapshot.totalRounds}`
-                    : `STANDINGS AFTER ROUND ${snapshot.roundIndex + 1} OF ${snapshot.totalRounds}`}
+                    ? `STÄLLNING EFTER FRÅGA ${qNum} AV ${qTot}`
+                    : `STANDINGS AFTER ROUND ${qNum} OF ${qTot}`}
             </div>
             <h1 className="serif-font" style={{ margin: 0, fontSize: '2rem', fontWeight: 900 }}>
               {snapshot.name}
@@ -1614,8 +1618,8 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                   <div style={{ fontSize: '1.8rem', fontWeight: 900 }}>{team.totalScore} p</div>
                   <div style={{ fontSize: '0.85rem', color: '#e2e8f0', fontWeight: 700 }}>
                     {snapshot.mode === 'music'
-                      ? `${team.musicHitsCount ?? 0}/${snapshot.totalRounds * 2} ${isSv ? 'rätt' : 'hits'}`
-                      : `${team.solvedCount}/${snapshot.totalRounds} ${isSv ? 'rätt' : 'solved'}`}
+                      ? `${team.musicHitsCount ?? 0}/${qTot * 2} ${isSv ? 'rätt' : 'hits'}`
+                      : `${team.solvedCount}/${qTot} ${isSv ? 'rätt' : 'solved'}`}
                   </div>
                 </div>
               </div>
@@ -2127,13 +2131,14 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                   {snapshot.unifiedRoundHistory.map((h) => {
                     const icon =
                       h.kind === 'geo' ? '🗺️' : h.kind === 'music' ? '🎵' : h.kind === 'confidence' ? '🎯' : h.kind === 'portrait' ? '🖼️' : '🔗';
+                    const geoPerson = h.kind === 'geo' ? peopleById.get(h.personId ?? h.title) : undefined;
                     const title =
                       h.kind === 'geo'
-                        ? (() => {
-                            const p = peopleById.get(h.title);
-                            return p ? loc(p.name, lang, h.title) : h.title;
-                          })()
+                        ? (geoPerson ? loc(geoPerson.name, lang, h.personId ?? h.title) : (h.personId ?? h.title))
                         : h.title;
+                    const geoLifespan = geoPerson
+                      ? `${geoPerson.birthDate.year}–${geoPerson.deathDate?.year ?? ''}`
+                      : '';
                     return (
                       <div
                         key={h.itemId}
@@ -2148,21 +2153,44 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                           border: '1px solid rgba(255, 255, 255, 0.1)',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
-                          <span style={{ fontSize: '1.05rem', flexShrink: 0 }}>{icon}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                          {geoPerson?.image?.thumb ? (
+                            <img
+                              src={geoPerson.image.thumb}
+                              alt={title}
+                              style={{
+                                width: '42px',
+                                height: '42px',
+                                borderRadius: '50%',
+                                objectFit: 'cover',
+                                objectPosition: 'center 20%',
+                                border: '2px solid rgba(251, 191, 36, 0.7)',
+                                flexShrink: 0,
+                              }}
+                            />
+                          ) : (
+                            <span style={{ fontSize: '1.05rem', flexShrink: 0 }}>{icon}</span>
+                          )}
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 800, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                               <span style={{ color: '#fbbf24', marginRight: '6px' }}>#{h.roundNumber}</span>
                               {title}
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-                              {h.solvedCount}/{h.totalTeams} {isSv ? 'poäng' : 'scored'}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem', color: '#94a3b8', flexWrap: 'wrap' }}>
+                              {geoLifespan && <span>{geoLifespan}</span>}
+                              <span style={{ color: h.solvedCount > 0 ? '#86efac' : '#94a3b8', fontWeight: 700 }}>
+                                {h.solvedCount}/{h.totalTeams} {h.kind === 'geo' ? (isSv ? 'rätt' : 'solved') : (isSv ? 'poäng' : 'scored')}
+                              </span>
                             </div>
                           </div>
                         </div>
-                        {h.topTeamName && h.topScore !== undefined && (
+                        {(h.topTeamName || h.fastestTeamName) && (
                           <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#86efac', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                            {h.topTeamName} (+{h.topScore} p)
+                            {h.kind === 'geo' && h.fastestTeamName && h.fastestSolveMs !== undefined
+                              ? `${h.fastestTeamName}${h.topScore !== undefined ? ` (+${h.topScore} p` : ' ('}${h.topScore !== undefined ? ' · ' : ''}${formatSolveDuration(h.fastestSolveMs)})`
+                              : h.topTeamName && h.topScore !== undefined
+                                ? `${h.topTeamName} (+${h.topScore} p)`
+                                : null}
                           </span>
                         )}
                       </div>

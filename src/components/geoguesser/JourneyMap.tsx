@@ -123,8 +123,8 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
           if (b && d && haversineKm(b, d) >= 10) {
             const bounds = L.latLngBounds([b, d]).pad(isMobile ? 0.65 : 0.8);
             map.fitBounds(bounds, {
-              paddingTopLeft: isMobile ? [24, 84] : [70, 70],
-              paddingBottomRight: isMobile ? [24, bottomOffsetPx + 24] : [rightPaddingPx, 70],
+              paddingTopLeft: isMobile ? [76, 88] : [70, 70],
+              paddingBottomRight: isMobile ? [76, bottomOffsetPx + 28] : [rightPaddingPx, 70],
               maxZoom: 5.2,
               animate: true,
             });
@@ -191,6 +191,27 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
       layerGroupRef.current = layerGroup;
       mapRef.current = map;
 
+      let lastWidth = mapContainerRef.current?.clientWidth ?? 0;
+      const resizeObserver =
+        typeof ResizeObserver !== 'undefined' && mapContainerRef.current
+          ? new ResizeObserver((entries) => {
+              const width = entries[0]?.contentRect.width ?? 0;
+              try {
+                const m = mapRef.current;
+                if (m && m.getContainer()?.isConnected) {
+                  m.invalidateSize();
+                  if (Math.abs(width - lastWidth) > 30) {
+                    lastWidth = width;
+                    lastFittedKeyRef.current = '';
+                  }
+                }
+              } catch {}
+            })
+          : null;
+      if (resizeObserver && mapContainerRef.current) {
+        resizeObserver.observe(mapContainerRef.current);
+      }
+
       const timer = setTimeout(() => {
         try {
           const m = mapRef.current;
@@ -200,6 +221,7 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
 
       return () => {
         clearTimeout(timer);
+        resizeObserver?.disconnect();
         map.remove();
         mapRef.current = null;
       };
@@ -325,8 +347,8 @@ export const JourneyMap = forwardRef<JourneyMapHandle, JourneyMapProps>(
           if (shouldMoveCamera) {
             const bounds = L.latLngBounds([birthCoord, deathCoord]).pad(isMobile ? 0.65 : 0.8);
             map.fitBounds(bounds, {
-              paddingTopLeft: isMobile ? [24, 84] : [70, 70],
-              paddingBottomRight: isMobile ? [24, bottomOffsetPx + 24] : [rightPaddingPx, 70],
+              paddingTopLeft: isMobile ? [76, 88] : [70, 70],
+              paddingBottomRight: isMobile ? [76, bottomOffsetPx + 28] : [rightPaddingPx, 70],
               maxZoom: isMobile ? 4.8 : 5.2,
               animate: true,
             });

@@ -152,7 +152,13 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
   const currentPerson = snapshot.currentPersonId
     ? peopleById.get(snapshot.currentPersonId) ?? null
     : null;
-  const isLastRound = snapshot.roundIndex + 1 >= snapshot.totalRounds;
+  const isLastRound =
+    snapshot.hasMoreQuestions !== undefined
+      ? !snapshot.hasMoreQuestions
+      : snapshot.roundIndex + 1 >= snapshot.totalRounds;
+  const qNum = snapshot.questionNumber || (snapshot.roundIndex + 1);
+  const qTot = snapshot.totalQuestions ?? snapshot.totalRounds;
+  const isUnified = Boolean(snapshot.hostPlaylist && snapshot.hostPlaylist.length > 0);
   const hostPersonIds = snapshot.hostPersonIds ?? [];
 
   const solvedCount = snapshot.teams.filter((t) => t.currentStatus === 'solved').length;
@@ -782,8 +788,12 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                       </div>
                       <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#334155' }}>
                         {isSv
-                          ? `Totalställningen visas på storskärmen. Redo för fråga ${snapshot.roundIndex + 2} av ${snapshot.totalRounds}?`
-                          : `Standings shown. Ready for round ${snapshot.roundIndex + 2} of ${snapshot.totalRounds}?`}
+                          ? isUnified
+                            ? `Totalställningen visas på storskärmen (${qNum}/${qTot} spelade).`
+                            : `Totalställningen visas på storskärmen. Redo för fråga ${qNum + 1} av ${qTot}?`
+                          : isUnified
+                            ? `Standings shown (${qNum}/${qTot} played).`
+                            : `Standings shown. Ready for round ${qNum + 1} of ${qTot}?`}
                       </div>
                     </>
                   )}
@@ -962,7 +972,9 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                       <span>
                         {actionBusy
                           ? isSv ? 'Startar...' : 'Starting...'
-                          : isSv ? `Gå till Fråga ${snapshot.roundIndex + 2}` : `Go to Round ${snapshot.roundIndex + 2}`}
+                          : isUnified
+                            ? isSv ? 'Nästa punkt i batteriet' : 'Next item'
+                            : isSv ? `Gå till Fråga ${qNum + 1}` : `Go to Round ${qNum + 1}`}
                       </span>
                       <ArrowRight size={16} />
                     </button>
@@ -975,7 +987,7 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
             {snapshot.phase !== 'finished' && (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 {snapshot.phase === 'question' &&
-                  snapshot.totalRounds > 1 &&
+                  (snapshot.totalQuestions ?? snapshot.totalRounds) > 1 &&
                   (confirmSkipRound ? (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 10px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#991b1b' }}>
@@ -1024,7 +1036,7 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                     </button>
                   ))}
 
-                {(snapshot.phase === 'reveal' || snapshot.phase === 'leaderboard' || snapshot.roundIndex > 0) &&
+                {(snapshot.phase === 'reveal' || snapshot.phase === 'leaderboard' || qNum > 1) &&
                   !isLastRound &&
                   (confirmFinishEarly ? (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 10px', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fde68a', flexWrap: 'wrap', marginLeft: 'auto' }}>

@@ -1128,7 +1128,9 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
         }}
       >
         <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#fbbf24', letterSpacing: '0.12em', textTransform: 'uppercase' }}>
-          {isSv ? `FRÅGA ${snapshot.roundIndex + 1} AV ${snapshot.totalRounds}` : `ROUND ${snapshot.roundIndex + 1} OF ${snapshot.totalRounds}`}
+          {isSv
+            ? `FRÅGA ${snapshot.questionNumber || snapshot.roundIndex + 1} AV ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+            : `ROUND ${snapshot.questionNumber || snapshot.roundIndex + 1} OF ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
         </div>
         <div
           key={readyCountdownSeconds}
@@ -1264,7 +1266,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
                     flexShrink: 0,
                   }}
                 >
-                  F{snapshot.roundIndex + 1}/{snapshot.totalRounds}
+                  F{snapshot.questionNumber || snapshot.roundIndex + 1}/{snapshot.totalQuestions ?? snapshot.totalRounds}
                 </span>
               </div>
             </div>
@@ -1510,7 +1512,11 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
           <aside style={{ background: 'var(--bg-primary)', borderLeft: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ padding: '12px 14px', background: '#fff', borderBottom: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.82rem', fontWeight: 800, gap: '6px' }}>
-                <span>{isSv ? `Fråga ${snapshot.roundIndex + 1}/${snapshot.totalRounds}` : `Round ${snapshot.roundIndex + 1}/${snapshot.totalRounds}`}</span>
+                <span>
+                  {isSv
+                    ? `Fråga ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                    : `Round ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`}
+                </span>
                 <span style={{ color: '#166534' }}>
                   {isSv ? `Bas ${basePotential} p` : `Base ${basePotential} p`}
                   {firstBonusAvailable && (
@@ -1628,8 +1634,8 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
         wikiLoading={wikiLoading}
         wikiUrl={wikiUrl}
         isMatchActive={false}
-        currentRoundIndex={snapshot.roundIndex}
-        matchLength={snapshot.totalRounds}
+        currentRoundIndex={Math.max(0, (snapshot.questionNumber || snapshot.roundIndex + 1) - 1)}
+        matchLength={snapshot.totalQuestions ?? snapshot.totalRounds}
         hideActions={true}
         statusBanner={statusBanner}
       />
@@ -1757,6 +1763,9 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
   // ---------------------------------------------------------------------------
   const isFinished = snapshot.phase === 'finished';
   const delta = selfTeam.prevRank !== null ? selfTeam.prevRank - selfTeam.rank : 0;
+  const qNum = snapshot.questionNumber || (snapshot.roundIndex + 1);
+  const qTot = snapshot.totalQuestions ?? snapshot.totalRounds;
+  const playedTotal = isFinished ? qTot : (snapshot.unifiedRoundHistory?.length ?? qNum);
 
   return (
     <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
@@ -1778,7 +1787,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
             )}
           </div>
           <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--accent-blue)', marginTop: '4px' }}>
-            {selfTeam.totalScore} p · {selfTeam.solvedCount}/{isFinished ? snapshot.totalRounds : snapshot.roundIndex + 1} {isSv ? 'rätt' : 'solved'}
+            {selfTeam.totalScore} p · {selfTeam.solvedCount}/{playedTotal} {isSv ? 'rätt' : 'solved'}
           </div>
         </div>
 
@@ -1822,8 +1831,8 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
           >
             ⏳{' '}
             {isSv
-              ? `Väntar på att quizmastern startar fråga ${snapshot.roundIndex + 2} av ${snapshot.totalRounds}...`
-              : `Waiting for host to start round ${snapshot.roundIndex + 2} of ${snapshot.totalRounds}...`}
+              ? `Väntar på att quizmastern startar nästa fråga (${playedTotal}/${qTot} spelade)...`
+              : `Waiting for host to start the next question (${playedTotal}/${qTot} played)...`}
           </div>
         )}
 

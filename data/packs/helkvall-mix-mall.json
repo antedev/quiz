@@ -58,7 +58,7 @@
       "personId": "Q214309",
       "name": "Sam Neill",
       "aliases": ["Neill", "Sir Sam Neill"],
-      "lifespan": "1947–2026",
+      "lifespan": "1947–",
       "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Sir_Sam_Neill_2022.jpg/500px-Sir_Sam_Neill_2022.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
       "stepDurationSec": 15,
       "clues": [
@@ -140,28 +140,28 @@
         {
           "id": "robert-duvall",
           "name": "Robert Duvall",
-          "lifespan": "1931–2026",
+          "lifespan": "1931–",
           "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg/500px-Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
           "workLabel": "Gudfadern"
         },
         {
           "id": "dolly-parton",
           "name": "Dolly Parton",
-          "lifespan": "1946–2026",
+          "lifespan": "1946–",
           "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
           "workLabel": "Jolene"
         },
         {
           "id": "tim-curry",
           "name": "Tim Curry",
-          "lifespan": "1946–2026",
+          "lifespan": "1946–",
           "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Tim_Curry_cropped.jpg/500px-Tim_Curry_cropped.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
           "workLabel": "Rocky Horror Picture Show"
         },
         {
           "id": "bonnie-tyler",
           "name": "Bonnie Tyler",
-          "lifespan": "1951–2026",
+          "lifespan": "1951–",
           "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg/500px-2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
           "workLabel": "Total Eclipse of the Heart"
         }

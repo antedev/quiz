@@ -265,7 +265,9 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                   ? 'Lobby'
                   : snapshot.phase === 'finished'
                   ? isSv ? 'Avslutad' : 'Finished'
-                  : `${snapshot.mode === 'music' ? (isSv ? 'Låt' : 'Track') : (isSv ? 'Fråga' : 'Round')} ${snapshot.roundIndex + 1}/${snapshot.totalRounds}`}
+                  : snapshot.phase === 'intro'
+                  ? isSv ? 'Startsida' : 'Intro'
+                  : `${snapshot.mode === 'music' ? (isSv ? 'Låt' : 'Track') : (isSv ? 'Fråga' : 'Round')} ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`}
               </div>
             </div>
           </div>
@@ -527,6 +529,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                     <div
                       key={entry.id}
                       style={{
+                        flexShrink: 0,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',

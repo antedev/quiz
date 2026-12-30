@@ -235,6 +235,7 @@ interface StoredRoom {
   /** Unified playlist fields (present for pack/mixed rooms). */
   items?: LiveQuizItem[];
   playedItemIndices?: number[];
+  skippedItemIndices?: number[];
   completedOrder?: number[];
   extraSearchNames?: string[];
   announcement?: LiveAnnouncement | null;
@@ -353,7 +354,7 @@ export class LiveRoomManager {
             this.checkAutoEnd(room);
           }
         } else if (
-          (room.mode ?? 'geo') === 'music' &&
+          this.isMusicActiveContext(room) &&
           (room.phase === 'music_part1' || room.phase === 'music_part2') &&
           room.roundEndsAt !== null
         ) {
@@ -527,7 +528,7 @@ export class LiveRoomManager {
     if (existing) clearTimeout(existing);
 
     if (
-      (room.mode ?? 'geo') !== 'music' ||
+      !this.isMusicActiveContext(room) ||
       (room.phase !== 'music_part1' && room.phase !== 'music_part2') ||
       room.roundEndsAt === null
     ) {
@@ -544,7 +545,7 @@ export class LiveRoomManager {
       const current = this.rooms.get(room.code);
       if (
         !current ||
-        (current.mode ?? 'geo') !== 'music' ||
+        !this.isMusicActiveContext(current) ||
         current.phase !== expectedPhase ||
         current.roundEndsAt !== expectedEndsAt
       ) {
@@ -690,20 +691,45 @@ export class LiveRoomManager {
 
   private findNextUnplayedIndex(room: StoredRoom, fromIndex: number): number | null {
     const items = room.items ?? [];
-    const played = new Set(room.playedItemIndices ?? []);
+    const excluded = new Set([...(room.playedItemIndices ?? []), ...(room.skippedItemIndices ?? [])]);
     for (let i = fromIndex + 1; i < items.length; i++) {
-      if (!played.has(i)) return i;
+      if (!excluded.has(i)) return i;
     }
     for (let i = 0; i < fromIndex; i++) {
-      if (!played.has(i)) return i;
+      if (!excluded.has(i)) return i;
     }
     return null;
   }
 
   private hasRemainingUnplayedQuestions(room: StoredRoom): boolean {
     const items = room.items ?? [];
-    const played = new Set(room.playedItemIndices ?? []);
-    return items.some((it, i) => it.kind !== 'intro' && !played.has(i));
+    const excluded = new Set([...(room.playedItemIndices ?? []), ...(room.skippedItemIndices ?? [])]);
+    return items.some((it, i) => it.kind !== 'intro' && !excluded.has(i));
+  }
+
+  private getCompletedQuestionIndices(room: StoredRoom): number[] {
+    const items = room.items ?? [];
+    const skipped = new Set(room.skippedItemIndices ?? []);
+    const seen = new Set<number>();
+    const out: number[] = [];
+    for (const idx of room.completedOrder ?? []) {
+      if (seen.has(idx) || skipped.has(idx)) continue;
+      const it = items[idx];
+      if (!it || it.kind === 'intro') continue;
+      seen.add(idx);
+      out.push(idx);
+    }
+    if (
+      (room.phase === 'reveal' || room.phase === 'leaderboard' || room.phase === 'finished') &&
+      !seen.has(room.roundIndex) &&
+      !skipped.has(room.roundIndex)
+    ) {
+      const cur = items[room.roundIndex];
+      if (cur && cur.kind !== 'intro') {
+        out.push(room.roundIndex);
+      }
+    }
+    return out;
   }
 
   private getPortraitStepDurationMs(itemStepSec: number | null): number | null {
@@ -2021,7 +2047,7 @@ export class LiveRoomManager {
           break;
         }
         if (
-          (room.mode ?? 'geo') === 'music' &&
+          this.isMusicActiveContext(room) &&
           (room.phase === 'music_part1' || room.phase === 'music_part2') &&
           room.roundEndsAt !== null
         ) {
@@ -2500,6 +2526,9 @@ export class LiveRoomManager {
         ) {
           this.evaluateAndScoreCurrentMusicRound(room);
         }
+        if (this.isUnifiedRoom(room) && (nextPhase === 'reveal' || nextPhase === 'leaderboard' || nextPhase === 'finished')) {
+          this.markItemCompleted(room, room.roundIndex);
+        }
         this.clearMusicCountdown(room);
         room.phase = nextPhase;
         this.persist(room);
@@ -2508,6 +2537,37 @@ export class LiveRoomManager {
       }
 
       case 'skip_music_track': {
+        if (this.isUnifiedRoom(room)) {
+          if (room.phase !== 'music_part1' && room.phase !== 'music_part2' && room.phase !== 'music_grading') {
+            throw new LiveHttpError(409, 'Can only skip current track during Intro, Chorus, or Grading');
+          }
+          this.clearRoomTimers(room.code);
+          const idx = room.roundIndex;
+          if (!room.skippedItemIndices) room.skippedItemIndices = [];
+          if (!room.skippedItemIndices.includes(idx)) room.skippedItemIndices.push(idx);
+          this.markItemPlayed(room, idx);
+          if (room.completedOrder) {
+            room.completedOrder = room.completedOrder.filter((i) => i !== idx);
+          }
+          if (room.musicRounds) delete room.musicRounds[idx];
+          if (room.musicOverrides) delete room.musicOverrides[idx];
+          const nextIdx = this.findNextUnplayedIndex(room, idx);
+          if (nextIdx === null) {
+            room.phase = 'finished';
+            room.roundStartedAt = null;
+            room.roundEndsAt = null;
+            room.musicCountdownDurationSeconds = null;
+            room.pausedAt = null;
+            room.remainingMsAtPause = null;
+            room.autoEndAt = null;
+            room.activityFeed = [];
+            this.persist(room);
+            this.broadcast(room);
+          } else {
+            this.beginItem(room, nextIdx, nowMs);
+          }
+          break;
+        }
         if ((room.mode ?? 'geo') !== 'music' || room.phase === 'finished') {
           throw new LiveHttpError(409, 'Can only skip tracks during an active music quiz');
         }
@@ -2592,6 +2652,44 @@ export class LiveRoomManager {
       }
 
       case 'finish_music_quiz': {
+        if (this.isUnifiedRoom(room)) {
+          if (room.phase === 'lobby' || room.phase === 'finished') {
+            throw new LiveHttpError(409, 'Can only finish an active music quiz');
+          }
+          if (room.phase === 'reveal' || room.phase === 'leaderboard') {
+            this.markItemCompleted(room, room.roundIndex);
+          }
+          const completedQs = this.getCompletedQuestionIndices(room);
+          if (completedQs.length === 0) {
+            throw new LiveHttpError(409, 'Complete at least one question before finishing early');
+          }
+          const completedSet = new Set(completedQs);
+          const items = room.items ?? [];
+          if (!room.skippedItemIndices) room.skippedItemIndices = [];
+          for (let i = 0; i < items.length; i++) {
+            if (items[i]!.kind !== 'intro' && !completedSet.has(i) && !room.skippedItemIndices.includes(i)) {
+              room.skippedItemIndices.push(i);
+            }
+          }
+          if (room.phase !== 'reveal' && room.phase !== 'leaderboard') {
+            for (const team of room.teams) {
+              delete team.rounds[room.roundIndex];
+            }
+            if (room.musicRounds) delete room.musicRounds[room.roundIndex];
+            if (room.musicOverrides) delete room.musicOverrides[room.roundIndex];
+          }
+          this.clearRoomTimers(room.code);
+          room.phase = 'finished';
+          room.roundStartedAt = null;
+          room.roundEndsAt = null;
+          room.musicCountdownDurationSeconds = null;
+          room.pausedAt = null;
+          room.remainingMsAtPause = null;
+          room.autoEndAt = null;
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
         if ((room.mode ?? 'geo') !== 'music' || room.phase === 'lobby' || room.phase === 'finished') {
           throw new LiveHttpError(409, 'Can only finish an active music quiz');
         }
@@ -2632,6 +2730,37 @@ export class LiveRoomManager {
       }
 
       case 'skip_geo_round': {
+        if (this.isUnifiedRoom(room)) {
+          if (room.phase !== 'question') {
+            throw new LiveHttpError(409, 'Can only skip current round while active');
+          }
+          this.clearRoomTimers(room.code);
+          const idx = room.roundIndex;
+          if (!room.skippedItemIndices) room.skippedItemIndices = [];
+          if (!room.skippedItemIndices.includes(idx)) room.skippedItemIndices.push(idx);
+          this.markItemPlayed(room, idx);
+          if (room.completedOrder) {
+            room.completedOrder = room.completedOrder.filter((i) => i !== idx);
+          }
+          for (const team of room.teams) {
+            delete team.rounds[idx];
+          }
+          const nextIdx = this.findNextUnplayedIndex(room, idx);
+          if (nextIdx === null) {
+            room.phase = 'finished';
+            room.roundStartedAt = null;
+            room.roundEndsAt = null;
+            room.pausedAt = null;
+            room.remainingMsAtPause = null;
+            room.autoEndAt = null;
+            room.activityFeed = [];
+            this.persist(room);
+            this.broadcast(room);
+          } else {
+            this.beginItem(room, nextIdx, nowMs);
+          }
+          break;
+        }
         if ((room.mode ?? 'geo') !== 'geo' || room.phase === 'finished') {
           throw new LiveHttpError(409, 'Can only skip rounds during an active geo quiz');
         }
@@ -2701,6 +2830,43 @@ export class LiveRoomManager {
       }
 
       case 'finish_geo_quiz': {
+        if (this.isUnifiedRoom(room)) {
+          if (room.phase === 'lobby' || room.phase === 'finished') {
+            throw new LiveHttpError(409, 'Can only finish an active geo quiz');
+          }
+          if (room.phase === 'reveal' || room.phase === 'leaderboard') {
+            this.markItemCompleted(room, room.roundIndex);
+          }
+          const completedQs = this.getCompletedQuestionIndices(room);
+          if (completedQs.length === 0) {
+            throw new LiveHttpError(409, 'Complete at least one round before finishing early');
+          }
+          const completedSet = new Set(completedQs);
+          const items = room.items ?? [];
+          if (!room.skippedItemIndices) room.skippedItemIndices = [];
+          for (let i = 0; i < items.length; i++) {
+            if (items[i]!.kind !== 'intro' && !completedSet.has(i) && !room.skippedItemIndices.includes(i)) {
+              room.skippedItemIndices.push(i);
+            }
+          }
+          if (room.phase !== 'reveal' && room.phase !== 'leaderboard') {
+            for (const team of room.teams) {
+              delete team.rounds[room.roundIndex];
+            }
+            if (room.musicRounds) delete room.musicRounds[room.roundIndex];
+            if (room.musicOverrides) delete room.musicOverrides[room.roundIndex];
+          }
+          this.clearRoomTimers(room.code);
+          room.phase = 'finished';
+          room.roundStartedAt = null;
+          room.roundEndsAt = null;
+          room.pausedAt = null;
+          room.remainingMsAtPause = null;
+          room.autoEndAt = null;
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
         if ((room.mode ?? 'geo') !== 'geo' || room.phase === 'lobby' || room.phase === 'finished') {
           throw new LiveHttpError(409, 'Can only finish an active geo quiz');
         }
@@ -2880,18 +3046,24 @@ export class LiveRoomManager {
       : (mode === 'geo' && room.phase !== 'lobby' ? (room.personIds[room.roundIndex] ?? null) : null);
     const currentPersonIsLiving = currentPersonId ? room.livingPersonIds.includes(currentPersonId) : false;
 
+    const skippedSet = new Set(room.skippedItemIndices ?? []);
+    const completedQuestionIndices = isUnified ? this.getCompletedQuestionIndices(room) : [];
     const totalQuestions = isUnified
-      ? (room.items?.filter((it) => it.kind !== 'intro').length ?? 0)
+      ? (room.items?.filter((it, idx) => it.kind !== 'intro' && !skippedSet.has(idx)).length ?? 0)
       : effectiveTotalRounds;
     let questionNumber = 0;
     if (isUnified && room.phase !== 'lobby') {
       const items = room.items ?? [];
       for (let i = 0; i <= Math.min(room.roundIndex, items.length - 1); i++) {
-        if (items[i]!.kind !== 'intro') questionNumber++;
+        if (items[i]!.kind !== 'intro' && !skippedSet.has(i)) questionNumber++;
       }
     } else if (room.phase !== 'lobby') {
       questionNumber = effectiveRoundIndex + 1;
     }
+    const hasMoreQuestions = isUnified
+      ? room.phase !== 'finished' && this.hasRemainingUnplayedQuestions(room)
+      : room.phase !== 'finished' &&
+        (mode === 'music' ? mIdx + 1 < tracks.length : room.roundIndex + 1 < room.personIds.length);
 
     const showSummaryStats = room.phase === 'leaderboard' || room.phase === 'finished';
     const completedCount =
@@ -2921,40 +3093,86 @@ export class LiveRoomManager {
         let bestStreak = 0;
         let totalCluesUsed = 0;
         let solvedCluesUsed = 0;
-        let solvedRounds = 0;
+        let solvedGeoRounds = 0;
         let totalWrongGuesses = 0;
 
-        for (let i = 0; i < completedCount; i++) {
-          if (mode === 'music') {
-            const mr = room.musicRounds?.[i]?.[team.id];
-            const artistGrade: MusicFieldGrade = mr?.artistGrade ?? 'wrong';
-            const titleGrade: MusicFieldGrade = mr?.titleGrade ?? 'wrong';
-            musicRoundOutcomes.push({ artist: artistGrade, title: titleGrade });
-            if (artistGrade !== 'wrong') musicHitsCount++;
-            if (titleGrade !== 'wrong') musicHitsCount++;
-            const isSolved = (mr?.totalScore ?? 0) > 0;
+        if (isUnified) {
+          const items = room.items ?? [];
+          for (const itemIdx of completedQuestionIndices) {
+            const it = items[itemIdx];
+            if (!it || it.kind === 'intro') continue;
+            let isSolved = false;
+            if (it.kind === 'geo') {
+              const r = team.rounds[itemIdx];
+              isSolved = r?.status === 'solved';
+              const clues = r?.purchasedClues.length ?? 0;
+              totalCluesUsed += clues;
+              totalWrongGuesses += r?.wrongGuessIds.length ?? 0;
+              if (isSolved) {
+                solvedCluesUsed += clues;
+                solvedGeoRounds++;
+              }
+            } else if (it.kind === 'music') {
+              const mr = room.musicRounds?.[itemIdx]?.[team.id];
+              const artistGrade: MusicFieldGrade = mr?.artistGrade ?? 'wrong';
+              const titleGrade: MusicFieldGrade = mr?.titleGrade ?? 'wrong';
+              if (mode === 'music') {
+                musicRoundOutcomes.push({ artist: artistGrade, title: titleGrade });
+                if (artistGrade !== 'wrong') musicHitsCount++;
+                if (titleGrade !== 'wrong') musicHitsCount++;
+              }
+              isSolved = (mr?.totalScore ?? 0) > 0;
+            } else if (it.kind === 'confidence') {
+              const res = room.confidenceRounds?.[itemIdx]?.results?.find((x) => x.teamId === team.id);
+              isSolved = Boolean(res?.hit);
+            } else if (it.kind === 'portrait') {
+              const res = room.portraitRounds?.[itemIdx]?.results?.find((x) => x.teamId === team.id);
+              isSolved = Boolean(res?.correct);
+            } else if (it.kind === 'match') {
+              const res = room.matchRounds?.[itemIdx]?.results?.find((x) => x.teamId === team.id);
+              isSolved = (res?.correctCount ?? 0) > 0;
+            }
+
             roundOutcomes.push(isSolved ? 'solved' : 'missed');
             if (isSolved) {
               runningStreak++;
               if (runningStreak > bestStreak) bestStreak = runningStreak;
-              solvedRounds++;
             } else {
               runningStreak = 0;
             }
-          } else {
-            const r = team.rounds[i];
-            const isSolved = r?.status === 'solved';
-            roundOutcomes.push(isSolved ? 'solved' : 'missed');
-            const clues = r?.purchasedClues.length ?? 0;
-            totalCluesUsed += clues;
-            totalWrongGuesses += r?.wrongGuessIds.length ?? 0;
-            if (isSolved) {
-              runningStreak++;
-              if (runningStreak > bestStreak) bestStreak = runningStreak;
-              solvedCluesUsed += clues;
-              solvedRounds++;
+          }
+        } else {
+          for (let i = 0; i < completedCount; i++) {
+            if (mode === 'music') {
+              const mr = room.musicRounds?.[i]?.[team.id];
+              const artistGrade: MusicFieldGrade = mr?.artistGrade ?? 'wrong';
+              const titleGrade: MusicFieldGrade = mr?.titleGrade ?? 'wrong';
+              musicRoundOutcomes.push({ artist: artistGrade, title: titleGrade });
+              if (artistGrade !== 'wrong') musicHitsCount++;
+              if (titleGrade !== 'wrong') musicHitsCount++;
+              const isSolved = (mr?.totalScore ?? 0) > 0;
+              roundOutcomes.push(isSolved ? 'solved' : 'missed');
+              if (isSolved) {
+                runningStreak++;
+                if (runningStreak > bestStreak) bestStreak = runningStreak;
+              } else {
+                runningStreak = 0;
+              }
             } else {
-              runningStreak = 0;
+              const r = team.rounds[i];
+              const isSolved = r?.status === 'solved';
+              roundOutcomes.push(isSolved ? 'solved' : 'missed');
+              const clues = r?.purchasedClues.length ?? 0;
+              totalCluesUsed += clues;
+              totalWrongGuesses += r?.wrongGuessIds.length ?? 0;
+              if (isSolved) {
+                runningStreak++;
+                if (runningStreak > bestStreak) bestStreak = runningStreak;
+                solvedCluesUsed += clues;
+                solvedGeoRounds++;
+              } else {
+                runningStreak = 0;
+              }
             }
           }
         }
@@ -2968,20 +3186,20 @@ export class LiveRoomManager {
           totalWrongGuesses,
         };
 
-        if (mode === 'geo' && solvedRounds > 0) {
-          const avgClues = Math.round((solvedCluesUsed / solvedRounds) * 10) / 10;
+        if (solvedGeoRounds > 0) {
+          const avgClues = Math.round((solvedCluesUsed / solvedGeoRounds) * 10) / 10;
           if (
             !sharpestCandidate ||
             avgClues < sharpestCandidate.avgClues ||
             (avgClues === sharpestCandidate.avgClues &&
-              (solvedRounds > sharpestCandidate.solvedCount ||
-                (solvedRounds === sharpestCandidate.solvedCount && totalScore > sharpestCandidate.totalScore)))
+              (solvedGeoRounds > sharpestCandidate.solvedCount ||
+                (solvedGeoRounds === sharpestCandidate.solvedCount && totalScore > sharpestCandidate.totalScore)))
           ) {
             sharpestCandidate = {
               teamName: team.name,
               teamColor: team.color,
               avgClues,
-              solvedCount: solvedRounds,
+              solvedCount: solvedGeoRounds,
               totalScore,
             };
           }
@@ -2995,7 +3213,7 @@ export class LiveRoomManager {
           };
         }
 
-        if (mode === 'geo' && totalWrongGuesses >= 1 && (!mostGuessesCandidate || totalWrongGuesses > mostGuessesCandidate.wrongGuesses)) {
+        if (totalWrongGuesses >= 1 && (!mostGuessesCandidate || totalWrongGuesses > mostGuessesCandidate.wrongGuesses)) {
           mostGuessesCandidate = {
             teamName: team.name,
             teamColor: team.color,
@@ -3004,24 +3222,79 @@ export class LiveRoomManager {
         }
       }
 
-      const lastRoundFields =
-        mode === 'music'
-          ? showLastRound && musicAns
-            ? {
-                lastRoundScore: musicAns.totalScore,
-                lastRoundBaseScore: musicAns.baseScore,
-                lastRoundTimeBonus: musicAns.artistSpeedBonus + musicAns.titleSpeedBonus,
-                lastRoundSolved: musicAns.totalScore > 0,
+      let lastRoundFields: Partial<LiveTeamPublic> = {};
+      if (showLastRound) {
+        if (isUnified) {
+          const lastIdx =
+            currentItem && currentItem.kind !== 'intro'
+              ? room.roundIndex
+              : completedQuestionIndices[completedQuestionIndices.length - 1];
+          const lastItem = lastIdx !== undefined ? room.items?.[lastIdx] : undefined;
+          if (lastIdx !== undefined && lastItem) {
+            if (lastItem.kind === 'geo') {
+              const r = team.rounds[lastIdx];
+              if (r) {
+                lastRoundFields = {
+                  lastRoundScore: r.roundScore,
+                  lastRoundBaseScore: r.baseScore,
+                  lastRoundTimeBonus: r.timeBonus,
+                  lastRoundSolved: r.status === 'solved',
+                };
               }
-            : {}
-          : showLastRound && rec
-            ? {
-                lastRoundScore: rec.roundScore,
-                lastRoundBaseScore: rec.baseScore,
-                lastRoundTimeBonus: rec.timeBonus,
-                lastRoundSolved: rec.status === 'solved',
+            } else if (lastItem.kind === 'music') {
+              const ma = room.musicRounds?.[lastIdx]?.[team.id];
+              if (ma) {
+                lastRoundFields = {
+                  lastRoundScore: ma.totalScore,
+                  lastRoundBaseScore: ma.baseScore,
+                  lastRoundTimeBonus: ma.artistSpeedBonus + ma.titleSpeedBonus,
+                  lastRoundSolved: ma.totalScore > 0,
+                };
               }
-            : {};
+            } else if (lastItem.kind === 'confidence') {
+              const res = room.confidenceRounds?.[lastIdx]?.results?.find((x) => x.teamId === team.id);
+              if (res) {
+                lastRoundFields = {
+                  lastRoundScore: res.points,
+                  lastRoundSolved: Boolean(res.hit),
+                };
+              }
+            } else if (lastItem.kind === 'portrait') {
+              const res = room.portraitRounds?.[lastIdx]?.results?.find((x) => x.teamId === team.id);
+              if (res) {
+                lastRoundFields = {
+                  lastRoundScore: res.points,
+                  lastRoundSolved: res.correct,
+                };
+              }
+            } else if (lastItem.kind === 'match') {
+              const res = room.matchRounds?.[lastIdx]?.results?.find((x) => x.teamId === team.id);
+              if (res) {
+                lastRoundFields = {
+                  lastRoundScore: res.points,
+                  lastRoundSolved: res.correctCount > 0,
+                };
+              }
+            }
+          }
+        } else if (mode === 'music') {
+          if (musicAns) {
+            lastRoundFields = {
+              lastRoundScore: musicAns.totalScore,
+              lastRoundBaseScore: musicAns.baseScore,
+              lastRoundTimeBonus: musicAns.artistSpeedBonus + musicAns.titleSpeedBonus,
+              lastRoundSolved: musicAns.totalScore > 0,
+            };
+          }
+        } else if (rec) {
+          lastRoundFields = {
+            lastRoundScore: rec.roundScore,
+            lastRoundBaseScore: rec.baseScore,
+            lastRoundTimeBonus: rec.timeBonus,
+            lastRoundSolved: rec.status === 'solved',
+          };
+        }
+      }
 
       return {
         id: team.id,
@@ -3065,6 +3338,7 @@ export class LiveRoomManager {
             currentItemKind: currentItem?.kind ?? null,
             questionNumber,
             totalQuestions,
+            hasMoreQuestions,
             playedItemIds: (room.playedItemIndices ?? [])
               .map((idx) => room.items?.[idx]?.id)
               .filter((x): x is string => Boolean(x)),
@@ -3072,6 +3346,7 @@ export class LiveRoomManager {
         : {
             questionNumber,
             totalQuestions,
+            hasMoreQuestions,
           }),
       ...(room.announcement ? { announcement: room.announcement } : {}),
       teams,
@@ -3246,7 +3521,7 @@ export class LiveRoomManager {
       role === 'screen' &&
       (room.phase === 'question' || room.phase === 'reveal' || room.phase === 'music_part1' || room.phase === 'music_part2')
     ) {
-      if (mode === 'geo' && room.phase === 'question') {
+      if (room.phase === 'question') {
         const ghosts: LiveScreenGhost[] = [];
         for (const team of room.teams) {
           const rec = team.rounds[room.roundIndex];
@@ -3278,7 +3553,7 @@ export class LiveRoomManager {
     }
 
     if (role === 'host') {
-      if (mode === 'geo') {
+      if (!isUnified && mode === 'geo') {
         snapshot.hostPersonIds = [...room.personIds];
         if (room.queuedMusicTracks && room.queuedMusicTracks.length > 0) {
           snapshot.hostQueuedMusicTracks = [...room.queuedMusicTracks];
@@ -3312,21 +3587,42 @@ export class LiveRoomManager {
       const rankedSelf = ranked.find((r) => r.team.id === selfTeam.id);
       const currentRec = selfTeam.rounds[room.roundIndex] ?? createEmptyRoundRecord();
       const history: LiveSelfRoundHistoryEntry[] = [];
-      const maxRound = room.phase === 'lobby' ? -1 : room.roundIndex;
-      for (let i = 0; i <= maxRound; i++) {
-        const r = selfTeam.rounds[i];
-        const pid = room.personIds[i];
-        if (!r || !pid) continue;
-        if (i === room.roundIndex && room.phase === 'question' && r.status === 'thinking') continue;
-        history.push({
-          roundIndex: i,
-          personId: pid,
-          status: r.status,
-          baseScore: r.baseScore,
-          timeBonus: r.timeBonus,
-          roundScore: r.roundScore,
-          solveMs: r.solveMs,
-        });
+      if (isUnified) {
+        const items = room.items ?? [];
+        const playedSet = new Set(room.playedItemIndices ?? []);
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i]!;
+          if (it.kind !== 'geo' || !playedSet.has(i) || skippedSet.has(i)) continue;
+          const r = selfTeam.rounds[i];
+          if (!r) continue;
+          if (i === room.roundIndex && room.phase === 'question' && r.status === 'thinking') continue;
+          history.push({
+            roundIndex: i,
+            personId: it.personId,
+            status: r.status,
+            baseScore: r.baseScore,
+            timeBonus: r.timeBonus,
+            roundScore: r.roundScore,
+            solveMs: r.solveMs,
+          });
+        }
+      } else {
+        const maxRound = room.phase === 'lobby' ? -1 : room.roundIndex;
+        for (let i = 0; i <= maxRound; i++) {
+          const r = selfTeam.rounds[i];
+          const pid = room.personIds[i];
+          if (!r || !pid) continue;
+          if (i === room.roundIndex && room.phase === 'question' && r.status === 'thinking') continue;
+          history.push({
+            roundIndex: i,
+            personId: pid,
+            status: r.status,
+            baseScore: r.baseScore,
+            timeBonus: r.timeBonus,
+            roundScore: r.roundScore,
+            solveMs: r.solveMs,
+          });
+        }
       }
 
       snapshot.selfTeam = {
@@ -3381,7 +3677,7 @@ export class LiveRoomManager {
         snapshot.musicCurrentTrack = null;
       }
 
-      if (role === 'host') {
+      if (role === 'host' && !isUnified) {
         snapshot.musicHostTracks = tracks.map((tr, idx) => ({
           id: tr.id,
           index: idx,
@@ -3460,9 +3756,9 @@ export class LiveRoomManager {
 
     if (showSummaryStats && isUnified) {
       const items = room.items ?? [];
-      const order = room.completedOrder ?? [];
       const unifiedRoundHistory: LiveUnifiedRoundHistoryEntry[] = [];
       let roundNum = 0;
+      let fastestSolve: LiveHighlightStats['fastestSolve'];
 
       const cumulativeByTeam = new Map<string, number>();
       for (const t of room.teams) cumulativeByTeam.set(t.id, room.carryOverScores?.[t.id] ?? 0);
@@ -3471,7 +3767,7 @@ export class LiveRoomManager {
       const roundNumbers = [0];
       let maxPoints = 1;
 
-      for (const itemIdx of order) {
+      for (const itemIdx of completedQuestionIndices) {
         const it = items[itemIdx];
         if (!it || it.kind === 'intro') continue;
         roundNum += 1;
@@ -3480,6 +3776,9 @@ export class LiveRoomManager {
         let topTeamName: string | undefined;
         let topTeamColor: string | undefined;
         let topScore: number | undefined;
+        let fastestTeamName: string | undefined;
+        let fastestTeamColor: string | undefined;
+        let fastestSolveMs: number | undefined;
         let answerSummary = '';
 
         for (const t of room.teams) {
@@ -3490,6 +3789,11 @@ export class LiveRoomManager {
             if (r?.status === 'solved') {
               pts = r.roundScore;
               solved = true;
+              if (r.solveMs !== null && (fastestSolveMs === undefined || r.solveMs < fastestSolveMs)) {
+                fastestSolveMs = r.solveMs;
+                fastestTeamName = t.name;
+                fastestTeamColor = t.color;
+              }
             }
             answerSummary = it.personId;
           } else if (it.kind === 'music') {
@@ -3537,6 +3841,22 @@ export class LiveRoomManager {
           if (nextTotal > maxPoints) maxPoints = nextTotal;
         }
 
+        if (
+          it.kind === 'geo' &&
+          fastestSolveMs !== undefined &&
+          fastestTeamName &&
+          fastestTeamColor &&
+          (!fastestSolve || fastestSolveMs < fastestSolve.solveMs)
+        ) {
+          fastestSolve = {
+            teamName: fastestTeamName,
+            teamColor: fastestTeamColor,
+            solveMs: fastestSolveMs,
+            roundIndex: roundNum - 1,
+            personId: it.personId,
+          };
+        }
+
         unifiedRoundHistory.push({
           roundNumber: roundNum,
           itemIndex: itemIdx,
@@ -3544,6 +3864,14 @@ export class LiveRoomManager {
           kind: it.kind,
           title: getQuizItemLabel(it),
           answerSummary,
+          ...(it.kind === 'geo' ? { personId: it.personId } : {}),
+          ...(fastestSolveMs !== undefined
+            ? {
+                fastestTeamName,
+                fastestTeamColor,
+                fastestSolveMs,
+              }
+            : {}),
           ...(topTeamName ? { topTeamName, topTeamColor, topScore } : {}),
           solvedCount,
           totalTeams: room.teams.length,
@@ -3561,9 +3889,21 @@ export class LiveRoomManager {
         })),
         maxPoints,
       };
-    }
 
-    if (showSummaryStats && mode === 'music') {
+      const highlights: LiveHighlightStats = {};
+      if (fastestSolve) highlights.fastestSolve = fastestSolve;
+      if (sharpestCandidate) {
+        highlights.sharpestTeam = {
+          teamName: sharpestCandidate.teamName,
+          teamColor: sharpestCandidate.teamColor,
+          avgClues: sharpestCandidate.avgClues,
+          solvedCount: sharpestCandidate.solvedCount,
+        };
+      }
+      if (bestStreakCandidate) highlights.bestStreakTeam = bestStreakCandidate;
+      if (mostGuessesCandidate) highlights.mostGuessesTeam = mostGuessesCandidate;
+      snapshot.highlights = highlights;
+    } else if (showSummaryStats && mode === 'music') {
       const musicRoundHistory: MusicRoundHistorySummary[] = tracks
         .slice(0, completedCount)
         .map((track, idx) => {
