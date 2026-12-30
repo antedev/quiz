@@ -65,6 +65,7 @@ import { IntroTeamPanel } from './IntroTeamPanel.tsx';
 import { ConfidenceTeamPanel } from './ConfidenceTeamPanel.tsx';
 import { PortraitTeamPanel } from './PortraitTeamPanel.tsx';
 import { MatchTeamPanel } from './MatchTeamPanel.tsx';
+import { TrueFalseTeamPanel } from './TrueFalseTeamPanel.tsx';
 
 interface LiveTeamViewProps {
   code: string;
@@ -462,7 +463,9 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
               <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
                 {publicInfo.mode === 'music'
                   ? `🎵 ${publicInfo.totalRounds} ${isSv ? 'låtar · Intro + Refräng' : 'tracks · Intro + Chorus'}`
-                  : `${publicInfo.totalRounds} ${isSv ? 'frågor' : 'rounds'} · ${publicInfo.roundDurationSeconds}s / ${isSv ? 'fråga' : 'round'}`}
+                  : publicInfo.mode === 'mixed'
+                    ? `📚 ${publicInfo.totalRounds} ${isSv ? 'frågor' : 'questions'}`
+                    : `${publicInfo.totalRounds} ${isSv ? 'frågor' : 'rounds'} · ${publicInfo.roundDurationSeconds}s / ${isSv ? 'fråga' : 'round'}`}
               </div>
             </div>
 
@@ -972,11 +975,29 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
       </div>
     );
   }
+  if (snapshot.phase === 'true_false' && snapshot.activeTrueFalseRound && session) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
+        {teamHeader}
+        {announcementStrip}
+        {leaveConfirmModal}
+        {actionToastBanner}
+        <TrueFalseTeamPanel
+          snapshot={snapshot}
+          teamToken={session.teamToken}
+          isSv={isSv}
+          clockOffsetMs={clockOffsetMs}
+          onSnapshotUpdate={setSnapshot}
+        />
+      </div>
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // LOBBY
   // ---------------------------------------------------------------------------
   if (snapshot.phase === 'lobby') {
+    const isMixed = snapshot.mode === 'mixed';
     return (
       <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
         {teamHeader}
@@ -984,10 +1005,10 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
         {actionToastBanner}
         <main style={{ flex: 1, padding: '20px 16px', maxWidth: '520px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px', justifyContent: 'center' }}>
           <div style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '18px', padding: '22px', textAlign: 'center', boxShadow: 'var(--shadow-md)' }}>
-            <div style={{ fontSize: '2.2rem', marginBottom: '6px' }}>🧭</div>
+            <div style={{ fontSize: '2.2rem', marginBottom: '6px' }}>{isMixed ? '✨' : '🧭'}</div>
             <h1 className="serif-font" style={{ margin: '0 0 6px', fontSize: '1.35rem' }}>{snapshot.name}</h1>
             <p style={{ margin: '0 0 14px', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-              {isSv ? 'Ni är inne! Väntar på att quizmastern startar fråga 1...' : 'You are in! Waiting for host to start round 1...'}
+              {isSv ? 'Ni är inne! Väntar på att quizmastern startar...' : 'You are in! Waiting for host to start...'}
             </p>
             <div style={{ display: 'inline-block', padding: '6px 14px', borderRadius: '10px', background: '#faf6ed', border: '1px solid var(--border-color)', fontSize: '0.82rem', fontWeight: 700 }}>
               🔑 {isSv ? 'Er lag-PIN:' : 'Your Team PIN:'}{' '}
@@ -1010,32 +1031,57 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
             }}
           >
             <div style={{ fontWeight: 900, fontSize: '0.76rem', color: 'var(--accent-blue)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              📜 {isSv ? 'Så funkar poängen' : 'How Scoring Works'}
+              📜 {isMixed ? (isSv ? 'Så funkar spelet' : 'How It Works') : (isSv ? 'Så funkar poängen' : 'How Scoring Works')}
             </div>
-            <div>
-              🗺️{' '}
-              {isSv ? (
-                <>Kartan visar <strong>födelseort & år → dödsort & år</strong>. Nu levande får Profil gratis.</>
-              ) : (
-                <>The map shows <strong>birthplace & year → deathplace & year</strong>. Living figures get Profile free.</>
-              )}
-            </div>
-            <div>
-              🔍{' '}
-              {isSv ? (
-                <>Ledtrådar kostar <strong>−{LIVE_CLUE_COSTS.profile} till −{LIVE_CLUE_COSTS.portrait} p</strong>. Fel gissning ger <strong>−{LIVE_WRONG_GUESS_PENALTY} p</strong> men visar spår och spöknål.</>
-              ) : (
-                <>Clues cost <strong>−{LIVE_CLUE_COSTS.profile} to −{LIVE_CLUE_COSTS.portrait} pts</strong>. Wrong guess costs <strong>−{LIVE_WRONG_GUESS_PENALTY} pts</strong> and reveals trail clues.</>
-              )}
-            </div>
-            <div>
-              ⚡{' '}
-              {isSv ? (
-                <>Inga poäng tappas per sekund! Första laget som gissar rätt får <strong>+{FIRST_SOLVE_BONUS} p</strong> i bonus.</>
-              ) : (
-                <>No per-second drain! First team to solve gets a <strong>+{FIRST_SOLVE_BONUS} pt</strong> bonus.</>
-              )}
-            </div>
+            {isMixed ? (
+              <>
+                <div>
+                  📱{' '}
+                  {isSv
+                    ? 'Svara direkt i mobilen när en fråga startar — ni kan vanligtvis ändra svar tills quizmastern låser.'
+                    : 'Submit your answers directly on your phone — you can usually switch until answers lock.'}
+                </div>
+                <div>
+                  📺{' '}
+                  {isSv
+                    ? 'Titta på storskärmen för regler inför varje rond, ledtrådar och avslöjanden!'
+                    : 'Watch the big screen for rules before each round, clues, and reveals!'}
+                </div>
+                <div>
+                  🏆{' '}
+                  {isSv
+                    ? 'Alla ronder samlas i en gemensam poängtabell.'
+                    : 'All rounds combine into one shared leaderboard.'}
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  🗺️{' '}
+                  {isSv ? (
+                    <>Kartan visar <strong>födelseort & år → dödsort & år</strong>. Nu levande får Profil gratis.</>
+                  ) : (
+                    <>The map shows <strong>birthplace & year → deathplace & year</strong>. Living figures get Profile free.</>
+                  )}
+                </div>
+                <div>
+                  🔍{' '}
+                  {isSv ? (
+                    <>Ledtrådar kostar <strong>−{LIVE_CLUE_COSTS.profile} till −{LIVE_CLUE_COSTS.portrait} p</strong>. Fel gissning ger <strong>−{LIVE_WRONG_GUESS_PENALTY} p</strong> men visar spår och spöknål.</>
+                  ) : (
+                    <>Clues cost <strong>−{LIVE_CLUE_COSTS.profile} to −{LIVE_CLUE_COSTS.portrait} pts</strong>. Wrong guess costs <strong>−{LIVE_WRONG_GUESS_PENALTY} pts</strong> and reveals trail clues.</>
+                  )}
+                </div>
+                <div>
+                  ⚡{' '}
+                  {isSv ? (
+                    <>Inga poäng tappas per sekund! Första laget som gissar rätt får <strong>+{FIRST_SOLVE_BONUS} p</strong> i bonus.</>
+                  ) : (
+                    <>No per-second drain! First team to solve gets a <strong>+{FIRST_SOLVE_BONUS} pt</strong> bonus.</>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           <div style={{ background: '#fff', border: '1px solid var(--border-color)', borderRadius: '16px', padding: '14px' }}>

@@ -13,8 +13,13 @@ import {
 import { loc, type Lang, type Person } from '../../types/person.ts';
 import {
   DEFAULT_PORTRAIT_STEP_SECONDS,
+  DEFAULT_TRUE_FALSE_POINTS,
+  DEFAULT_TRUE_FALSE_SECONDS,
+  MAX_TRUE_FALSE_POINTS,
+  MIN_TRUE_FALSE_POINTS,
   buildDefaultIntro,
   type IntroTarget,
+  type TrueFalseStyle,
 } from '../../../shared/partyMechanics.ts';
 import {
   getQuizItemKindLabel,
@@ -55,9 +60,10 @@ const KIND_ICONS: Record<LiveItemKind, string> = {
   confidence: '🎯',
   portrait: '🖼️',
   match: '🔗',
+  true_false: '⚖️',
 };
 
-function makeEmptyItem(kind: LiveItemKind, lang: Lang): LiveQuizItem {
+function makeEmptyItem(kind: LiveItemKind, lang: Lang, existingItems: LiveQuizItem[] = []): LiveQuizItem {
   const id = `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
   if (kind === 'intro') {
     const def = buildDefaultIntro('custom', lang);
@@ -83,6 +89,22 @@ function makeEmptyItem(kind: LiveItemKind, lang: Lang): LiveQuizItem {
       clues: ['', '', ''],
       summary: '',
       stepDurationSec: DEFAULT_PORTRAIT_STEP_SECONDS,
+    };
+  }
+  if (kind === 'true_false') {
+    const prevTf = [...existingItems]
+      .reverse()
+      .find((it): it is Extract<LiveQuizItem, { kind: 'true_false' }> => it.kind === 'true_false');
+    return {
+      id,
+      kind: 'true_false',
+      statement: '',
+      style: 'statement',
+      attribution: '',
+      answer: true,
+      explanation: '',
+      points: prevTf?.points ?? DEFAULT_TRUE_FALSE_POINTS,
+      timeLimitSec: prevTf !== undefined ? prevTf.timeLimitSec : DEFAULT_TRUE_FALSE_SECONDS,
     };
   }
   return {
@@ -341,6 +363,28 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                 {p.totalQuestions} {isSv ? 'frågor' : 'questions'}
                 {p.subtitle ? ` · ${p.subtitle}` : ''}
               </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '2px' }}>
+                {(['true_false', 'confidence', 'portrait', 'match', 'music', 'geo'] as LiveItemKind[]).map((k) => {
+                  const cnt = p.countsByKind[k];
+                  if (!cnt) return null;
+                  return (
+                    <span
+                      key={k}
+                      title={`${getQuizItemKindLabel(k, lang)}: ${cnt}`}
+                      style={{
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        padding: '1px 6px',
+                        borderRadius: '999px',
+                        background: '#e2e8f0',
+                        color: '#334155',
+                      }}
+                    >
+                      {KIND_ICONS[k]} {cnt}
+                    </span>
+                  );
+                })}
+              </div>
             </button>
           ))}
         </div>
@@ -474,12 +518,12 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
           {isSv ? 'Infoga startsidor inför varje frågetyp' : 'Insert section intros'}
         </button>
 
-        {(['intro', 'confidence', 'portrait', 'match', 'music', 'geo'] as LiveItemKind[]).map((kind) => (
+        {(['intro', 'true_false', 'confidence', 'portrait', 'match', 'music', 'geo'] as LiveItemKind[]).map((kind) => (
           <button
             key={kind}
             type="button"
             onClick={() => {
-              const next = makeEmptyItem(kind, lang);
+              const next = makeEmptyItem(kind, lang, items);
               setItems((prev) => [...prev, next]);
               setExpandedId(next.id);
             }}
@@ -545,6 +589,9 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                     <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>
                       {getQuizItemKindLabel(item.kind, lang)}
                       {item.kind === 'intro' ? ` · ${item.introFor}` : ''}
+                      {item.kind === 'true_false'
+                        ? ` · ${item.answer ? (isSv ? '✓ Sant' : '✓ True') : (isSv ? '✗ Falskt' : '✗ False')} · ${item.points ?? DEFAULT_TRUE_FALSE_POINTS} p${item.timeLimitSec === null ? (isSv ? ' · Ingen timer' : ' · No timer') : ` · ${item.timeLimitSec ?? DEFAULT_TRUE_FALSE_SECONDS} s`}`
+                        : ''}
                     </div>
                   </button>
 
@@ -579,6 +626,7 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                             <option value="confidence">Intervallgissning</option>
                             <option value="portrait">Vem är det?</option>
                             <option value="match">Para ihop</option>
+                            <option value="true_false">{isSv ? 'Sant eller falskt' : 'True or False'}</option>
                             <option value="custom">{isSv ? 'Egen sektion' : 'Custom section'}</option>
                           </select>
                           <input
@@ -610,6 +658,151 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                           placeholder="Regelpunkter (en per rad)"
                           style={inputStyle}
                         />
+                      </>
+                    )}
+
+                    {item.kind === 'true_false' && (
+                      <>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '9px' }}>
+                            {(['statement', 'quote'] as TrueFalseStyle[]).map((st) => {
+                              const active = (item.style ?? 'statement') === st;
+                              return (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  onClick={() => updateItem(idx, { ...item, style: st })}
+                                  style={{
+                                    padding: '6px 8px',
+                                    borderRadius: '7px',
+                                    border: 'none',
+                                    background: active ? '#fff' : 'transparent',
+                                    color: active ? '#0f172a' : '#64748b',
+                                    fontWeight: active ? 800 : 600,
+                                    fontSize: '0.78rem',
+                                    boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {st === 'statement'
+                                    ? isSv ? 'Påstående' : 'Statement'
+                                    : isSv ? '❝ Citat' : '❝ Quote'}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+                            <button
+                              type="button"
+                              onClick={() => updateItem(idx, { ...item, answer: true })}
+                              style={{
+                                padding: '6px 10px',
+                                borderRadius: '9px',
+                                border: `1.5px solid ${item.answer ? '#16a34a' : '#cbd5e1'}`,
+                                background: item.answer ? '#dcfce7' : '#fff',
+                                color: item.answer ? '#166534' : '#475569',
+                                fontWeight: 800,
+                                fontSize: '0.8rem',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              ✓ {isSv ? 'Sant' : 'True'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateItem(idx, { ...item, answer: false })}
+                              style={{
+                                padding: '6px 10px',
+                                borderRadius: '9px',
+                                border: `1.5px solid ${!item.answer ? '#dc2626' : '#cbd5e1'}`,
+                                background: !item.answer ? '#fee2e2' : '#fff',
+                                color: !item.answer ? '#991b1b' : '#475569',
+                                fontWeight: 800,
+                                fontSize: '0.8rem',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              ✗ {isSv ? 'Falskt' : 'False'}
+                            </button>
+                          </div>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={item.statement}
+                          onChange={(e) => updateItem(idx, { ...item, statement: e.target.value })}
+                          placeholder={
+                            item.style === 'quote'
+                              ? isSv ? 'Skriv citatet här...' : 'Enter the quote...'
+                              : isSv ? 'Skriv påståendet här...' : 'Enter the statement...'
+                          }
+                          style={inputStyle}
+                        />
+
+                        <input
+                          type="text"
+                          value={item.attribution ?? ''}
+                          onChange={(e) => updateItem(idx, { ...item, attribution: e.target.value })}
+                          placeholder={
+                            item.style === 'quote'
+                              ? isSv ? 'Vem tillskrivs citatet? (valfritt, t.ex. Albert Einstein)' : 'Attribution (optional)'
+                              : isSv ? 'Kategori / källa (valfritt, t.ex. Geografi)' : 'Category / source (optional)'
+                          }
+                          style={inputStyle}
+                        />
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '110px 140px 1fr', gap: '6px', alignItems: 'end' }}>
+                          <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.7rem', fontWeight: 800, color: '#475569' }}>
+                            <span>{isSv ? 'Poäng' : 'Points'}</span>
+                            <input
+                              type="number"
+                              min={MIN_TRUE_FALSE_POINTS}
+                              max={MAX_TRUE_FALSE_POINTS}
+                              value={item.points ?? DEFAULT_TRUE_FALSE_POINTS}
+                              onChange={(e) => {
+                                const n = Number(e.target.value);
+                                updateItem(idx, {
+                                  ...item,
+                                  points: Number.isFinite(n)
+                                    ? Math.min(MAX_TRUE_FALSE_POINTS, Math.max(MIN_TRUE_FALSE_POINTS, Math.round(n)))
+                                    : DEFAULT_TRUE_FALSE_POINTS,
+                                });
+                              }}
+                              placeholder={isSv ? 'Poäng' : 'Points'}
+                              style={inputStyle}
+                            />
+                          </label>
+                          <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.7rem', fontWeight: 800, color: '#475569' }}>
+                            <span>{isSv ? 'Tid (s, tom = ingen)' : 'Time (s, empty = none)'}</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={300}
+                              value={item.timeLimitSec === null ? '' : (item.timeLimitSec ?? DEFAULT_TRUE_FALSE_SECONDS)}
+                              onChange={(e) => {
+                                const raw = e.target.value.trim();
+                                if (!raw || Number(raw) <= 0) {
+                                  updateItem(idx, { ...item, timeLimitSec: null });
+                                } else {
+                                  updateItem(idx, { ...item, timeLimitSec: Math.min(300, Math.max(5, Math.round(Number(raw)))) });
+                                }
+                              }}
+                              placeholder={isSv ? 'Ingen timer' : 'No timer'}
+                              style={inputStyle}
+                            />
+                          </label>
+                          <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.7rem', fontWeight: 800, color: '#475569' }}>
+                            <span>{isSv ? 'Förklaring vid facit (valfritt)' : 'Explanation on reveal (optional)'}</span>
+                            <input
+                              type="text"
+                              value={item.explanation ?? ''}
+                              onChange={(e) => updateItem(idx, { ...item, explanation: e.target.value })}
+                              placeholder={isSv ? 'Kort fakta som visas vid facit...' : 'Short fact shown on reveal...'}
+                              style={inputStyle}
+                            />
+                          </label>
+                        </div>
                       </>
                     )}
 

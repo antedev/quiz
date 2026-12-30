@@ -3,13 +3,21 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   computeConfidenceInterval,
+  getTrueFalseRevealTimings,
   isConfidenceHit,
   isPortraitGuessCorrect,
   scoreConfidenceGuess,
   scoreMatchMapping,
+  scoreTrueFalseChoice,
   buildDefaultIntro,
 } from '../../../shared/partyMechanics.ts';
-import { insertSectionIntros, type LiveQuizItem } from '../../../shared/quizPack.ts';
+import {
+  getQuizItemKindLabel,
+  getQuizItemLabel,
+  insertSectionIntros,
+  validateQuizItems,
+  type LiveQuizItem,
+} from '../../../shared/quizPack.ts';
 import { QuizStore } from '../../../server/db.ts';
 import { createApiHandler } from '../../../server/index.ts';
 import { LiveRoomManager } from '../../../server/liveRooms.ts';
@@ -103,20 +111,73 @@ describe('shared partyMechanics (20p integer scale)', () => {
   it('builds default intros and auto-inserts section intros cleanly', () => {
     const def = buildDefaultIntro('portrait', 'sv');
     expect(def.eyebrow).toContain('VEM ÄR DET');
+    const tfDef = buildDefaultIntro('true_false', 'sv');
+    expect(tfDef.eyebrow).toContain('SANT ELLER FALSKT');
+    expect(getQuizItemKindLabel('true_false', 'sv')).toBe('Sant eller falskt');
+    expect(getQuizItemKindLabel('true_false', 'en')).toBe('True or False');
+
     const items: LiveQuizItem[] = [
+      { id: 'tf1', kind: 'true_false', statement: 'En bläckfisk har tre hjärtan.', answer: true },
+      { id: 'tf2', kind: 'true_false', style: 'quote', statement: 'Låt dem äta bakelser!', attribution: 'Marie Antoinette', answer: false },
       { id: 'c1', kind: 'confidence', prompt: 'Q1', unit: 'st', answer: 10 },
       { id: 'c2', kind: 'confidence', prompt: 'Q2', unit: 'st', answer: 20 },
       { id: 'g1', kind: 'geo', personId: 'Q937' },
     ];
+    expect(getQuizItemLabel(items[1]!)).toBe('“Låt dem äta bakelser!”');
     const withIntros = insertSectionIntros(items, 'Testkväll', 'sv');
     expect(withIntros.map((i) => i.kind)).toEqual([
       'intro',
+      'intro',
+      'true_false',
+      'true_false',
       'intro',
       'confidence',
       'confidence',
       'intro',
       'geo',
     ]);
+  });
+
+  it('scores and validates True/False items cleanly', () => {
+    expect(scoreTrueFalseChoice(true, true)).toEqual({ correct: true, points: 10 });
+    expect(scoreTrueFalseChoice(false, true)).toEqual({ correct: false, points: 0 });
+    expect(scoreTrueFalseChoice(false, false, 15)).toEqual({ correct: true, points: 15 });
+    expect(getTrueFalseRevealTimings(false).scorePopMs).toBeGreaterThan(getTrueFalseRevealTimings(true).scorePopMs);
+
+    const okRes = validateQuizItems([
+      {
+        id: 'tf-quote',
+        kind: 'true_false',
+        style: 'quote',
+        statement: 'Citat på\ntvå rader',
+        attribution: 'Okänd',
+        answer: false,
+        explanation: 'Förklaring',
+        points: 15,
+        timeLimitSec: null,
+      },
+    ]);
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.value[0]).toMatchObject({
+        id: 'tf-quote',
+        kind: 'true_false',
+        style: 'quote',
+        statement: 'Citat på\ntvå rader',
+        attribution: 'Okänd',
+        answer: false,
+        explanation: 'Förklaring',
+        points: 15,
+        timeLimitSec: null,
+      });
+    }
+
+    expect(
+      validateQuizItems([{ id: 'bad1', kind: 'true_false', statement: '', answer: true }]).ok
+    ).toBe(false);
+    expect(
+      validateQuizItems([{ id: 'bad2', kind: 'true_false', statement: 'Test', answer: 'yes' }]).ok
+    ).toBe(false);
   });
 });
 
@@ -305,6 +366,129 @@ describe('LiveRoomManager unified mechanics ("Vem är det?", Confidence, Match, 
       store.close();
     }
   });
+
+  it('runs full True/False lifecycle with pause/add_time, spoiler-free 2-step reveal, and unified standings', () => {
+    const store = new QuizStore(':memory:');
+    let fakeNow = 1_700_000_000_000;
+    const manager = new LiveRoomManager(store, { now: () => fakeNow });
+    try {
+      const room = manager.createRoom({
+        name: 'Sant eller falskt-kväll',
+        items: [
+          {
+            id: 'tf1',
+            kind: 'true_false',
+            style: 'statement',
+            attribution: 'Naturvetenskap',
+            statement: 'En bläckfisk har tre hjärtan.',
+            answer: true,
+            explanation: 'Två till gälarna, ett till kroppen.',
+            points: 10,
+            timeLimitSec: 20,
+          },
+          {
+            id: 'tf2',
+            kind: 'true_false',
+            style: 'quote',
+            attribution: 'Marie Antoinette',
+            statement: 'Låt dem äta bakelser!',
+            answer: false,
+            explanation: 'Inga belägg för att hon sa det.',
+            points: 15,
+            timeLimitSec: null,
+          },
+        ],
+      });
+
+      const t1 = manager.joinTeam(room.code, 'Lag Alfa');
+      const t2 = manager.joinTeam(room.code, 'Lag Beta');
+
+      const started = manager.hostAction(room.code, room.hostToken, { action: 'start' });
+      expect(started.phase).toBe('true_false');
+      expect(started.questionNumber).toBe(1);
+      expect(started.totalQuestions).toBe(2);
+
+      // Screen and team must NOT see the answer while active
+      const screenActive = manager.getSnapshot(room.code, 'screen');
+      expect(screenActive.activeTrueFalseRound?.answer).toBeUndefined();
+      expect(screenActive.activeTrueFalseRound?.results).toBeUndefined();
+
+      // Teams submit and can switch before lock
+      manager.submitTrueFalseAnswer(room.code, t1.teamToken, false);
+      manager.submitTrueFalseAnswer(room.code, t1.teamToken, true);
+      manager.submitTrueFalseAnswer(room.code, t2.teamToken, false);
+
+      // Pause blocks submissions; resume + add_time works
+      fakeNow += 5_000;
+      const paused = manager.hostAction(room.code, room.hostToken, { action: 'pause' });
+      expect(paused.activeTrueFalseRound?.pausedRemainingMs).toBe(15_000);
+      expect(() => manager.submitTrueFalseAnswer(room.code, t2.teamToken, true)).toThrow(/pausat/);
+
+      const plus = manager.hostAction(room.code, room.hostToken, { action: 'add_time', seconds: 10 });
+      expect(plus.activeTrueFalseRound?.pausedRemainingMs).toBe(25_000);
+
+      const resumed = manager.hostAction(room.code, room.hostToken, { action: 'resume' });
+      expect(resumed.activeTrueFalseRound?.pausedRemainingMs).toBeNull();
+      expect(resumed.activeTrueFalseRound?.endsAt).toBe(fakeNow + 25_000);
+
+      // Timer expiry locks already-submitted teams
+      fakeNow += 26_000;
+      expect(() => manager.submitTrueFalseAnswer(room.code, t2.teamToken, true)).toThrow(/Tiden har gått ut/);
+
+      // Step 1: Show team answers -> screen sees choices, NOT answer, 0 points awarded yet
+      manager.hostAction(room.code, room.hostToken, { action: 'reveal_true_false_answers' });
+      const screenAnswers = manager.getSnapshot(room.code, 'screen');
+      expect(screenAnswers.activeTrueFalseRound?.status).toBe('answers_revealed');
+      expect(screenAnswers.activeTrueFalseRound?.answer).toBeUndefined();
+      expect(screenAnswers.activeTrueFalseRound?.results).toHaveLength(2);
+      expect(screenAnswers.activeTrueFalseRound?.results?.[0]?.correct).toBeUndefined();
+      expect(screenAnswers.teams.every((t) => t.totalScore === 0)).toBe(true);
+
+      // Step 2: Reveal answer -> scored once (replay stays idempotent)
+      manager.hostAction(room.code, room.hostToken, { action: 'reveal_true_false_round' });
+      const afterReveal = manager.hostAction(room.code, room.hostToken, { action: 'reveal_true_false_round' });
+      expect(afterReveal.activeTrueFalseRound?.answer).toBe(true);
+      expect(afterReveal.teams.find((t) => t.id === t1.teamId)?.totalScore).toBe(10);
+      expect(afterReveal.teams.find((t) => t.id === t2.teamId)?.totalScore).toBe(0);
+
+      // Standings after Q1
+      const lb = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+      expect(lb.phase).toBe('leaderboard');
+      expect(lb.unifiedRoundHistory).toHaveLength(1);
+      expect(lb.unifiedRoundHistory?.[0]).toMatchObject({
+        kind: 'true_false',
+        answerSummary: 'Sant',
+        solvedCount: 1,
+        totalTeams: 2,
+      });
+      expect(lb.teams.find((t) => t.id === t1.teamId)?.roundOutcomes).toEqual(['solved']);
+      expect(lb.teams.find((t) => t.id === t2.teamId)?.roundOutcomes).toEqual(['missed']);
+
+      // Q2 (quote, no timer, 15p) -> lock -> direct reveal -> finish
+      const q2 = manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+      expect(q2.phase).toBe('true_false');
+      expect(q2.activeTrueFalseRound?.style).toBe('quote');
+      expect(q2.activeTrueFalseRound?.endsAt).toBeNull();
+
+      manager.submitTrueFalseAnswer(room.code, t1.teamToken, false);
+      manager.submitTrueFalseAnswer(room.code, t2.teamToken, false);
+      manager.hostAction(room.code, room.hostToken, { action: 'lock_true_false_round' });
+      expect(() => manager.submitTrueFalseAnswer(room.code, t1.teamToken, true)).toThrow(/låsta/);
+
+      const afterQ2 = manager.hostAction(room.code, room.hostToken, { action: 'reveal_true_false_round' });
+      expect(afterQ2.teams.find((t) => t.id === t1.teamId)?.totalScore).toBe(25);
+      expect(afterQ2.teams.find((t) => t.id === t2.teamId)?.totalScore).toBe(15);
+
+      const finished = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+      expect(finished.phase).toBe('finished');
+      expect(finished.unifiedRoundHistory).toHaveLength(2);
+      expect(finished.unifiedRoundHistory?.[1]?.answerSummary).toBe('Falskt');
+      expect(finished.progression?.roundNumbers).toEqual([0, 1, 2]);
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
 });
 
 describe('Question Pack API (/api/packs) & concurrent multi-room isolation', () => {
@@ -322,6 +506,8 @@ describe('Question Pack API (/api/packs) & concurrent multi-room isolation', () 
       expect(ids).toContain('nyar-2026');
       expect(ids).toContain('musik-svenska-klassiker');
       expect(ids).toContain('helkvall-mix-mall');
+      const mixSummary = listRes.body.builtin.find((p: any) => p.id === 'helkvall-mix-mall');
+      expect(mixSummary.countsByKind.true_false).toBe(2);
 
       // 2. Create custom pack in SQLite & verify X-Pack-Token enforcement
       const createPack = await makeRequest(server, 'POST', '/api/packs', {
@@ -415,6 +601,60 @@ describe('Question Pack API (/api/packs) & concurrent multi-room isolation', () 
         { 'X-Live-Token': teamB.body.teamToken }
       );
       expect(okAns.status).toBe(200);
+
+      // 4. Create & run a True/False pack end-to-end via HTTP API
+      const createTfPack = await makeRequest(server, 'POST', '/api/packs', {
+        name: 'Sant eller falskt API-test',
+        subtitle: 'Snabbrunda',
+        description: '',
+        items: [
+          {
+            id: 'tf-api-1',
+            kind: 'true_false',
+            style: 'quote',
+            statement: 'Veni, vidi, vici.',
+            attribution: 'Julius Caesar',
+            answer: true,
+            points: 12,
+            timeLimitSec: 20,
+          },
+        ],
+      });
+      expect(createTfPack.status).toBe(201);
+      const tfRoom = await makeRequest(server, 'POST', '/api/live/rooms', {
+        packId: createTfPack.body.pack.id,
+      });
+      expect(tfRoom.status).toBe(201);
+      const tfTeam = await makeRequest(server, 'POST', `/api/live/rooms/${tfRoom.body.code}/join`, {
+        name: 'Citatmästarna',
+      });
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${tfRoom.body.code}/host/action`,
+        { action: 'start' },
+        { 'X-Live-Token': tfRoom.body.hostToken }
+      );
+      const tfAns = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${tfRoom.body.code}/team/true-false-answer`,
+        { choice: true },
+        { 'X-Live-Token': tfTeam.body.teamToken }
+      );
+      expect(tfAns.status).toBe(200);
+      expect(tfAns.body.activeTrueFalseRound.mySubmission.choice).toBe(true);
+      expect(tfAns.body.activeTrueFalseRound.answer).toBeUndefined();
+
+      const tfReveal = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${tfRoom.body.code}/host/action`,
+        { action: 'reveal_true_false_round' },
+        { 'X-Live-Token': tfRoom.body.hostToken }
+      );
+      expect(tfReveal.status).toBe(200);
+      expect(tfReveal.body.teams[0].totalScore).toBe(12);
     } finally {
       handler.dispose();
       server.close();

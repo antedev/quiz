@@ -26,6 +26,7 @@ import { IntroBigScreenPanel } from './IntroBigScreenPanel.tsx';
 import { ConfidenceBigScreenPanel } from './ConfidenceBigScreenPanel.tsx';
 import { PortraitBigScreenPanel } from './PortraitBigScreenPanel.tsx';
 import { MatchBigScreenPanel } from './MatchBigScreenPanel.tsx';
+import { TrueFalseBigScreenPanel } from './TrueFalseBigScreenPanel.tsx';
 
 interface LiveBigScreenViewProps {
   code: string;
@@ -169,6 +170,13 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
         if (newlySolved) audio.playTeamSolved();
       }
       if (snapshot.phase === 'reveal' && prev.phase === 'question') {
+        audio.playRoundEnd();
+      }
+      if (
+        snapshot.phase === 'true_false' &&
+        snapshot.activeTrueFalseRound?.status === 'revealed' &&
+        prev.activeTrueFalseRound?.status !== 'revealed'
+      ) {
         audio.playRoundEnd();
       }
       if (snapshot.phase === 'leaderboard' && prev.phase !== 'leaderboard') {
@@ -526,12 +534,26 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
       </>
     );
   }
+  if (snapshot.phase === 'true_false' && snapshot.activeTrueFalseRound) {
+    return (
+      <>
+        {announcementBanner}
+        <TrueFalseBigScreenPanel
+          snapshot={snapshot}
+          isSv={isSv}
+          clockOffsetMs={clockOffsetMs}
+          utilityBar={utilityBar}
+        />
+      </>
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // LOBBY
   // ---------------------------------------------------------------------------
   if (snapshot.phase === 'lobby') {
     const isMusic = snapshot.mode === 'music';
+    const isMixed = snapshot.mode === 'mixed';
     return (
       <div
         style={{
@@ -551,7 +573,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             <div style={{ fontSize: '0.85rem', fontWeight: 800, color: isMusic ? '#c4b5fd' : '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
               {isMusic
                 ? `🎵 ${isSv ? 'MUSIKQUIZ · INTRO + REFRÄNG' : 'MUSIC QUIZ · INTRO + CHORUS'}`
-                : `LIVSLINJEN · ${isSv ? 'LIVE LAGSPEL' : 'LIVE TEAM MODE'}`}
+                : isMixed
+                  ? `✨ ${isSv ? 'LIVE QUIZ · FRÅGEBATTERI' : 'LIVE QUIZ · QUESTION PACK'}`
+                  : `LIVSLINJEN · ${isSv ? 'LIVE LAGSPEL' : 'LIVE TEAM MODE'}`}
             </div>
             <h1 className="serif-font" style={{ margin: '4px 0 0', fontSize: 'clamp(1.6rem, 3vw, 2.5rem)', fontWeight: 900 }}>
               {snapshot.name}
@@ -629,6 +653,12 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                   <span>·</span>
                   <span>⚡ {isSv ? 'Intro + Refräng' : 'Intro + Chorus'}</span>
                 </>
+              ) : isMixed ? (
+                <>
+                  <span>📚 {snapshot.totalQuestions ?? snapshot.totalRounds} {isSv ? 'frågor' : 'questions'}</span>
+                  <span>·</span>
+                  <span>📱 {isSv ? 'En mobil per lag' : 'One phone per team'}</span>
+                </>
               ) : (
                 <>
                   <span>🧭 {snapshot.totalRounds} {isSv ? 'frågor' : 'rounds'}</span>
@@ -643,7 +673,65 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
 
           {/* Höger: Regler + Anslutna lag */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', minWidth: 0 }}>
-            {!isMusic && (
+            {isMixed && (
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid rgba(251, 191, 36, 0.32)',
+                  borderRadius: '22px',
+                  padding: '20px 24px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '14px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 900, color: '#fbbf24', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+                    ✨ {isSv ? 'Så fungerar kvällens quiz' : 'How Tonight’s Quiz Works'}
+                  </span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#93c5fd' }}>
+                    {isSv ? 'Gemensam poängtabell för alla ronder' : 'One shared leaderboard'}
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+                  <div style={{ background: 'rgba(15, 23, 42, 0.48)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '14px', padding: '12px 14px' }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#86efac', marginBottom: '4px' }}>
+                      📱 {isSv ? 'Svara i mobilen' : 'Answer on Your Phone'}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
+                      {isSv
+                        ? 'En mobil per lag räcker fint — diskutera ihop och skicka in ert svar innan tiden går ut.'
+                        : 'One phone per team is enough — discuss together and lock in your answer in time.'}
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'rgba(15, 23, 42, 0.48)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '14px', padding: '12px 14px' }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#93c5fd', marginBottom: '4px' }}>
+                      📺 {isSv ? 'Följ storskärmen' : 'Watch the Big Screen'}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
+                      {isSv
+                        ? 'Regler för varje speltyp, ledtrådar, citat, ljud och rafflande avslöjanden visas här!'
+                        : 'Rules for each game type, clues, quotes, audio, and reveals all happen right here!'}
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'rgba(15, 23, 42, 0.48)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '14px', padding: '12px 14px' }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#fde68a', marginBottom: '4px' }}>
+                      🏆 {isSv ? 'Samlad poängtabell' : 'Unified Standings'}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
+                      {isSv
+                        ? 'Poängen från varje fråga samlas ihop och ställningen uppdateras live mellan ronderna.'
+                        : 'Points from every round add up live in the shared standings.'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!isMusic && !isMixed && (
               <div
                 style={{
                   background: 'rgba(255, 255, 255, 0.08)',
@@ -2130,7 +2218,17 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '380px', overflowY: 'auto' }}>
                   {snapshot.unifiedRoundHistory.map((h) => {
                     const icon =
-                      h.kind === 'geo' ? '🗺️' : h.kind === 'music' ? '🎵' : h.kind === 'confidence' ? '🎯' : h.kind === 'portrait' ? '🖼️' : '🔗';
+                      h.kind === 'geo'
+                        ? '🗺️'
+                        : h.kind === 'music'
+                          ? '🎵'
+                          : h.kind === 'confidence'
+                            ? '🎯'
+                            : h.kind === 'portrait'
+                              ? '🖼️'
+                              : h.kind === 'true_false'
+                                ? '⚖️'
+                                : '🔗';
                     const geoPerson = h.kind === 'geo' ? peopleById.get(h.personId ?? h.title) : undefined;
                     const title =
                       h.kind === 'geo'
@@ -2139,6 +2237,12 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     const geoLifespan = geoPerson
                       ? `${geoPerson.birthDate.year}–${geoPerson.deathDate?.year ?? ''}`
                       : '';
+                    const tfAnswerBadge =
+                      h.kind === 'true_false'
+                        ? h.answerSummary === 'Sant'
+                          ? isSv ? '✓ Sant' : '✓ True'
+                          : isSv ? '✗ Falskt' : '✗ False'
+                        : '';
                     return (
                       <div
                         key={h.itemId}
@@ -2178,8 +2282,13 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem', color: '#94a3b8', flexWrap: 'wrap' }}>
                               {geoLifespan && <span>{geoLifespan}</span>}
+                              {tfAnswerBadge && (
+                                <span style={{ color: h.answerSummary === 'Sant' ? '#86efac' : '#fca5a5', fontWeight: 800 }}>
+                                  {tfAnswerBadge}
+                                </span>
+                              )}
                               <span style={{ color: h.solvedCount > 0 ? '#86efac' : '#94a3b8', fontWeight: 700 }}>
-                                {h.solvedCount}/{h.totalTeams} {h.kind === 'geo' ? (isSv ? 'rätt' : 'solved') : (isSv ? 'poäng' : 'scored')}
+                                {h.solvedCount}/{h.totalTeams} {h.kind === 'geo' || h.kind === 'true_false' ? (isSv ? 'rätt' : 'correct') : (isSv ? 'poäng' : 'scored')}
                               </span>
                             </div>
                           </div>

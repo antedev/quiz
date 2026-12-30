@@ -54,15 +54,19 @@ import {
 } from '../shared/liveRoom.ts';
 import {
   DEFAULT_PORTRAIT_STEP_SECONDS,
+  DEFAULT_TRUE_FALSE_POINTS,
+  DEFAULT_TRUE_FALSE_SECONDS,
   computeConfidenceInterval,
   getConfidenceRevealTimings,
   getMatchRevealDurationMs,
   getPortraitStepPoints,
+  getTrueFalseRevealTimings,
   isPortraitGuessCorrect,
   isValidConfidenceMargin,
   normalizePortraitGuess,
   scoreConfidenceGuess,
   scoreMatchMapping,
+  scoreTrueFalseChoice,
   type ConfidenceSubmission,
   type ConfidenceTeamResult,
   type LiveConfidenceRoundView,
@@ -71,6 +75,8 @@ import {
   type LiveMatchStatus,
   type LivePortraitRoundView,
   type LivePortraitStatus,
+  type LiveTrueFalseRoundView,
+  type LiveTrueFalseStatus,
   type MatchPairItem,
   type MatchPublicWork,
   type MatchSubmission,
@@ -78,6 +84,9 @@ import {
   type PortraitStep,
   type PortraitSubmission,
   type PortraitTeamResult,
+  type TrueFalseStyle,
+  type TrueFalseSubmission,
+  type TrueFalseTeamResult,
 } from '../shared/partyMechanics.ts';
 import {
   getQuizItemLabel,
@@ -206,6 +215,26 @@ interface StoredMatchRound {
   scored: boolean;
 }
 
+interface StoredTrueFalseRound {
+  questionId: string;
+  statement: string;
+  style: TrueFalseStyle;
+  attribution?: string;
+  answer: boolean;
+  explanation?: string;
+  points: number;
+  timeLimitSec: number | null;
+  status: LiveTrueFalseStatus;
+  startedAt: number;
+  endsAt: number | null;
+  pausedRemainingMs: number | null;
+  revealNonce: number;
+  revealAnswerAt: number | null;
+  submissions: Record<string, TrueFalseSubmission>;
+  results: TrueFalseTeamResult[] | null;
+  scored: boolean;
+}
+
 interface StoredRoom {
   code: string;
   name: string;
@@ -242,6 +271,7 @@ interface StoredRoom {
   confidenceRounds?: Record<number, StoredConfidenceRound>;
   portraitRounds?: Record<number, StoredPortraitRound>;
   matchRounds?: Record<number, StoredMatchRound>;
+  trueFalseRounds?: Record<number, StoredTrueFalseRound>;
   createdAt: number;
   updatedAt: number;
 }
@@ -577,6 +607,13 @@ export class LiveRoomManager {
       if (mr.endsAt === null) return 0;
       return Math.max(0, mr.endsAt - nowMs);
     }
+    if (room.phase === 'true_false') {
+      const tfr = room.trueFalseRounds?.[room.roundIndex];
+      if (!tfr || tfr.status !== 'answering') return 0;
+      if (tfr.pausedRemainingMs !== null) return Math.max(0, tfr.pausedRemainingMs);
+      if (tfr.endsAt === null) return 0;
+      return Math.max(0, tfr.endsAt - nowMs);
+    }
     if (
       room.phase !== 'question' &&
       room.phase !== 'music_part1' &&
@@ -864,6 +901,14 @@ export class LiveRoomManager {
             totalScore += res.points;
             if (res.correctCount > 0) solvedCount += 1;
           }
+        } else if (item.kind === 'true_false') {
+          const tfr = room.trueFalseRounds?.[i];
+          if (!tfr || tfr.status !== 'revealed' || !tfr.results) continue;
+          const res = tfr.results.find((r) => r.teamId === team.id);
+          if (res) {
+            totalScore += res.points;
+            if (res.correct) solvedCount += 1;
+          }
         }
       }
       return { totalScore: Math.max(0, totalScore), solvedCount, totalSolveMs };
@@ -1094,6 +1139,7 @@ export class LiveRoomManager {
             confidenceRounds: {},
             portraitRounds: {},
             matchRounds: {},
+            trueFalseRounds: {},
             carryOverScores: {},
             ...(extraSearchNames && extraSearchNames.length > 0 ? { extraSearchNames } : {}),
           }
@@ -1693,6 +1739,44 @@ export class LiveRoomManager {
     return this.buildSnapshot(room, 'team', team);
   }
 
+  submitTrueFalseAnswer(
+    rawCode: string,
+    teamToken: string | undefined,
+    rawChoice: unknown
+  ): LiveRoomSnapshot {
+    const room = this.getRoomOrThrow(rawCode);
+    const team = this.getTeamByTokenOrThrow(room, teamToken);
+
+    if (room.phase !== 'true_false') {
+      throw new LiveHttpError(409, 'True/False round is not active');
+    }
+    const round = room.trueFalseRounds?.[room.roundIndex];
+    if (!round || round.status !== 'answering') {
+      throw new LiveHttpError(409, 'Svaren är låsta');
+    }
+    if (round.pausedRemainingMs !== null) {
+      throw new LiveHttpError(409, 'Spelet är pausat');
+    }
+    const existing = round.submissions[team.id];
+    const timerExpired = round.endsAt !== null && this.now() >= round.endsAt;
+    if (timerExpired && existing) {
+      throw new LiveHttpError(409, 'Tiden har gått ut — ert skickade svar är låst');
+    }
+    if (typeof rawChoice !== 'boolean') {
+      throw new LiveHttpError(400, 'Välj Sant eller Falskt');
+    }
+
+    round.submissions[team.id] = {
+      teamId: team.id,
+      choice: rawChoice,
+      submittedAt: this.now(),
+    };
+    this.pushActivity(room, team, 'true_false_answered');
+    this.persist(room);
+    this.broadcast(room);
+    return this.buildSnapshot(room, 'team', team);
+  }
+
   private beginItem(room: StoredRoom, index: number, nowMs: number): void {
     const items = room.items ?? [];
     const item = items[index];
@@ -1850,6 +1934,37 @@ export class LiveRoomManager {
       room.roundEndsAt = limit !== null ? nowMs + limit * 1000 : null;
       this.persist(room);
       this.broadcast(room);
+      return;
+    }
+
+    if (item.kind === 'true_false') {
+      const limit = item.timeLimitSec === undefined ? DEFAULT_TRUE_FALSE_SECONDS : item.timeLimitSec;
+      const points = item.points ?? DEFAULT_TRUE_FALSE_POINTS;
+      if (!room.trueFalseRounds) room.trueFalseRounds = {};
+      room.trueFalseRounds[index] = {
+        questionId: item.id,
+        statement: item.statement,
+        style: item.style === 'quote' ? 'quote' : 'statement',
+        ...(item.attribution ? { attribution: item.attribution } : {}),
+        answer: item.answer,
+        ...(item.explanation ? { explanation: item.explanation } : {}),
+        points,
+        timeLimitSec: limit,
+        status: 'answering',
+        startedAt: nowMs,
+        endsAt: limit !== null ? nowMs + limit * 1000 : null,
+        pausedRemainingMs: null,
+        revealNonce: 0,
+        revealAnswerAt: null,
+        submissions: {},
+        results: null,
+        scored: false,
+      };
+      room.phase = 'true_false';
+      room.roundStartedAt = nowMs;
+      room.roundEndsAt = limit !== null ? nowMs + limit * 1000 : null;
+      this.persist(room);
+      this.broadcast(room);
     }
   }
 
@@ -1908,6 +2023,46 @@ export class LiveRoomManager {
     return list;
   }
 
+  private buildTrueFalsePreviewResults(
+    room: StoredRoom,
+    round: StoredTrueFalseRound
+  ): TrueFalseTeamResult[] {
+    const list: TrueFalseTeamResult[] = [];
+    for (const team of room.teams) {
+      const sub = round.submissions[team.id];
+      if (!sub) continue;
+      list.push({
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+        choice: sub.choice,
+        points: 0,
+      });
+    }
+    return list;
+  }
+
+  private evaluateTrueFalseResults(
+    room: StoredRoom,
+    round: StoredTrueFalseRound
+  ): TrueFalseTeamResult[] {
+    const list: TrueFalseTeamResult[] = [];
+    for (const team of room.teams) {
+      const sub = round.submissions[team.id];
+      if (!sub) continue;
+      const scored = scoreTrueFalseChoice(sub.choice, round.answer, round.points);
+      list.push({
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+        choice: sub.choice,
+        correct: scored.correct,
+        points: scored.points,
+      });
+    }
+    return list;
+  }
+
   hostAction(rawCode: string, hostToken: string | undefined, body: HostActionRequest): LiveRoomSnapshot {
     const room = this.getRoomOrThrow(rawCode);
     if (!hostToken || hostToken !== room.hostToken) {
@@ -1961,6 +2116,18 @@ export class LiveRoomManager {
           this.broadcast(room);
           break;
         }
+        if (room.phase === 'true_false') {
+          const tfr = room.trueFalseRounds?.[room.roundIndex];
+          if (!tfr || tfr.status !== 'answering' || tfr.pausedRemainingMs !== null || tfr.endsAt === null) {
+            throw new LiveHttpError(409, 'Cannot pause true/false timer right now');
+          }
+          tfr.pausedRemainingMs = Math.max(0, tfr.endsAt - nowMs);
+          tfr.endsAt = null;
+          room.roundEndsAt = null;
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
         if (room.phase !== 'question' || room.pausedAt !== null) {
           throw new LiveHttpError(409, 'Cannot pause right now');
         }
@@ -1985,6 +2152,19 @@ export class LiveRoomManager {
           pr.pausedRemainingMs = null;
           pr.stepEndsAt = nowMs + rem;
           this.schedulePortraitStepTimer(room);
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
+        if (room.phase === 'true_false') {
+          const tfr = room.trueFalseRounds?.[room.roundIndex];
+          if (!tfr || tfr.status !== 'answering' || tfr.pausedRemainingMs === null) {
+            throw new LiveHttpError(409, 'True/False timer is not paused');
+          }
+          const rem = Math.max(0, tfr.pausedRemainingMs);
+          tfr.pausedRemainingMs = null;
+          tfr.endsAt = nowMs + rem;
+          room.roundEndsAt = tfr.endsAt;
           this.persist(room);
           this.broadcast(room);
           break;
@@ -2025,6 +2205,26 @@ export class LiveRoomManager {
             const base = pr.stepEndsAt !== null ? Math.max(nowMs, pr.stepEndsAt) : nowMs;
             pr.stepEndsAt = base + sec * 1000;
             this.schedulePortraitStepTimer(room);
+          }
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
+        if (room.phase === 'true_false') {
+          const tfr = room.trueFalseRounds?.[room.roundIndex];
+          if (!tfr || tfr.status !== 'answering') {
+            throw new LiveHttpError(409, 'True/False round is not active');
+          }
+          const sec =
+            typeof body.seconds === 'number' && Number.isFinite(body.seconds)
+              ? Math.min(60, Math.max(5, Math.round(body.seconds)))
+              : 10;
+          if (tfr.pausedRemainingMs !== null) {
+            tfr.pausedRemainingMs += sec * 1000;
+          } else {
+            const base = tfr.endsAt !== null ? Math.max(nowMs, tfr.endsAt) : nowMs;
+            tfr.endsAt = base + sec * 1000;
+            room.roundEndsAt = tfr.endsAt;
           }
           this.persist(room);
           this.broadcast(room);
@@ -2082,7 +2282,8 @@ export class LiveRoomManager {
         const isRevealedParty =
           (room.phase === 'confidence' && room.confidenceRounds?.[room.roundIndex]?.status === 'revealed') ||
           (room.phase === 'portrait' && room.portraitRounds?.[room.roundIndex]?.status === 'revealed') ||
-          (room.phase === 'match' && room.matchRounds?.[room.roundIndex]?.status === 'revealed');
+          (room.phase === 'match' && room.matchRounds?.[room.roundIndex]?.status === 'revealed') ||
+          (room.phase === 'true_false' && room.trueFalseRounds?.[room.roundIndex]?.status === 'revealed');
         if (room.phase !== 'reveal' && !isRevealedParty) {
           throw new LiveHttpError(409, 'Can only show leaderboard after reveal');
         }
@@ -2105,7 +2306,8 @@ export class LiveRoomManager {
         const isRevealedParty =
           (room.phase === 'confidence' && room.confidenceRounds?.[room.roundIndex]?.status === 'revealed') ||
           (room.phase === 'portrait' && room.portraitRounds?.[room.roundIndex]?.status === 'revealed') ||
-          (room.phase === 'match' && room.matchRounds?.[room.roundIndex]?.status === 'revealed');
+          (room.phase === 'match' && room.matchRounds?.[room.roundIndex]?.status === 'revealed') ||
+          (room.phase === 'true_false' && room.trueFalseRounds?.[room.roundIndex]?.status === 'revealed');
         if (
           room.phase !== 'leaderboard' &&
           room.phase !== 'reveal' &&
@@ -2354,6 +2556,57 @@ export class LiveRoomManager {
         mr.endsAt = null;
         mr.revealNonce += 1;
         mr.revealAnswerAt = nowMs + getMatchRevealDurationMs(pairIds.length);
+        this.markItemCompleted(room, room.roundIndex);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'lock_true_false_round': {
+        const tfr = room.trueFalseRounds?.[room.roundIndex];
+        if (room.phase !== 'true_false' || !tfr) {
+          throw new LiveHttpError(409, 'No active true/false round');
+        }
+        tfr.status = 'locked';
+        tfr.endsAt = null;
+        tfr.pausedRemainingMs = null;
+        room.roundEndsAt = null;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'reveal_true_false_answers': {
+        const tfr = room.trueFalseRounds?.[room.roundIndex];
+        if (room.phase !== 'true_false' || !tfr) {
+          throw new LiveHttpError(409, 'No active true/false round');
+        }
+        tfr.status = 'answers_revealed';
+        tfr.endsAt = null;
+        tfr.pausedRemainingMs = null;
+        room.roundEndsAt = null;
+        tfr.revealNonce += 1;
+        tfr.revealAnswerAt = null;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'reveal_true_false_round': {
+        const tfr = room.trueFalseRounds?.[room.roundIndex];
+        if (room.phase !== 'true_false' || !tfr) {
+          throw new LiveHttpError(409, 'No active true/false round');
+        }
+        const cameFromAnswers = tfr.status === 'answers_revealed';
+        tfr.results = this.evaluateTrueFalseResults(room, tfr);
+        tfr.scored = true;
+        tfr.status = 'revealed';
+        tfr.endsAt = null;
+        tfr.pausedRemainingMs = null;
+        room.roundEndsAt = null;
+        tfr.revealNonce += 1;
+        const timings = getTrueFalseRevealTimings(cameFromAnswers);
+        tfr.revealAnswerAt = nowMs + timings.scorePopMs;
         this.markItemCompleted(room, room.roundIndex);
         this.persist(room);
         this.broadcast(room);
@@ -3131,6 +3384,9 @@ export class LiveRoomManager {
             } else if (it.kind === 'match') {
               const res = room.matchRounds?.[itemIdx]?.results?.find((x) => x.teamId === team.id);
               isSolved = (res?.correctCount ?? 0) > 0;
+            } else if (it.kind === 'true_false') {
+              const res = room.trueFalseRounds?.[itemIdx]?.results?.find((x) => x.teamId === team.id);
+              isSolved = Boolean(res?.correct);
             }
 
             roundOutcomes.push(isSolved ? 'solved' : 'missed');
@@ -3273,6 +3529,14 @@ export class LiveRoomManager {
                 lastRoundFields = {
                   lastRoundScore: res.points,
                   lastRoundSolved: res.correctCount > 0,
+                };
+              }
+            } else if (lastItem.kind === 'true_false') {
+              const res = room.trueFalseRounds?.[lastIdx]?.results?.find((x) => x.teamId === team.id);
+              if (res) {
+                lastRoundFields = {
+                  lastRoundScore: res.points,
+                  lastRoundSolved: Boolean(res.correct),
                 };
               }
             }
@@ -3488,6 +3752,43 @@ export class LiveRoomManager {
             view.results = mr.results;
           }
           snapshot.activeMatchRound = view;
+        }
+      }
+
+      if (room.phase === 'true_false') {
+        const tfr = room.trueFalseRounds?.[room.roundIndex];
+        if (tfr) {
+          const revealed = tfr.status === 'revealed';
+          const answersRevealed = tfr.status === 'answers_revealed';
+          const view: LiveTrueFalseRoundView = {
+            questionId: tfr.questionId,
+            statement: tfr.statement,
+            style: tfr.style,
+            ...(tfr.attribution ? { attribution: tfr.attribution } : {}),
+            points: tfr.points,
+            status: tfr.status,
+            startedAt: tfr.startedAt,
+            endsAt: tfr.endsAt,
+            pausedRemainingMs: tfr.pausedRemainingMs,
+            revealNonce: tfr.revealNonce,
+            revealAnswerAt: tfr.revealAnswerAt,
+            answeredTeamIds: Object.keys(tfr.submissions),
+          };
+          if (role === 'team' && selfTeam) {
+            view.mySubmission = tfr.submissions[selfTeam.id] ?? null;
+          }
+          if (role === 'host' || revealed) {
+            view.answer = tfr.answer;
+            if (tfr.explanation) view.explanation = tfr.explanation;
+          }
+          if (revealed && tfr.results) {
+            view.results = tfr.results;
+          } else if (role === 'host') {
+            view.results = this.evaluateTrueFalseResults(room, tfr);
+          } else if (answersRevealed) {
+            view.results = this.buildTrueFalsePreviewResults(room, tfr);
+          }
+          snapshot.activeTrueFalseRound = view;
         }
       }
     }
@@ -3827,6 +4128,14 @@ export class LiveRoomManager {
               solved = r.correctCount > 0;
             }
             answerSummary = `${it.pairs.length} par`;
+          } else if (it.kind === 'true_false') {
+            const tfr = room.trueFalseRounds?.[itemIdx];
+            const r = tfr?.results?.find((x) => x.teamId === t.id);
+            if (r) {
+              pts = r.points;
+              solved = Boolean(r.correct);
+            }
+            answerSummary = it.answer ? 'Sant' : 'Falskt';
           }
 
           if (solved) solvedCount += 1;

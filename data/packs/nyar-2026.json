@@ -2,7 +2,7 @@
   "id": "nyar-2026",
   "name": "Nyårsquiz 2026",
   "subtitle": "Året som gick — på ett lite roligare sätt",
-  "description": "20 verifierade intervallfrågor, 8 \"Vem är det?\"-porträtt (3 × 15 s) och 3 Para ihop-set från 2026, med startsidor inför varje sektion.",
+  "description": "20 verifierade intervallfrågor, 8 \"Vem är det?\"-porträtt (3 × 15 s), 3 Para ihop-set och 15 Sant eller falskt-citat (Donald Trump 2026), med startsidor inför varje sektion.",
   "items": [
     {
       "id": "intro-nyar-welcome",
@@ -10,7 +10,7 @@
       "introFor": "quiz",
       "eyebrow": "VÄLKOMNA · NYÅRSQUIZ 2026",
       "title": "Nyårsquiz 2026",
-      "body": "Ikväll summerar vi året som gick genom tre olika ronder: Intervallgissning, Vem är det? och Para ihop!",
+      "body": "Ikväll summerar vi året som gick genom fyra olika ronder: Intervallgissning, Vem är det?, Para ihop och Sant eller falskt!",
       "bullets": [
         "En mobil per lag räcker — diskutera ihop innan ni svarar",
         "Varje fråga ger runt 20 poäng vid en riktigt bra träff",
@@ -523,6 +523,184 @@
         { "workId": "fake-fem-myror", "workLabel": "Fem myror är fler än fyra elefanter" },
         { "workId": "fake-watchmen", "workLabel": "Watchmen" }
       ]
+    },
+    {
+      "id": "intro-nyar-true-false",
+      "kind": "intro",
+      "introFor": "true_false",
+      "eyebrow": "ROND 4 · SANT ELLER FALSKT",
+      "title": "Sa Donald Trump verkligen detta 2026?",
+      "body": "Femton citat — vissa sades faktiskt av Donald Trump under 2026, medan andra är helt påhittade. Diskutera snabbt i laget och svara Sant eller Falskt på mobilen!",
+      "bullets": [
+        "Rätt svar ger 10 poäng",
+        "Fel svar ger 0 poäng — inget minus!",
+        "Ni kan byta svar ända tills svaren låses"
+      ]
+    },
+    {
+      "id": "tf-2026-trump-01-grass",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "Grass is like human beings. Grass has a life also.",
+      "answer": true,
+      "explanation": "Sant! Augusti 2026, när han pratade om planer på att byta ut gräsmattor i offentliga parker.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-02-canada",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "The President of Canada called me yesterday. He was practically crying about the tariffs.",
+      "answer": false,
+      "explanation": "Falskt! Påhittat citat (leker dessutom med en titelförväxling – Kanada har en premiärminister, inte en president).",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-03-japan",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "111 missiles shot by the Islamic Republic of Japan.",
+      "answer": true,
+      "explanation": "Sant! Juli 2026, på ett Nato-toppmöte, där han till synes blandade ihop Japan med Iran.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-04-inches",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "Europe is begging us for inches. Nobody knows what a centimeter is.",
+      "answer": false,
+      "explanation": "Falskt! Påhittat citat.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-05-roadside-bombs",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "They called them roadside bombs. Walking around without legs, without arms.",
+      "answer": true,
+      "explanation": "Sant! Mars 2026, när han beskrev skadorna av vägbomber under Irankonflikten.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-06-oman",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "Oman will behave just like everyone else, or we'll have to blow them up.",
+      "answer": true,
+      "explanation": "Sant! Maj 2026, när han syftade på Oman under konflikten med Iran.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-07-bridges",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "Bridges are very overrated. We should be building tunnels.",
+      "answer": false,
+      "explanation": "Falskt! Påhittat citat.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-08-pope-leo",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "Pope Leo is WEAK on Crime, and terrible for Foreign Policy.",
+      "answer": true,
+      "explanation": "Sant! April 2026, som svar på påve Leo XIV:s kritik mot Irankriget.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-09-switzerland",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "Switzerland is a very dishonest country. They've been ripping us off on clocks for years.",
+      "answer": false,
+      "explanation": "Falskt! Påhittat citat.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-10-civilization",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "A whole civilization will die tonight, never to be brought back again.",
+      "answer": true,
+      "explanation": "Sant! April 2026, publicerat på Truth Social inför en deadline i förhandlingarna med Iran.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-11-iceland",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "Up until I told them about Iceland, they loved me. They call me 'daddy.'",
+      "answer": true,
+      "explanation": "Sant! Januari 2026, när han blandade ihop Grönland och Island under ett tal i Davos.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-12-escalators",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "Escalators are a total mystery. Nobody really knows how they keep going up.",
+      "answer": false,
+      "explanation": "Falskt! Påhittat citat.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-13-paper-clip",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "One hundred eighty-two years ago, a man discovered the paper clip.",
+      "answer": true,
+      "explanation": "Sant! Mars 2026, när han improviserade fram en egen ursprungshistoria om gemet.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-14-financial",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "I don't think about Americans' financial situation.",
+      "answer": true,
+      "explanation": "Sant! Maj 2026, under en diskussion om förhandlingarna med Iran.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "tf-2026-trump-15-fortune",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Donald Trump (2026)?",
+      "statement": "I said, 'I don't give a damn.' We're making a freaking fortune.",
+      "answer": true,
+      "explanation": "Sant! Oktober 2026, när han skröt om USA:s oljeintäkter samtidigt som bensinpriset låg över 4 dollar per gallon.",
+      "points": 10,
+      "timeLimitSec": 20
     }
   ]
 }

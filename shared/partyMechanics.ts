@@ -408,9 +408,95 @@ export function getMatchRevealDurationMs(pairCount: number): number {
   return 450 + count * 1450 + 650;
 }
 
+/* --- Sant eller falskt (Påstående / Citat · standard 10 p för rätt svar) --- */
+
+export const DEFAULT_TRUE_FALSE_POINTS = 10;
+export const MIN_TRUE_FALSE_POINTS = 1;
+export const MAX_TRUE_FALSE_POINTS = 50;
+export const DEFAULT_TRUE_FALSE_SECONDS = 20;
+
+export type TrueFalseStyle = 'statement' | 'quote';
+export type LiveTrueFalseStatus = 'answering' | 'locked' | 'answers_revealed' | 'revealed';
+
+export interface TrueFalseSubmission {
+  teamId: string;
+  choice: boolean;
+  submittedAt: number;
+}
+
+export interface TrueFalseTeamResult {
+  teamId: string;
+  teamName: string;
+  teamColor: string;
+  choice: boolean;
+  correct?: boolean;
+  points: number;
+}
+
+export interface LiveTrueFalseRoundView {
+  questionId: string;
+  statement: string;
+  style: TrueFalseStyle;
+  attribution?: string;
+  points: number;
+  status: LiveTrueFalseStatus;
+  startedAt: number;
+  endsAt: number | null;
+  pausedRemainingMs?: number | null;
+  revealNonce: number;
+  /** Tidpunkt (ms epoch) då storskärmens animation avslöjat facit, så mobilen väntar tills dess. */
+  revealAnswerAt: number | null;
+  answeredTeamIds: string[];
+  /** Endast tillgängligt för det egna laget i team-vyn. */
+  mySubmission?: TrueFalseSubmission | null;
+  /** Endast ifyllt för quizmaster, eller för alla när status === 'revealed'. */
+  answer?: boolean;
+  explanation?: string;
+  /** Ifyllt när status === 'answers_revealed' (utan correct) eller 'revealed' (med correct & poäng), samt för quizmaster. */
+  results?: TrueFalseTeamResult[];
+}
+
+export interface TrueFalseRevealTimings {
+  choicesMs: number;
+  verdictMs: number;
+  scorePopMs: number;
+}
+
+export function scoreTrueFalseChoice(
+  choice: boolean,
+  answer: boolean,
+  points = DEFAULT_TRUE_FALSE_POINTS
+): { correct: boolean; points: number } {
+  const correct = choice === answer;
+  return { correct, points: correct ? Math.max(0, Math.round(points)) : 0 };
+}
+
+export function getTrueFalseRevealTimings(answersAlreadyShown = false): TrueFalseRevealTimings {
+  if (answersAlreadyShown) {
+    return {
+      choicesMs: 0,
+      verdictMs: 300,
+      scorePopMs: 900,
+    };
+  }
+  return {
+    choicesMs: 250,
+    verdictMs: 1200,
+    scorePopMs: 1850,
+  };
+}
+
 /* --- Generaliserade Startsidor (Quiz & per frågetyp) --- */
 
-export type IntroTarget = 'quiz' | 'geo' | 'music' | 'confidence' | 'portrait' | 'match' | 'custom';
+export type IntroTarget =
+  | 'quiz'
+  | 'geo'
+  | 'music'
+  | 'confidence'
+  | 'portrait'
+  | 'match'
+  | 'true_false'
+  | 'custom';
 
 export interface DefaultIntroContent {
   eyebrow: string;
@@ -562,6 +648,29 @@ export function buildDefaultIntro(
               'Each correct pair scores 4 points',
               'Each work can only be paired with one person',
               'Update freely until answers are locked',
+            ],
+          };
+
+    case 'true_false':
+      return isSv
+        ? {
+            eyebrow: 'ROND · SANT ELLER FALSKT',
+            title: customTitle || 'Sant eller falskt?',
+            body: 'Ett påstående eller citat visas på skärmen. Diskutera snabbt i laget och svara Sant eller Falskt på mobilen!',
+            bullets: [
+              `Rätt svar ger vanligtvis ${DEFAULT_TRUE_FALSE_POINTS} poäng`,
+              'Fel svar ger 0 poäng — inget minus!',
+              'Ni kan ändra ert val ända tills svaren låses',
+            ],
+          }
+        : {
+            eyebrow: 'ROUND · TRUE OR FALSE',
+            title: customTitle || 'True or False?',
+            body: 'A statement or quote appears on screen. Discuss quickly with your team and pick True or False on your phone!',
+            bullets: [
+              `A correct answer typically awards ${DEFAULT_TRUE_FALSE_POINTS} points`,
+              'Wrong answers score 0 — no penalty!',
+              'You can change your choice until answers are locked',
             ],
           };
 

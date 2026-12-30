@@ -7,14 +7,17 @@
 
 import {
   DEFAULT_PORTRAIT_STEP_SECONDS,
+  MAX_TRUE_FALSE_POINTS,
+  MIN_TRUE_FALSE_POINTS,
   buildDefaultIntro,
   type IntroTarget,
   type MatchPairItem,
   type MatchPublicWork,
+  type TrueFalseStyle,
 } from './partyMechanics.ts';
 import type { MusicTrack } from './musicQuiz.ts';
 
-export type LiveItemKind = 'intro' | 'geo' | 'music' | 'confidence' | 'portrait' | 'match';
+export type LiveItemKind = 'intro' | 'geo' | 'music' | 'confidence' | 'portrait' | 'match' | 'true_false';
 
 export interface IntroQuizItem {
   id: string;
@@ -74,13 +77,26 @@ export interface MatchQuizItem {
   timeLimitSec?: number | null;
 }
 
+export interface TrueFalseQuizItem {
+  id: string;
+  kind: 'true_false';
+  statement: string;
+  style?: TrueFalseStyle;
+  attribution?: string;
+  answer: boolean;
+  explanation?: string;
+  points?: number;
+  timeLimitSec?: number | null;
+}
+
 export type LiveQuizItem =
   | IntroQuizItem
   | GeoQuizItem
   | MusicQuizItem
   | ConfidenceQuizItem
   | PortraitQuizItem
-  | MatchQuizItem;
+  | MatchQuizItem
+  | TrueFalseQuizItem;
 
 export interface QuizPack {
   id: string;
@@ -168,6 +184,11 @@ export function getQuizItemLabel(item: LiveQuizItem): string {
       return item.name;
     case 'match':
       return item.title;
+    case 'true_false': {
+      const compact = item.statement.replace(/\s+/g, ' ').trim();
+      const text = compact.length > 64 ? `${compact.slice(0, 61).trimEnd()}…` : compact;
+      return item.style === 'quote' && text ? `“${text}”` : text;
+    }
   }
 }
 
@@ -186,6 +207,8 @@ export function getQuizItemKindLabel(kind: LiveItemKind, lang: 'sv' | 'en' = 'sv
       return isSv ? 'Vem är det?' : 'Who is it?';
     case 'match':
       return isSv ? 'Para ihop' : 'Match Up';
+    case 'true_false':
+      return isSv ? 'Sant eller falskt' : 'True or False';
   }
 }
 
@@ -279,6 +302,7 @@ const VALID_INTRO_TARGETS = new Set<IntroTarget>([
   'confidence',
   'portrait',
   'match',
+  'true_false',
   'custom',
 ]);
 
@@ -523,6 +547,42 @@ export function validateQuizItems(
         subtitle,
         pairs,
         ...(distractors.length > 0 ? { distractors } : {}),
+        ...(timeLimitSec !== undefined ? { timeLimitSec } : {}),
+      });
+      continue;
+    }
+
+    if (kind === 'true_false') {
+      const statement = cleanMultiline(raw.statement, 400);
+      if (!statement) {
+        return { ok: false, error: `True/False item ${i + 1} requires a statement` };
+      }
+      if (typeof raw.answer !== 'boolean') {
+        return { ok: false, error: `True/False item ${i + 1} requires a boolean answer` };
+      }
+      const style: TrueFalseStyle = raw.style === 'quote' ? 'quote' : 'statement';
+      const attribution = cleanStr(raw.attribution, 140) || undefined;
+      const explanation = cleanMultiline(raw.explanation, 400) || undefined;
+      let points: number | undefined;
+      if (raw.points !== undefined && raw.points !== null && raw.points !== '') {
+        const parsedPts = Number(raw.points);
+        if (Number.isFinite(parsedPts)) {
+          points = Math.min(
+            MAX_TRUE_FALSE_POINTS,
+            Math.max(MIN_TRUE_FALSE_POINTS, Math.round(parsedPts))
+          );
+        }
+      }
+      const timeLimitSec = cleanOptionalTimeLimit(raw.timeLimitSec, 5, 300);
+      out.push({
+        id,
+        kind: 'true_false',
+        statement,
+        ...(style === 'quote' ? { style } : {}),
+        ...(attribution ? { attribution } : {}),
+        answer: raw.answer,
+        ...(explanation ? { explanation } : {}),
+        ...(points !== undefined ? { points } : {}),
         ...(timeLimitSec !== undefined ? { timeLimitSec } : {}),
       });
       continue;

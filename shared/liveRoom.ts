@@ -19,6 +19,7 @@ import type {
   LiveConfidenceRoundView,
   LiveMatchRoundView,
   LivePortraitRoundView,
+  LiveTrueFalseRoundView,
 } from './partyMechanics.ts';
 import type {
   IntroQuizItem,
@@ -96,6 +97,7 @@ export type LivePhase =
   | 'confidence'
   | 'portrait'
   | 'match'
+  | 'true_false'
   | 'reveal'
   | 'leaderboard'
   | 'finished';
@@ -184,7 +186,8 @@ export interface LiveActivityEvent {
     | 'score_adjusted'
     | 'confidence_answered'
     | 'portrait_answered'
-    | 'match_answered';
+    | 'match_answered'
+    | 'true_false_answered';
   detail?: string;
   hostMusicMeta?: LiveMusicActivityMeta;
 }
@@ -331,6 +334,7 @@ export interface LiveRoomSnapshot {
   activeConfidenceRound?: LiveConfidenceRoundView | null;
   activePortraitRound?: LivePortraitRoundView | null;
   activeMatchRound?: LiveMatchRoundView | null;
+  activeTrueFalseRound?: LiveTrueFalseRoundView | null;
   /** Extra non-people.json names for "Vem är det?" autocomplete, room-scoped to avoid spoilers. */
   customSearchNames?: string[];
   hostPlaylist?: LiveHostPlaylistEntry[];
@@ -428,6 +432,9 @@ export interface HostActionRequest {
     | 'reveal_portrait_round'
     | 'lock_match_round'
     | 'reveal_match_round'
+    | 'lock_true_false_round'
+    | 'reveal_true_false_answers'
+    | 'reveal_true_false_round'
     | 'start_music_part2'
     | 'start_music_countdown'
     | 'cancel_music_countdown'

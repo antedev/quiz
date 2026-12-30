@@ -30,6 +30,7 @@ import { IntroHostPanel } from './IntroHostPanel.tsx';
 import { ConfidenceHostPanel } from './ConfidenceHostPanel.tsx';
 import { PortraitHostPanel } from './PortraitHostPanel.tsx';
 import { MatchHostPanel } from './MatchHostPanel.tsx';
+import { TrueFalseHostPanel } from './TrueFalseHostPanel.tsx';
 import { getQuizItemKindLabel } from '../../../shared/quizPack.ts';
 
 interface LiveHostViewProps {
@@ -418,6 +419,8 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
           <PortraitHostPanel snapshot={snapshot} isSv={isSv} actionBusy={actionBusy} clockOffsetMs={clockOffsetMs} onAction={runAction} />
         ) : snapshot.phase === 'match' && snapshot.activeMatchRound ? (
           <MatchHostPanel snapshot={snapshot} isSv={isSv} actionBusy={actionBusy} onAction={runAction} />
+        ) : snapshot.phase === 'true_false' && snapshot.activeTrueFalseRound ? (
+          <TrueFalseHostPanel snapshot={snapshot} isSv={isSv} actionBusy={actionBusy} clockOffsetMs={clockOffsetMs} onAction={runAction} />
         ) : (snapshot.mode === 'music' || snapshot.currentItemKind === 'music') && snapshot.phase !== 'finished' && snapshot.phase !== 'leaderboard' ? (
           <>
             <MusicHostPanel
@@ -680,19 +683,53 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                           PIN {t.pin}
                         </span>
                         <span style={{ fontSize: '0.76rem', fontWeight: 700, color: t.status === 'solved' ? '#16a34a' : '#64748b' }}>
-                          {snapshot.mode === 'music'
-                            ? (() => {
-                                const st = snapshot.musicTeamStatuses?.find((s) => s.teamId === t.teamId);
-                                const hasAny = st && (st.hasPart1Artist || st.hasPart1Title || st.hasPart2Artist || st.hasPart2Title);
-                                return hasAny ? '✅' : '—';
-                              })()
-                            : t.status === 'solved'
-                              ? `✅ +${t.roundScore}p${t.timeBonus > 0 ? ' ⚡' : ''}${t.solveMs !== null ? ` (${(t.solveMs / 1000).toFixed(1)}s)` : ''}`
-                              : t.status === 'surrendered'
-                                ? '🏳️'
-                                : t.status === 'timeout'
-                                  ? '⏰'
-                                  : '🤔'}
+                          {snapshot.phase === 'lobby' || snapshot.phase === 'intro' || snapshot.phase === 'leaderboard' || snapshot.phase === 'finished'
+                            ? ''
+                            : snapshot.phase === 'true_false' && snapshot.activeTrueFalseRound
+                              ? (() => {
+                                  const res = snapshot.activeTrueFalseRound.results?.find((r) => r.teamId === t.teamId);
+                                  if (snapshot.activeTrueFalseRound.status === 'revealed') {
+                                    return res ? (res.correct ? `✅ +${res.points}p` : '❌ 0p') : '—';
+                                  }
+                                  return snapshot.activeTrueFalseRound.answeredTeamIds.includes(t.teamId) ? '✅' : '🤔';
+                                })()
+                              : snapshot.phase === 'confidence' && snapshot.activeConfidenceRound
+                                ? (() => {
+                                    const res = snapshot.activeConfidenceRound.results?.find((r) => r.teamId === t.teamId);
+                                    if (snapshot.activeConfidenceRound.status === 'revealed') {
+                                      return res ? (res.hit ? `✅ +${res.points}p` : '❌ 0p') : '—';
+                                    }
+                                    return snapshot.activeConfidenceRound.answeredTeamIds.includes(t.teamId) ? '✅' : '🤔';
+                                  })()
+                                : snapshot.phase === 'portrait' && snapshot.activePortraitRound
+                                  ? (() => {
+                                      const res = snapshot.activePortraitRound.results?.find((r) => r.teamId === t.teamId);
+                                      if (snapshot.activePortraitRound.status === 'revealed') {
+                                        return res ? (res.correct ? `✅ +${res.points}p` : '❌ 0p') : '—';
+                                      }
+                                      return snapshot.activePortraitRound.answeredTeams.some((a) => a.teamId === t.teamId) ? '✅' : '🤔';
+                                    })()
+                                  : snapshot.phase === 'match' && snapshot.activeMatchRound
+                                    ? (() => {
+                                        const res = snapshot.activeMatchRound.results?.find((r) => r.teamId === t.teamId);
+                                        if (snapshot.activeMatchRound.status === 'revealed') {
+                                          return res ? `${res.correctCount}/${res.totalPairs} (+${res.points}p)` : '—';
+                                        }
+                                        return snapshot.activeMatchRound.answeredTeamIds.includes(t.teamId) ? '✅' : '🤔';
+                                      })()
+                                    : snapshot.mode === 'music' || snapshot.currentItemKind === 'music'
+                                      ? (() => {
+                                          const st = snapshot.musicTeamStatuses?.find((s) => s.teamId === t.teamId);
+                                          const hasAny = st && (st.hasPart1Artist || st.hasPart1Title || st.hasPart2Artist || st.hasPart2Title);
+                                          return hasAny ? '✅' : '—';
+                                        })()
+                                      : t.status === 'solved'
+                                        ? `✅ +${t.roundScore}p${t.timeBonus > 0 ? ' ⚡' : ''}${t.solveMs !== null ? ` (${(t.solveMs / 1000).toFixed(1)}s)` : ''}`
+                                        : t.status === 'surrendered'
+                                          ? '🏳️'
+                                          : t.status === 'timeout'
+                                            ? '⏰'
+                                            : '🤔'}
                         </span>
                       </div>
 
@@ -833,6 +870,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                 else if (ev.type === 'confidence_answered') text = isSv ? 'skickade in intervallgissning' : 'submitted confidence guess';
                 else if (ev.type === 'portrait_answered') text = isSv ? `svarade på Vem är det? (${ev.detail ?? ''})` : `answered Who is it? (${ev.detail ?? ''})`;
                 else if (ev.type === 'match_answered') text = isSv ? 'skickade in ihopparning' : 'submitted match pairs';
+                else if (ev.type === 'true_false_answered') text = isSv ? 'svarade på Sant eller falskt' : 'answered True or False';
                 else if (ev.type === 'music_locked') {
                   const m = ev.hostMusicMeta;
                   if (m) {

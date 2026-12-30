@@ -307,6 +307,10 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
           const body = (await readJsonBody(req)) as { mapping?: unknown };
           return sendJson(res, 200, liveManager.submitMatchAnswer(code, token, body.mapping));
         }
+        if (action === 'true-false-answer') {
+          const body = (await readJsonBody(req)) as { choice?: unknown };
+          return sendJson(res, 200, liveManager.submitTrueFalseAnswer(code, token, body.choice));
+        }
         throw new HttpError(404, 'Not found');
       }
 

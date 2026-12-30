@@ -1,27 +1,62 @@
 {
   "id": "helkvall-mix-mall",
   "name": "Helkvällsmix (Mall)",
-  "subtitle": "Alla 5 frågetyper i ett och samma quiz",
-  "description": "Ett färdigt startbatteri med startsida + en kort rond av Intervallgissning, Vem är det?, Musikquiz, Livslinjen och Para ihop. Perfekt att duplicera och anpassa!",
+  "subtitle": "Alla 6 frågetyper i ett och samma quiz",
+  "description": "Ett färdigt startbatteri med startsida + en kort rond av Sant eller falskt, Intervallgissning, Vem är det?, Musikquiz, Livslinjen och Para ihop. Perfekt att duplicera och anpassa!",
   "items": [
     {
       "id": "intro-mix-welcome",
       "kind": "intro",
       "introFor": "quiz",
       "eyebrow": "VÄLKOMNA · HELKVÄLLSMIX",
-      "title": "Kvällens stora 5-kamp!",
-      "body": "Vi blandar fem olika speltyper i en och samma poängtabell — allt från siffror och pixlade porträtt till världskartan och musik!",
+      "title": "Kvällens stora 6-kamp!",
+      "body": "Vi blandar sex olika speltyper i en och samma poängtabell — allt från snabba Sant eller falskt-påståenden och siffror till pixlade porträtt, världskartan och musik!",
       "bullets": [
         "En mobil per lag räcker fint",
-        "En fullträff ger runt 20 poäng i varje rond",
+        "Alla ronder samlas i en gemensam poängtabell",
         "Ställningen uppdateras gemensamt mellan varje fråga"
       ]
+    },
+    {
+      "id": "intro-mix-true-false",
+      "kind": "intro",
+      "introFor": "true_false",
+      "eyebrow": "ROND 1 · SANT ELLER FALSKT",
+      "title": "Sant eller falskt?",
+      "body": "Ett påstående eller citat visas på skärmen. Diskutera snabbt i laget och svara Sant eller Falskt på mobilen!",
+      "bullets": [
+        "Rätt svar ger 10 poäng",
+        "Fel svar ger 0 poäng — inget minus!",
+        "Ni kan byta svar tills svaren låses"
+      ]
+    },
+    {
+      "id": "mix-tf-1",
+      "kind": "true_false",
+      "style": "statement",
+      "attribution": "Naturvetenskap",
+      "statement": "En bläckfisk har tre hjärtan.",
+      "answer": true,
+      "explanation": "Sant! Bläckfiskar har två hjärtan som pumpar blod till gälarna och ett tredje hjärta som pumpar blod till resten av kroppen.",
+      "points": 10,
+      "timeLimitSec": 20
+    },
+    {
+      "id": "mix-tf-2",
+      "kind": "true_false",
+      "style": "quote",
+      "attribution": "Tillskrivs Marie Antoinette",
+      "statement": "Låt dem äta bakelser!",
+      "answer": false,
+      "explanation": "Falskt! Det finns inga historiska belägg för att Marie Antoinette någonsin sa detta — Rousseau skrev om en liknande fras redan när hon var barn.",
+      "points": 10,
+      "timeLimitSec": 20
     },
     {
       "id": "intro-mix-confidence",
       "kind": "intro",
       "introFor": "confidence",
-      "eyebrow": "ROND 1 · INTERVALLGISSNING",
+      "eyebrow": "ROND 2 · INTERVALLGISSNING",
       "title": "Hur säkra är ni?",
       "body": "Skriv först in er siffergissning och välj sedan hur brett intervall ni vågar chansa med. Smalt ger mycket poäng — brett är säkrare!",
       "bullets": [
@@ -43,7 +78,7 @@
       "id": "intro-mix-portrait",
       "kind": "intro",
       "introFor": "portrait",
-      "eyebrow": "ROND 2 · VEM ÄR DET?",
+      "eyebrow": "ROND 3 · VEM ÄR DET?",
       "title": "Vem döljer sig bakom pixlarna?",
       "body": "Ett porträtt klarnar i tre steg med 15 sekunder per nivå och en ny ledtråd varje steg. Sök fram personens namn på mobilen!",
       "bullets": [
@@ -72,7 +107,7 @@
       "id": "intro-mix-music",
       "kind": "intro",
       "introFor": "music",
-      "eyebrow": "ROND 3 · MUSIKQUIZ",
+      "eyebrow": "ROND 4 · MUSIKQUIZ",
       "title": "Artist & Låttitel",
       "body": "Varje låt spelas i två delar: först ett kort intro och sedan refrängen. Lås in både artist och titel så tidigt ni vågar!",
       "bullets": [
@@ -97,7 +132,7 @@
       "id": "intro-mix-geo",
       "kind": "intro",
       "introFor": "geo",
-      "eyebrow": "ROND 4 · LIVSLINJEN",
+      "eyebrow": "ROND 5 · LIVSLINJEN",
       "title": "Vem har levt här?",
       "body": "Ni ser en persons livslinje på världskartan. Lista ut vem det är — ju färre ledtrådar ni öppnar, desto fler poäng!",
       "bullets": [
@@ -122,7 +157,7 @@
       "id": "intro-mix-match",
       "kind": "intro",
       "introFor": "match",
-      "eyebrow": "ROND 5 · PARA IHOP",
+      "eyebrow": "ROND 6 · PARA IHOP",
       "title": "Ansikte möter verk",
       "body": "Para ihop rätt ansikte med rätt verk innan tiden går ut. Se upp — två av verken är villospår!",
       "bullets": [

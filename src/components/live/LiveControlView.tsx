@@ -443,7 +443,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
             </h2>
           </div>
 
-          {/* Quizläge: Frågebatteri (alla 5 typer) / Livslinjen / Musikquiz */}
+          {/* Quizläge: Frågebatteri (alla 6 typer) / Livslinjen / Musikquiz */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', background: 'var(--bg-subtle)', padding: '5px', borderRadius: '12px' }}>
             <button
               type="button"

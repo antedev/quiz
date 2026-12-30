@@ -300,6 +300,18 @@ export function sendTeamMatchAnswer(
   );
 }
 
+export function sendTeamTrueFalseAnswer(
+  code: string,
+  teamToken: string,
+  choice: boolean
+): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/team/true-false-answer`,
+    { method: 'POST', body: JSON.stringify({ choice }) },
+    teamToken
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Frågebatterier (Quiz Packs) API & localStorage
 // ---------------------------------------------------------------------------
