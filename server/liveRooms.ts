@@ -32,8 +32,10 @@ import {
   type CreateLiveRoomResponse,
   type HostActionRequest,
   type JoinLiveTeamResponse,
+  type LiveAnnouncement,
   type LiveActivityEvent,
   type LiveHighlightStats,
+  type LiveHostPlaylistEntry,
   type LiveHostTeamDetail,
   type LiveMode,
   type LiveMusicActivityMeta,
@@ -42,12 +44,51 @@ import {
   type LiveRoomPublicInfo,
   type LiveRoomSnapshot,
   type LiveRoundHistorySummary,
+  type LiveScoreProgression,
   type LiveScreenGhost,
   type LiveSelfRoundHistoryEntry,
   type LiveTeamPublic,
   type LiveTeamRevealDetail,
+  type LiveUnifiedRoundHistoryEntry,
   type TeamRoundStatus,
 } from '../shared/liveRoom.ts';
+import {
+  DEFAULT_PORTRAIT_STEP_SECONDS,
+  computeConfidenceInterval,
+  getConfidenceRevealTimings,
+  getMatchRevealDurationMs,
+  getPortraitStepPoints,
+  isPortraitGuessCorrect,
+  isValidConfidenceMargin,
+  normalizePortraitGuess,
+  scoreConfidenceGuess,
+  scoreMatchMapping,
+  type ConfidenceSubmission,
+  type ConfidenceTeamResult,
+  type LiveConfidenceRoundView,
+  type LiveConfidenceStatus,
+  type LiveMatchRoundView,
+  type LiveMatchStatus,
+  type LivePortraitRoundView,
+  type LivePortraitStatus,
+  type MatchPairItem,
+  type MatchPublicWork,
+  type MatchSubmission,
+  type MatchTeamResult,
+  type PortraitStep,
+  type PortraitSubmission,
+  type PortraitTeamResult,
+} from '../shared/partyMechanics.ts';
+import {
+  getQuizItemLabel,
+  validateQuizItems,
+  type ConfidenceQuizItem,
+  type IntroQuizItem,
+  type LiveItemKind,
+  type LiveQuizItem,
+  type MatchQuizItem,
+  type PortraitQuizItem,
+} from '../shared/quizPack.ts';
 import {
   MAX_MUSIC_TRACKS,
   MUSIC_COUNTDOWN_MAX_SECONDS,
@@ -101,7 +142,68 @@ interface StoredTeam {
   color: string;
   joinedAt: number;
   prevRank: number | null;
+  scoreAdjustment?: number;
   rounds: Record<number, TeamRoundRecord>;
+}
+
+interface StoredConfidenceRound {
+  questionId: string;
+  prompt: string;
+  unit: string;
+  hint?: string;
+  explanation?: string;
+  answer: number;
+  allowNegative?: boolean;
+  timeLimitSec: number | null;
+  status: LiveConfidenceStatus;
+  startedAt: number;
+  endsAt: number | null;
+  pausedRemainingMs: number | null;
+  revealNonce: number;
+  revealAnswerAt: number | null;
+  submissions: Record<string, ConfidenceSubmission>;
+  results: ConfidenceTeamResult[] | null;
+  scored: boolean;
+}
+
+interface StoredPortraitRound {
+  questionId: string;
+  personId?: string;
+  name: string;
+  aliases: string[];
+  lifespan: string;
+  memorialLabel?: string;
+  imageUrl: string;
+  clues: [string, string, string];
+  summary: string;
+  status: LivePortraitStatus;
+  step: PortraitStep;
+  stepDurationSec: number | null;
+  stepEndsAt: number | null;
+  pausedRemainingMs: number | null;
+  startedAt: number;
+  submissions: Record<string, PortraitSubmission>;
+  results: PortraitTeamResult[] | null;
+  scored: boolean;
+}
+
+interface StoredMatchRound {
+  setId: string;
+  title: string;
+  subtitle: string;
+  pairs: MatchPairItem[];
+  distractors: MatchPublicWork[];
+  workOrder: string[];
+  status: LiveMatchStatus;
+  timeLimitSec: number | null;
+  startedAt: number;
+  endsAt: number | null;
+  pausedRemainingMs: number | null;
+  revealNonce: number;
+  revealAnswerAt: number | null;
+  submissions: Record<string, MatchSubmission>;
+  results: MatchTeamResult[] | null;
+  scored: boolean;
 }
 
 interface StoredRoom {
@@ -130,6 +232,15 @@ interface StoredRoom {
   musicOverrides?: Record<number, MusicTextOverrides>;
   musicCountdownDurationSeconds?: number | null;
   carryOverScores?: Record<string, number>;
+  /** Unified playlist fields (present for pack/mixed rooms). */
+  items?: LiveQuizItem[];
+  playedItemIndices?: number[];
+  completedOrder?: number[];
+  extraSearchNames?: string[];
+  announcement?: LiveAnnouncement | null;
+  confidenceRounds?: Record<number, StoredConfidenceRound>;
+  portraitRounds?: Record<number, StoredPortraitRound>;
+  matchRounds?: Record<number, StoredMatchRound>;
   createdAt: number;
   updatedAt: number;
 }
@@ -148,6 +259,20 @@ export interface LiveRoomManagerOptions {
   autoEndDelayMs?: number;
   geoReadyCountdownMs?: number;
   musicCountdownGraceMs?: number;
+  /** Test-hook för snabbare auto-timer i "Vem är det?" (ms per steg). */
+  portraitStepMs?: number;
+}
+
+function shuffleWorkIds(ids: readonly string[]): string[] {
+  const arr = [...ids];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  if (arr.length > 1 && arr.every((id, idx) => id === ids[idx])) {
+    arr.push(arr.shift()!);
+  }
+  return arr;
 }
 
 function generateRoomCode(): string {
@@ -184,6 +309,7 @@ export class LiveRoomManager {
   private autoEndDelayMs: number;
   private geoReadyCountdownMs: number;
   private musicCountdownGraceMs: number;
+  private portraitStepMs?: number;
 
   private rooms = new Map<string, StoredRoom>();
   private subscribers = new Map<string, Set<Subscriber>>();
@@ -200,6 +326,7 @@ export class LiveRoomManager {
     this.autoEndDelayMs = options.autoEndDelayMs ?? AUTO_END_DELAY_MS;
     this.geoReadyCountdownMs = options.geoReadyCountdownMs ?? GEO_READY_COUNTDOWN_MS;
     this.musicCountdownGraceMs = options.musicCountdownGraceMs ?? DEFAULT_MUSIC_COUNTDOWN_GRACE_MS;
+    this.portraitStepMs = options.portraitStepMs;
 
     this.restoreFromStore();
 
@@ -234,6 +361,15 @@ export class LiveRoomManager {
             this.finalizeMusicCountdown(room);
           } else {
             this.scheduleMusicCountdownEnd(room);
+          }
+        } else if (room.phase === 'portrait') {
+          const pRound = room.portraitRounds?.[room.roundIndex];
+          if (pRound && pRound.status === 'active' && pRound.stepEndsAt !== null) {
+            if (pRound.stepEndsAt <= this.now()) {
+              this.advancePortraitOnTimer(room);
+            } else {
+              this.schedulePortraitStepTimer(room);
+            }
           }
         }
       } catch {
@@ -344,6 +480,9 @@ export class LiveRoomManager {
     }
 
     room.phase = 'reveal';
+    if (this.isUnifiedRoom(room)) {
+      this.markItemCompleted(room, room.roundIndex);
+    }
     this.persist(room);
   }
 
@@ -418,6 +557,25 @@ export class LiveRoomManager {
   }
 
   private computeRemainingMs(room: StoredRoom, nowMs: number): number {
+    if (room.phase === 'portrait') {
+      const pr = room.portraitRounds?.[room.roundIndex];
+      if (!pr || pr.status !== 'active') return 0;
+      if (pr.pausedRemainingMs !== null) return Math.max(0, pr.pausedRemainingMs);
+      if (pr.stepEndsAt === null) return 0;
+      return Math.max(0, pr.stepEndsAt - nowMs);
+    }
+    if (room.phase === 'confidence') {
+      const cr = room.confidenceRounds?.[room.roundIndex];
+      if (!cr || cr.status !== 'answering') return 0;
+      if (cr.endsAt === null) return 0;
+      return Math.max(0, cr.endsAt - nowMs);
+    }
+    if (room.phase === 'match') {
+      const mr = room.matchRounds?.[room.roundIndex];
+      if (!mr || mr.status !== 'answering') return 0;
+      if (mr.endsAt === null) return 0;
+      return Math.max(0, mr.endsAt - nowMs);
+    }
     if (
       room.phase !== 'question' &&
       room.phase !== 'music_part1' &&
@@ -493,13 +651,200 @@ export class LiveRoomManager {
     return tracks;
   }
 
+  private isUnifiedRoom(room: StoredRoom): boolean {
+    return Array.isArray(room.items) && room.items.length > 0;
+  }
+
+  private getCurrentItem(room: StoredRoom): LiveQuizItem | null {
+    if (!this.isUnifiedRoom(room) || room.phase === 'lobby') return null;
+    return room.items![room.roundIndex] ?? null;
+  }
+
+  private isMusicActiveContext(room: StoredRoom): boolean {
+    if ((room.mode ?? 'geo') === 'music') return true;
+    const item = this.getCurrentItem(room);
+    return item?.kind === 'music';
+  }
+
+  private getActiveMusicTrack(room: StoredRoom): MusicTrack | undefined {
+    if (this.isUnifiedRoom(room)) {
+      const item = room.items?.[room.roundIndex];
+      return item?.kind === 'music' ? item : undefined;
+    }
+    return room.musicTracks?.[room.musicRoundIndex ?? 0];
+  }
+
+  private markItemPlayed(room: StoredRoom, index: number): void {
+    if (!room.playedItemIndices) room.playedItemIndices = [];
+    if (!room.playedItemIndices.includes(index)) {
+      room.playedItemIndices.push(index);
+    }
+  }
+
+  private markItemCompleted(room: StoredRoom, index: number): void {
+    if (!room.completedOrder) room.completedOrder = [];
+    if (!room.completedOrder.includes(index)) {
+      room.completedOrder.push(index);
+    }
+  }
+
+  private findNextUnplayedIndex(room: StoredRoom, fromIndex: number): number | null {
+    const items = room.items ?? [];
+    const played = new Set(room.playedItemIndices ?? []);
+    for (let i = fromIndex + 1; i < items.length; i++) {
+      if (!played.has(i)) return i;
+    }
+    for (let i = 0; i < fromIndex; i++) {
+      if (!played.has(i)) return i;
+    }
+    return null;
+  }
+
+  private hasRemainingUnplayedQuestions(room: StoredRoom): boolean {
+    const items = room.items ?? [];
+    const played = new Set(room.playedItemIndices ?? []);
+    return items.some((it, i) => it.kind !== 'intro' && !played.has(i));
+  }
+
+  private getPortraitStepDurationMs(itemStepSec: number | null): number | null {
+    if (this.portraitStepMs !== undefined) return this.portraitStepMs;
+    if (itemStepSec === null) return null;
+    return itemStepSec * 1000;
+  }
+
+  private schedulePortraitStepTimer(room: StoredRoom): void {
+    const existing = this.roundTimers.get(room.code);
+    if (existing) clearTimeout(existing);
+
+    const pRound = room.portraitRounds?.[room.roundIndex];
+    if (room.phase !== 'portrait' || !pRound || pRound.status !== 'active' || pRound.stepEndsAt === null) {
+      this.roundTimers.delete(room.code);
+      return;
+    }
+
+    const expectedIdx = room.roundIndex;
+    const expectedStep = pRound.step;
+    const expectedEndsAt = pRound.stepEndsAt;
+    const delay = Math.max(0, expectedEndsAt - this.now());
+
+    const timer = setTimeout(() => {
+      this.roundTimers.delete(room.code);
+      if (this.disposed) return;
+      const current = this.rooms.get(room.code);
+      if (!current || current.phase !== 'portrait' || current.roundIndex !== expectedIdx) return;
+      const r = current.portraitRounds?.[expectedIdx];
+      if (!r || r.status !== 'active' || r.step !== expectedStep || r.stepEndsAt !== expectedEndsAt) return;
+      this.advancePortraitOnTimer(current);
+    }, delay);
+    timer.unref?.();
+    this.roundTimers.set(room.code, timer);
+  }
+
+  private advancePortraitOnTimer(room: StoredRoom): void {
+    const pRound = room.portraitRounds?.[room.roundIndex];
+    if (!pRound || pRound.status !== 'active') return;
+    const nowMs = this.now();
+    if (pRound.step < 3) {
+      pRound.step = (pRound.step + 1) as PortraitStep;
+      const durMs = this.getPortraitStepDurationMs(pRound.stepDurationSec);
+      pRound.stepEndsAt = durMs !== null ? nowMs + durMs : null;
+      pRound.pausedRemainingMs = null;
+      this.schedulePortraitStepTimer(room);
+    } else {
+      pRound.status = 'locked';
+      pRound.stepEndsAt = null;
+      pRound.pausedRemainingMs = null;
+      this.clearRoomTimers(room.code);
+    }
+    this.persist(room);
+    this.broadcast(room);
+  }
+
+  private buildCustomSearchNames(room: StoredRoom): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    const add = (raw: string | undefined) => {
+      const s = raw?.trim();
+      if (!s) return;
+      const k = s.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(s);
+    };
+    for (const n of room.extraSearchNames ?? []) add(n);
+    for (const item of room.items ?? []) {
+      if (item.kind === 'portrait') {
+        if (!item.personId || (this.knownIds && !this.knownIds.has(item.personId))) {
+          add(item.name);
+        }
+      }
+    }
+    return out.sort((a, b) => a.localeCompare(b, 'sv'));
+  }
+
   private computeTeamTotals(room: StoredRoom, team: StoredTeam): {
     totalScore: number;
     solvedCount: number;
     totalSolveMs: number;
   } {
+    const adjustment = team.scoreAdjustment ?? 0;
+
+    if (this.isUnifiedRoom(room)) {
+      let totalScore = (room.carryOverScores?.[team.id] ?? 0) + adjustment;
+      let solvedCount = 0;
+      let totalSolveMs = 0;
+      const items = room.items ?? [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]!;
+        if (item.kind === 'intro') continue;
+        if (item.kind === 'geo') {
+          const rec = team.rounds[i];
+          if (rec?.status === 'solved') {
+            totalScore += rec.roundScore;
+            solvedCount += 1;
+            totalSolveMs += rec.solveMs ?? 0;
+          }
+        } else if (item.kind === 'music') {
+          const isCurrent = room.roundIndex === i;
+          const completed =
+            (room.completedOrder?.includes(i) ?? false) ||
+            (isCurrent && (room.phase === 'reveal' || room.phase === 'leaderboard' || room.phase === 'finished'));
+          if (!completed) continue;
+          const ans = room.musicRounds?.[i]?.[team.id];
+          if (!ans) continue;
+          totalScore += ans.totalScore;
+          if (ans.artistGrade !== 'wrong' || ans.titleGrade !== 'wrong') solvedCount += 1;
+        } else if (item.kind === 'confidence') {
+          const cr = room.confidenceRounds?.[i];
+          if (!cr || cr.status !== 'revealed' || !cr.results) continue;
+          const res = cr.results.find((r) => r.teamId === team.id);
+          if (res) {
+            totalScore += res.points;
+            if (res.hit) solvedCount += 1;
+          }
+        } else if (item.kind === 'portrait') {
+          const pr = room.portraitRounds?.[i];
+          if (!pr || pr.status !== 'revealed' || !pr.results) continue;
+          const res = pr.results.find((r) => r.teamId === team.id);
+          if (res) {
+            totalScore += res.points;
+            if (res.correct) solvedCount += 1;
+          }
+        } else if (item.kind === 'match') {
+          const mr = room.matchRounds?.[i];
+          if (!mr || mr.status !== 'revealed' || !mr.results) continue;
+          const res = mr.results.find((r) => r.teamId === team.id);
+          if (res) {
+            totalScore += res.points;
+            if (res.correctCount > 0) solvedCount += 1;
+          }
+        }
+      }
+      return { totalScore: Math.max(0, totalScore), solvedCount, totalSolveMs };
+    }
+
     if ((room.mode ?? 'geo') === 'music') {
-      let totalScore = room.carryOverScores?.[team.id] ?? 0;
+      let totalScore = (room.carryOverScores?.[team.id] ?? 0) + adjustment;
       let solvedCount = 0;
       const mIdx = room.musicRoundIndex ?? 0;
       const includeCurrent =
@@ -516,10 +861,10 @@ export class LiveRoomManager {
           solvedCount += 1;
         }
       }
-      return { totalScore, solvedCount, totalSolveMs: 0 };
+      return { totalScore: Math.max(0, totalScore), solvedCount, totalSolveMs: 0 };
     }
 
-    let totalScore = 0;
+    let totalScore = adjustment;
     let solvedCount = 0;
     let totalSolveMs = 0;
     for (const [idxStr, rec] of Object.entries(team.rounds)) {
@@ -532,7 +877,7 @@ export class LiveRoomManager {
         totalSolveMs += rec.solveMs ?? 0;
       }
     }
-    return { totalScore, solvedCount, totalSolveMs };
+    return { totalScore: Math.max(0, totalScore), solvedCount, totalSolveMs };
   }
 
   private computeRankedTeams(room: StoredRoom): Array<{
@@ -588,13 +933,34 @@ export class LiveRoomManager {
   }
 
   createRoom(body: CreateLiveRoomRequest): CreateLiveRoomResponse {
-    const mode: LiveMode = body.mode === 'music' ? 'music' : 'geo';
+    const hasItems = Array.isArray(body.items) && body.items.length > 0;
+    let mode: LiveMode = body.mode === 'music' ? 'music' : 'geo';
     let personIds: string[] = [];
     let livingPersonIds: string[] = [];
     let musicTracks: MusicTrack[] | undefined;
     let queuedMusicTracks: MusicTrack[] | undefined;
+    let validatedItems: LiveQuizItem[] | undefined;
 
-    if (mode === 'music') {
+    if (hasItems) {
+      const res = validateQuizItems(body.items, { knownPersonIds: this.knownIds });
+      if (!res.ok) {
+        throw new LiveHttpError(400, res.error);
+      }
+      validatedItems = res.value;
+      const nonIntroKinds = new Set(
+        validatedItems.filter((it) => it.kind !== 'intro').map((it) => it.kind)
+      );
+      if (nonIntroKinds.size === 1 && nonIntroKinds.has('geo')) mode = 'geo';
+      else if (nonIntroKinds.size === 1 && nonIntroKinds.has('music')) mode = 'music';
+      else mode = 'mixed';
+
+      for (const it of validatedItems) {
+        if (it.kind === 'geo') {
+          personIds.push(it.personId);
+          if (it.isLiving) livingPersonIds.push(it.personId);
+        }
+      }
+    } else if (mode === 'music') {
       musicTracks = this.validateMusicTracks(body.musicTracks);
     } else {
       if (!Array.isArray(body.personIds)) {
@@ -665,6 +1031,12 @@ export class LiveRoomManager {
     }
 
     const nowMs = this.now();
+    const extraSearchNames = Array.isArray(body.extraSearchNames)
+      ? body.extraSearchNames
+          .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+          .map((n) => n.trim().slice(0, 80))
+          .slice(0, 60)
+      : undefined;
     const room: StoredRoom = {
       code,
       name,
@@ -686,6 +1058,20 @@ export class LiveRoomManager {
       activityFeed: [],
       ...(musicTracks ? { musicTracks, musicRoundIndex: 0, musicRounds: {}, carryOverScores: {} } : {}),
       ...(queuedMusicTracks ? { queuedMusicTracks } : {}),
+      ...(validatedItems
+        ? {
+            items: validatedItems,
+            playedItemIndices: [],
+            completedOrder: [],
+            musicRounds: {},
+            musicOverrides: {},
+            confidenceRounds: {},
+            portraitRounds: {},
+            matchRounds: {},
+            carryOverScores: {},
+            ...(extraSearchNames && extraSearchNames.length > 0 ? { extraSearchNames } : {}),
+          }
+        : {}),
       createdAt: nowMs,
       updatedAt: nowMs,
     };
@@ -693,11 +1079,17 @@ export class LiveRoomManager {
     this.rooms.set(code, room);
     this.persist(room);
 
+    const totalRounds = validatedItems
+      ? validatedItems.filter((it) => it.kind !== 'intro').length
+      : mode === 'music'
+        ? (musicTracks?.length ?? 0)
+        : room.personIds.length;
+
     return {
       code: room.code,
       hostToken: room.hostToken,
       name: room.name,
-      totalRounds: mode === 'music' ? (musicTracks?.length ?? 0) : room.personIds.length,
+      totalRounds,
       roundDurationSeconds: room.roundDurationSeconds,
     };
   }
@@ -707,12 +1099,17 @@ export class LiveRoomManager {
     if (!isValidRoomCode(code)) return null;
     const room = this.rooms.get(code);
     if (!room) return null;
+    const totalRounds = this.isUnifiedRoom(room)
+      ? (room.items?.filter((it) => it.kind !== 'intro').length ?? 0)
+      : (room.mode ?? 'geo') === 'music'
+        ? (room.musicTracks?.length ?? 0)
+        : room.personIds.length;
     return {
       code: room.code,
       name: room.name,
       mode: room.mode ?? 'geo',
       phase: room.phase,
-      totalRounds: (room.mode ?? 'geo') === 'music' ? (room.musicTracks?.length ?? 0) : room.personIds.length,
+      totalRounds,
       roundDurationSeconds: room.roundDurationSeconds,
       teams: room.teams.map((t) => ({ id: t.id, name: t.name, color: t.color })),
     };
@@ -841,7 +1238,9 @@ export class LiveRoomManager {
       throw new LiveHttpError(409, 'Round already finished for your team');
     }
 
-    const currentPersonId = room.personIds[room.roundIndex] ?? '';
+    const currentPersonId = this.isUnifiedRoom(room)
+      ? ((room.items?.[room.roundIndex] as { kind: string; personId?: string } | undefined)?.personId ?? '')
+      : (room.personIds[room.roundIndex] ?? '');
     const isLiving = room.livingPersonIds.includes(currentPersonId);
     // Nu levande personer har Profil-ledtråden gratis
     if (isLiving && clue === 'profile') {
@@ -889,7 +1288,9 @@ export class LiveRoomManager {
       throw new LiveHttpError(409, 'Round already finished for your team');
     }
 
-    const targetId = room.personIds[room.roundIndex] ?? '';
+    const targetId = this.isUnifiedRoom(room)
+      ? ((room.items?.[room.roundIndex] as { kind: string; personId?: string } | undefined)?.personId ?? '')
+      : (room.personIds[room.roundIndex] ?? '');
     if (rawPersonId === targetId) {
       const alreadySolved = room.teams.some(
         (t) => t.id !== team.id && t.rounds[room.roundIndex]?.status === 'solved'
@@ -965,14 +1366,14 @@ export class LiveRoomManager {
     const room = this.getRoomOrThrow(rawCode);
     const team = this.getTeamByTokenOrThrow(room, teamToken);
 
-    if ((room.mode ?? 'geo') !== 'music') {
+    if (!this.isMusicActiveContext(room)) {
       throw new LiveHttpError(409, 'Room is not in music quiz mode');
     }
     if (room.phase !== 'music_part1' && room.phase !== 'music_part2') {
       throw new LiveHttpError(409, 'Music answers are currently locked');
     }
 
-    const mIdx = room.musicRoundIndex ?? 0;
+    const mIdx = this.isUnifiedRoom(room) ? room.roundIndex : (room.musicRoundIndex ?? 0);
     if (!room.musicRounds) room.musicRounds = {};
     if (!room.musicRounds[mIdx]) room.musicRounds[mIdx] = {};
     const ans = room.musicRounds[mIdx][team.id] ?? createEmptyMusicAnswer();
@@ -1046,8 +1447,8 @@ export class LiveRoomManager {
   }
 
   private evaluateAndScoreCurrentMusicRound(room: StoredRoom): void {
-    const mIdx = room.musicRoundIndex ?? 0;
-    const track = room.musicTracks?.[mIdx];
+    const mIdx = this.isUnifiedRoom(room) ? room.roundIndex : (room.musicRoundIndex ?? 0);
+    const track = this.getActiveMusicTrack(room);
     if (!track) return;
     if (!room.musicRounds) room.musicRounds = {};
     if (!room.musicRounds[mIdx]) room.musicRounds[mIdx] = {};
@@ -1062,7 +1463,7 @@ export class LiveRoomManager {
   }
 
   private recomputeCurrentMusicRoundScores(room: StoredRoom): void {
-    const mIdx = room.musicRoundIndex ?? 0;
+    const mIdx = this.isUnifiedRoom(room) ? room.roundIndex : (room.musicRoundIndex ?? 0);
     if (!room.musicRounds) room.musicRounds = {};
     if (!room.musicRounds[mIdx]) room.musicRounds[mIdx] = {};
     const roundMap = room.musicRounds[mIdx];
@@ -1113,6 +1514,374 @@ export class LiveRoomManager {
     this.broadcast(room);
   }
 
+  submitConfidenceAnswer(
+    rawCode: string,
+    teamToken: string | undefined,
+    rawValue: unknown,
+    rawMarginPct: unknown
+  ): LiveRoomSnapshot {
+    const room = this.getRoomOrThrow(rawCode);
+    const team = this.getTeamByTokenOrThrow(room, teamToken);
+
+    if (room.phase !== 'confidence') {
+      throw new LiveHttpError(409, 'Confidence round is not active');
+    }
+    const round = room.confidenceRounds?.[room.roundIndex];
+    if (!round || round.status !== 'answering') {
+      throw new LiveHttpError(409, 'Frågan är låst');
+    }
+    const existing = round.submissions[team.id];
+    const timerExpired = round.endsAt !== null && this.now() >= round.endsAt;
+    if (timerExpired && existing) {
+      throw new LiveHttpError(409, 'Tiden har gått ut — ditt skickade svar är låst');
+    }
+
+    const value = Number(rawValue);
+    if (!Number.isFinite(value)) {
+      throw new LiveHttpError(400, 'Ange ett giltigt tal');
+    }
+    if (!round.allowNegative && value < 0) {
+      throw new LiveHttpError(400, 'Talet kan inte vara negativt');
+    }
+    if (!isValidConfidenceMargin(rawMarginPct)) {
+      throw new LiveHttpError(400, 'Ogiltig marginal');
+    }
+
+    round.submissions[team.id] = {
+      teamId: team.id,
+      value: Math.round(value),
+      marginPct: rawMarginPct,
+      submittedAt: this.now(),
+    };
+    this.pushActivity(room, team, 'confidence_answered');
+    this.persist(room);
+    this.broadcast(room);
+    return this.buildSnapshot(room, 'team', team);
+  }
+
+  submitPortraitAnswer(
+    rawCode: string,
+    teamToken: string | undefined,
+    body: { guess?: unknown; personId?: unknown }
+  ): LiveRoomSnapshot {
+    const room = this.getRoomOrThrow(rawCode);
+    const team = this.getTeamByTokenOrThrow(room, teamToken);
+
+    if (room.phase !== 'portrait') {
+      throw new LiveHttpError(409, 'Portrait round is not active');
+    }
+    const round = room.portraitRounds?.[room.roundIndex];
+    if (!round || round.status !== 'active') {
+      throw new LiveHttpError(409, 'Svaren är låsta');
+    }
+    if (round.pausedRemainingMs !== null) {
+      throw new LiveHttpError(409, 'Spelet är pausat');
+    }
+
+    const guess = typeof body.guess === 'string' ? body.guess.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+    const personId =
+      typeof body.personId === 'string' && /^Q\d{1,12}$/.test(body.personId.trim())
+        ? body.personId.trim()
+        : undefined;
+    if (!guess) {
+      throw new LiveHttpError(400, 'Välj eller skriv ett namn');
+    }
+
+    // Skydd mot oavsiktlig dubbeltryckning: samma svar skriver INTE över tidigare stegpoäng!
+    const prev = round.submissions[team.id];
+    const isSamePersonId = Boolean(personId && prev?.personId && personId === prev.personId);
+    const isSameNormalized =
+      normalizePortraitGuess(guess) !== '' &&
+      normalizePortraitGuess(guess) === normalizePortraitGuess(prev?.guess ?? '');
+    if (prev && (isSamePersonId || isSameNormalized)) {
+      return this.buildSnapshot(room, 'team', team);
+    }
+
+    round.submissions[team.id] = {
+      teamId: team.id,
+      guess,
+      ...(personId ? { personId } : {}),
+      submittedStep: round.step,
+      submittedAt: this.now(),
+    };
+    this.pushActivity(room, team, 'portrait_answered', `Steg ${round.step}`);
+    this.persist(room);
+    this.broadcast(room);
+    return this.buildSnapshot(room, 'team', team);
+  }
+
+  submitMatchAnswer(
+    rawCode: string,
+    teamToken: string | undefined,
+    rawMapping: unknown
+  ): LiveRoomSnapshot {
+    const room = this.getRoomOrThrow(rawCode);
+    const team = this.getTeamByTokenOrThrow(room, teamToken);
+
+    if (room.phase !== 'match') {
+      throw new LiveHttpError(409, 'Match round is not active');
+    }
+    const round = room.matchRounds?.[room.roundIndex];
+    if (!round || round.status !== 'answering') {
+      throw new LiveHttpError(409, 'Matchningsrundan är låst');
+    }
+    const existing = round.submissions[team.id];
+    const timerExpired = round.endsAt !== null && this.now() >= round.endsAt;
+    if (timerExpired && existing) {
+      throw new LiveHttpError(409, 'Tiden har gått ut — ert skickade svar är låst');
+    }
+
+    if (!rawMapping || typeof rawMapping !== 'object' || Array.isArray(rawMapping)) {
+      throw new LiveHttpError(400, 'Ogiltig ihopparning');
+    }
+
+    const validPortraitIds = new Set(round.pairs.map((p) => p.id));
+    const validWorkIds = new Set([
+      ...round.pairs.map((p) => p.id),
+      ...round.distractors.map((d) => d.workId),
+    ]);
+    const cleanMapping: Record<string, string> = {};
+    const usedWorks = new Set<string>();
+    for (const [portraitId, workId] of Object.entries(rawMapping as Record<string, unknown>)) {
+      if (typeof workId !== 'string') continue;
+      if (!validPortraitIds.has(portraitId) || !validWorkIds.has(workId)) continue;
+      if (usedWorks.has(workId)) {
+        throw new LiveHttpError(400, 'Varje verk kan bara kopplas till ett porträtt');
+      }
+      usedWorks.add(workId);
+      cleanMapping[portraitId] = workId;
+    }
+
+    if (Object.keys(cleanMapping).length === 0) {
+      throw new LiveHttpError(400, 'Para ihop minst ett par innan ni skickar');
+    }
+
+    round.submissions[team.id] = {
+      teamId: team.id,
+      mapping: cleanMapping,
+      submittedAt: this.now(),
+    };
+    this.pushActivity(room, team, 'match_answered');
+    this.persist(room);
+    this.broadcast(room);
+    return this.buildSnapshot(room, 'team', team);
+  }
+
+  private beginItem(room: StoredRoom, index: number, nowMs: number): void {
+    const items = room.items ?? [];
+    const item = items[index];
+    if (!item) {
+      throw new LiveHttpError(404, 'Playlist item not found');
+    }
+
+    // Spara ranking som prevRank innan en ny poängfråga startar
+    if (item.kind !== 'intro') {
+      const ranked = this.computeRankedTeams(room);
+      const anyScore = ranked.some((r) => r.totalScore > 0);
+      if (anyScore) {
+        for (const entry of ranked) entry.team.prevRank = entry.rank;
+      } else {
+        for (const team of room.teams) team.prevRank = null;
+      }
+    }
+
+    this.clearRoomTimers(room.code);
+    room.roundIndex = index;
+    room.pausedAt = null;
+    room.remainingMsAtPause = null;
+    room.totalPausedMs = 0;
+    room.autoEndAt = null;
+    room.roundEndsAt = null;
+    room.musicCountdownDurationSeconds = null;
+    room.activityFeed = [];
+    this.markItemPlayed(room, index);
+
+    if (item.kind === 'intro') {
+      room.phase = 'intro';
+      room.roundStartedAt = nowMs;
+      this.persist(room);
+      this.broadcast(room);
+      return;
+    }
+
+    if (item.kind === 'geo') {
+      const duration = item.roundDurationSeconds ?? room.roundDurationSeconds;
+      room.phase = 'question';
+      room.roundStartedAt = nowMs + this.geoReadyCountdownMs;
+      room.roundEndsAt = room.roundStartedAt + duration * 1000;
+      for (const team of room.teams) {
+        team.rounds[index] = createEmptyRoundRecord();
+      }
+      this.scheduleRoundEnd(room);
+      this.persist(room);
+      this.broadcast(room);
+      return;
+    }
+
+    if (item.kind === 'music') {
+      room.musicRoundIndex = index;
+      room.phase = 'music_part1';
+      room.roundStartedAt = nowMs;
+      if (!room.musicRounds) room.musicRounds = {};
+      room.musicRounds[index] = {};
+      if (!room.musicOverrides) room.musicOverrides = {};
+      room.musicOverrides[index] = { artist: {}, title: {} };
+      for (const team of room.teams) {
+        room.musicRounds[index][team.id] = createEmptyMusicAnswer();
+      }
+      this.persist(room);
+      this.broadcast(room);
+      return;
+    }
+
+    if (item.kind === 'confidence') {
+      const limit = item.timeLimitSec === undefined ? 45 : item.timeLimitSec;
+      if (!room.confidenceRounds) room.confidenceRounds = {};
+      room.confidenceRounds[index] = {
+        questionId: item.id,
+        prompt: item.prompt,
+        unit: item.unit,
+        ...(item.hint ? { hint: item.hint } : {}),
+        ...(item.explanation ? { explanation: item.explanation } : {}),
+        answer: item.answer,
+        ...(item.allowNegative ? { allowNegative: true } : {}),
+        timeLimitSec: limit,
+        status: 'answering',
+        startedAt: nowMs,
+        endsAt: limit !== null ? nowMs + limit * 1000 : null,
+        pausedRemainingMs: null,
+        revealNonce: 0,
+        revealAnswerAt: null,
+        submissions: {},
+        results: null,
+        scored: false,
+      };
+      room.phase = 'confidence';
+      room.roundStartedAt = nowMs;
+      room.roundEndsAt = limit !== null ? nowMs + limit * 1000 : null;
+      this.persist(room);
+      this.broadcast(room);
+      return;
+    }
+
+    if (item.kind === 'portrait') {
+      const stepSec = item.stepDurationSec === undefined ? DEFAULT_PORTRAIT_STEP_SECONDS : item.stepDurationSec;
+      const stepDurMs = this.getPortraitStepDurationMs(stepSec);
+      if (!room.portraitRounds) room.portraitRounds = {};
+      room.portraitRounds[index] = {
+        questionId: item.id,
+        ...(item.personId ? { personId: item.personId } : {}),
+        name: item.name,
+        aliases: [...item.aliases],
+        lifespan: item.lifespan,
+        ...(item.memorialLabel ? { memorialLabel: item.memorialLabel } : {}),
+        imageUrl: item.imageUrl,
+        clues: [...item.clues] as [string, string, string],
+        summary: item.summary,
+        status: 'active',
+        step: 1,
+        stepDurationSec: stepSec,
+        stepEndsAt: stepDurMs !== null ? nowMs + stepDurMs : null,
+        pausedRemainingMs: null,
+        startedAt: nowMs,
+        submissions: {},
+        results: null,
+        scored: false,
+      };
+      room.phase = 'portrait';
+      room.roundStartedAt = nowMs;
+      this.schedulePortraitStepTimer(room);
+      this.persist(room);
+      this.broadcast(room);
+      return;
+    }
+
+    if (item.kind === 'match') {
+      const limit = item.timeLimitSec === undefined ? 60 : item.timeLimitSec;
+      const distractors = item.distractors ?? [];
+      const workIds = [...item.pairs.map((p) => p.id), ...distractors.map((d) => d.workId)];
+      if (!room.matchRounds) room.matchRounds = {};
+      room.matchRounds[index] = {
+        setId: item.id,
+        title: item.title,
+        subtitle: item.subtitle,
+        pairs: item.pairs.map((p) => ({ ...p })),
+        distractors: distractors.map((d) => ({ ...d })),
+        workOrder: shuffleWorkIds(workIds),
+        status: 'answering',
+        timeLimitSec: limit,
+        startedAt: nowMs,
+        endsAt: limit !== null ? nowMs + limit * 1000 : null,
+        pausedRemainingMs: null,
+        revealNonce: 0,
+        revealAnswerAt: null,
+        submissions: {},
+        results: null,
+        scored: false,
+      };
+      room.phase = 'match';
+      room.roundStartedAt = nowMs;
+      room.roundEndsAt = limit !== null ? nowMs + limit * 1000 : null;
+      this.persist(room);
+      this.broadcast(room);
+    }
+  }
+
+  private buildConfidencePreviewResults(
+    room: StoredRoom,
+    round: StoredConfidenceRound
+  ): ConfidenceTeamResult[] {
+    const list: ConfidenceTeamResult[] = [];
+    for (const team of room.teams) {
+      const sub = round.submissions[team.id];
+      if (!sub) continue;
+      const interval = computeConfidenceInterval(sub.value, sub.marginPct, {
+        allowNegative: round.allowNegative,
+      });
+      list.push({
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+        value: sub.value,
+        marginPct: sub.marginPct,
+        low: interval.low,
+        high: interval.high,
+        points: interval.points,
+      });
+    }
+    return list;
+  }
+
+  private evaluatePortraitResults(
+    room: StoredRoom,
+    round: StoredPortraitRound
+  ): PortraitTeamResult[] {
+    const list: PortraitTeamResult[] = [];
+    for (const team of room.teams) {
+      const sub = round.submissions[team.id];
+      if (!sub) continue;
+      const correct = isPortraitGuessCorrect(
+        sub.guess,
+        round.name,
+        round.aliases,
+        sub.personId,
+        round.personId
+      );
+      const points = correct ? getPortraitStepPoints(sub.submittedStep) : 0;
+      list.push({
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+        guess: sub.guess,
+        ...(sub.personId ? { personId: sub.personId } : {}),
+        submittedStep: sub.submittedStep,
+        correct,
+        points,
+      });
+    }
+    return list;
+  }
+
   hostAction(rawCode: string, hostToken: string | undefined, body: HostActionRequest): LiveRoomSnapshot {
     const room = this.getRoomOrThrow(rawCode);
     if (!hostToken || hostToken !== room.hostToken) {
@@ -1126,7 +1895,9 @@ export class LiveRoomManager {
         if (room.phase !== 'lobby') {
           throw new LiveHttpError(409, 'Game already started');
         }
-        if ((room.mode ?? 'geo') === 'music') {
+        if (this.isUnifiedRoom(room)) {
+          this.beginItem(room, 0, nowMs);
+        } else if ((room.mode ?? 'geo') === 'music') {
           this.beginMusicRound(room, 0, nowMs);
         } else {
           this.beginRound(room, 0, nowMs);
@@ -1134,7 +1905,36 @@ export class LiveRoomManager {
         break;
       }
 
+      case 'start_item': {
+        if (!this.isUnifiedRoom(room)) {
+          throw new LiveHttpError(409, 'Room does not use a unified playlist');
+        }
+        let targetIdx = -1;
+        if (typeof body.itemIndex === 'number' && Number.isInteger(body.itemIndex)) {
+          targetIdx = body.itemIndex;
+        } else if (typeof body.itemId === 'string' && body.itemId) {
+          targetIdx = (room.items ?? []).findIndex((it) => it.id === body.itemId);
+        }
+        if (targetIdx < 0 || targetIdx >= (room.items?.length ?? 0)) {
+          throw new LiveHttpError(400, 'Invalid itemIndex or itemId');
+        }
+        this.beginItem(room, targetIdx, nowMs);
+        break;
+      }
+
       case 'pause': {
+        if (room.phase === 'portrait') {
+          const pr = room.portraitRounds?.[room.roundIndex];
+          if (!pr || pr.status !== 'active' || pr.pausedRemainingMs !== null || pr.stepEndsAt === null) {
+            throw new LiveHttpError(409, 'Cannot pause portrait timer right now');
+          }
+          pr.pausedRemainingMs = Math.max(0, pr.stepEndsAt - nowMs);
+          pr.stepEndsAt = null;
+          this.clearRoomTimers(room.code);
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
         if (room.phase !== 'question' || room.pausedAt !== null) {
           throw new LiveHttpError(409, 'Cannot pause right now');
         }
@@ -1150,6 +1950,19 @@ export class LiveRoomManager {
       }
 
       case 'resume': {
+        if (room.phase === 'portrait') {
+          const pr = room.portraitRounds?.[room.roundIndex];
+          if (!pr || pr.status !== 'active' || pr.pausedRemainingMs === null) {
+            throw new LiveHttpError(409, 'Portrait timer is not paused');
+          }
+          const rem = Math.max(0, pr.pausedRemainingMs);
+          pr.pausedRemainingMs = null;
+          pr.stepEndsAt = nowMs + rem;
+          this.schedulePortraitStepTimer(room);
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
         if (room.phase !== 'question' || room.pausedAt === null) {
           throw new LiveHttpError(409, 'Game is not paused');
         }
@@ -1171,6 +1984,26 @@ export class LiveRoomManager {
       }
 
       case 'add_time': {
+        if (room.phase === 'portrait') {
+          const pr = room.portraitRounds?.[room.roundIndex];
+          if (!pr || pr.status !== 'active') {
+            throw new LiveHttpError(409, 'Portrait round is not active');
+          }
+          const sec =
+            typeof body.seconds === 'number' && Number.isFinite(body.seconds)
+              ? Math.min(60, Math.max(5, Math.round(body.seconds)))
+              : 10;
+          if (pr.pausedRemainingMs !== null) {
+            pr.pausedRemainingMs += sec * 1000;
+          } else {
+            const base = pr.stepEndsAt !== null ? Math.max(nowMs, pr.stepEndsAt) : nowMs;
+            pr.stepEndsAt = base + sec * 1000;
+            this.schedulePortraitStepTimer(room);
+          }
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
         if (room.phase === 'question') {
           const sec =
             typeof body.seconds === 'number' && Number.isFinite(body.seconds)
@@ -1220,10 +2053,17 @@ export class LiveRoomManager {
       }
 
       case 'show_leaderboard': {
-        if (room.phase !== 'reveal') {
+        const isRevealedParty =
+          (room.phase === 'confidence' && room.confidenceRounds?.[room.roundIndex]?.status === 'revealed') ||
+          (room.phase === 'portrait' && room.portraitRounds?.[room.roundIndex]?.status === 'revealed') ||
+          (room.phase === 'match' && room.matchRounds?.[room.roundIndex]?.status === 'revealed');
+        if (room.phase !== 'reveal' && !isRevealedParty) {
           throw new LiveHttpError(409, 'Can only show leaderboard after reveal');
         }
-        if ((room.mode ?? 'geo') === 'music') {
+        if (this.isUnifiedRoom(room)) {
+          this.markItemCompleted(room, room.roundIndex);
+          room.phase = this.hasRemainingUnplayedQuestions(room) ? 'leaderboard' : 'finished';
+        } else if ((room.mode ?? 'geo') === 'music') {
           const total = room.musicTracks?.length ?? 0;
           const mIdx = room.musicRoundIndex ?? 0;
           room.phase = mIdx + 1 >= total ? 'finished' : 'leaderboard';
@@ -1236,10 +2076,32 @@ export class LiveRoomManager {
       }
 
       case 'next_round': {
-        if (room.phase !== 'leaderboard' && room.phase !== 'reveal') {
+        const isRevealedParty =
+          (room.phase === 'confidence' && room.confidenceRounds?.[room.roundIndex]?.status === 'revealed') ||
+          (room.phase === 'portrait' && room.portraitRounds?.[room.roundIndex]?.status === 'revealed') ||
+          (room.phase === 'match' && room.matchRounds?.[room.roundIndex]?.status === 'revealed');
+        if (
+          room.phase !== 'leaderboard' &&
+          room.phase !== 'reveal' &&
+          room.phase !== 'intro' &&
+          !isRevealedParty
+        ) {
           throw new LiveHttpError(409, 'Cannot advance round from current phase');
         }
-        if ((room.mode ?? 'geo') === 'music') {
+        if (this.isUnifiedRoom(room)) {
+          const curItem = room.items?.[room.roundIndex];
+          if (curItem && curItem.kind !== 'intro') {
+            this.markItemCompleted(room, room.roundIndex);
+          }
+          const nextIdx = this.findNextUnplayedIndex(room, room.roundIndex);
+          if (nextIdx === null) {
+            room.phase = 'finished';
+            this.persist(room);
+            this.broadcast(room);
+          } else {
+            this.beginItem(room, nextIdx, nowMs);
+          }
+        } else if ((room.mode ?? 'geo') === 'music') {
           const total = room.musicTracks?.length ?? 0;
           const mIdx = room.musicRoundIndex ?? 0;
           if (mIdx + 1 >= total) {
@@ -1259,8 +2121,221 @@ export class LiveRoomManager {
         break;
       }
 
+      case 'adjust_score': {
+        if (typeof body.teamId !== 'string' || !body.teamId) {
+          throw new LiveHttpError(400, 'teamId is required');
+        }
+        const team = room.teams.find((t) => t.id === body.teamId);
+        if (!team) {
+          throw new LiveHttpError(404, 'Team not found');
+        }
+        const rawDelta = Number(body.delta);
+        if (!Number.isInteger(rawDelta) || rawDelta === 0 || Math.abs(rawDelta) > 500) {
+          throw new LiveHttpError(400, 'delta must be a non-zero integer between -500 and 500');
+        }
+        team.scoreAdjustment = (team.scoreAdjustment ?? 0) + rawDelta;
+        const reason =
+          typeof body.reason === 'string' && body.reason.trim()
+            ? ` (${body.reason.trim().slice(0, 60)})`
+            : '';
+        this.pushActivity(room, team, 'score_adjusted', `${rawDelta > 0 ? '+' : ''}${rawDelta} p${reason}`);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'announce': {
+        const text = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim().slice(0, 180) : '';
+        if (!text) {
+          throw new LiveHttpError(400, 'Announcement text is required');
+        }
+        room.announcement = { id: randomUUID(), text, sentAt: nowMs };
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'clear_announcement': {
+        room.announcement = null;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'lock_confidence_round': {
+        const cr = room.confidenceRounds?.[room.roundIndex];
+        if (room.phase !== 'confidence' || !cr) {
+          throw new LiveHttpError(409, 'No active confidence round');
+        }
+        cr.status = 'locked';
+        cr.endsAt = null;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'reveal_confidence_guesses': {
+        const cr = room.confidenceRounds?.[room.roundIndex];
+        if (room.phase !== 'confidence' || !cr) {
+          throw new LiveHttpError(409, 'No active confidence round');
+        }
+        cr.status = 'guesses_revealed';
+        cr.endsAt = null;
+        cr.revealNonce += 1;
+        cr.revealAnswerAt = null;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'reveal_confidence_round': {
+        const cr = room.confidenceRounds?.[room.roundIndex];
+        if (room.phase !== 'confidence' || !cr) {
+          throw new LiveHttpError(409, 'No active confidence round');
+        }
+        const cameFromGuesses = cr.status === 'guesses_revealed';
+        const results: ConfidenceTeamResult[] = [];
+        for (const team of room.teams) {
+          const sub = cr.submissions[team.id];
+          if (!sub) continue;
+          const scored = scoreConfidenceGuess(sub.value, sub.marginPct, cr.answer, {
+            allowNegative: cr.allowNegative,
+          });
+          results.push({
+            teamId: team.id,
+            teamName: team.name,
+            teamColor: team.color,
+            value: sub.value,
+            marginPct: sub.marginPct,
+            low: scored.interval.low,
+            high: scored.interval.high,
+            hit: scored.hit,
+            exactHit: scored.exactHit,
+            points: scored.points,
+          });
+        }
+        cr.results = results;
+        cr.scored = true;
+        cr.status = 'revealed';
+        cr.endsAt = null;
+        cr.revealNonce += 1;
+        const maxTierIdx = results.reduce((m, r) => {
+          const order = [0, 5, 10, 20, 35, 50, 75];
+          return Math.max(m, Math.max(0, order.indexOf(r.marginPct)));
+        }, 0);
+        const timings = getConfidenceRevealTimings(results.length, maxTierIdx, cameFromGuesses);
+        cr.revealAnswerAt = nowMs + timings.scorePopMs;
+        this.markItemCompleted(room, room.roundIndex);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'advance_portrait_step': {
+        const pr = room.portraitRounds?.[room.roundIndex];
+        if (room.phase !== 'portrait' || !pr) {
+          throw new LiveHttpError(409, 'No active portrait round');
+        }
+        if (pr.status !== 'active') {
+          throw new LiveHttpError(409, 'Portrait round is already locked or revealed');
+        }
+        if (pr.step < 3) {
+          pr.step = (pr.step + 1) as PortraitStep;
+          const durMs = this.getPortraitStepDurationMs(pr.stepDurationSec);
+          pr.stepEndsAt = durMs !== null ? nowMs + durMs : null;
+          pr.pausedRemainingMs = null;
+          this.schedulePortraitStepTimer(room);
+        } else {
+          pr.status = 'locked';
+          pr.stepEndsAt = null;
+          pr.pausedRemainingMs = null;
+          this.clearRoomTimers(room.code);
+        }
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'lock_portrait_round': {
+        const pr = room.portraitRounds?.[room.roundIndex];
+        if (room.phase !== 'portrait' || !pr) {
+          throw new LiveHttpError(409, 'No active portrait round');
+        }
+        pr.status = 'locked';
+        pr.stepEndsAt = null;
+        pr.pausedRemainingMs = null;
+        this.clearRoomTimers(room.code);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'reveal_portrait_round': {
+        const pr = room.portraitRounds?.[room.roundIndex];
+        if (room.phase !== 'portrait' || !pr) {
+          throw new LiveHttpError(409, 'No active portrait round');
+        }
+        pr.status = 'revealed';
+        pr.step = 3;
+        pr.stepEndsAt = null;
+        pr.pausedRemainingMs = null;
+        this.clearRoomTimers(room.code);
+        pr.results = this.evaluatePortraitResults(room, pr);
+        pr.scored = true;
+        this.markItemCompleted(room, room.roundIndex);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'lock_match_round': {
+        const mr = room.matchRounds?.[room.roundIndex];
+        if (room.phase !== 'match' || !mr) {
+          throw new LiveHttpError(409, 'No active match round');
+        }
+        mr.status = 'locked';
+        mr.endsAt = null;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'reveal_match_round': {
+        const mr = room.matchRounds?.[room.roundIndex];
+        if (room.phase !== 'match' || !mr) {
+          throw new LiveHttpError(409, 'No active match round');
+        }
+        const pairIds = mr.pairs.map((p) => p.id);
+        const results: MatchTeamResult[] = [];
+        for (const team of room.teams) {
+          const sub = mr.submissions[team.id];
+          if (!sub) continue;
+          const scored = scoreMatchMapping(sub.mapping, pairIds);
+          results.push({
+            teamId: team.id,
+            teamName: team.name,
+            teamColor: team.color,
+            correctPairIds: scored.correctPairIds,
+            correctCount: scored.correctCount,
+            totalPairs: pairIds.length,
+            fullSweep: scored.fullSweep,
+            points: scored.points,
+          });
+        }
+        mr.results = results;
+        mr.scored = true;
+        mr.status = 'revealed';
+        mr.endsAt = null;
+        mr.revealNonce += 1;
+        mr.revealAnswerAt = nowMs + getMatchRevealDurationMs(pairIds.length);
+        this.markItemCompleted(room, room.roundIndex);
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
       case 'start_music_countdown': {
-        if ((room.mode ?? 'geo') !== 'music' || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
+        if (!this.isMusicActiveContext(room) || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
           throw new LiveHttpError(409, 'Can only start music countdown during Intro or Chorus');
         }
         const sec =
@@ -1276,7 +2351,7 @@ export class LiveRoomManager {
       }
 
       case 'cancel_music_countdown': {
-        if ((room.mode ?? 'geo') !== 'music' || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
+        if (!this.isMusicActiveContext(room) || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
           throw new LiveHttpError(409, 'Can only cancel music countdown during Intro or Chorus');
         }
         this.clearMusicCountdown(room);
@@ -1286,7 +2361,7 @@ export class LiveRoomManager {
       }
 
       case 'start_music_part2': {
-        if ((room.mode ?? 'geo') !== 'music' || room.phase !== 'music_part1') {
+        if (!this.isMusicActiveContext(room) || room.phase !== 'music_part1') {
           throw new LiveHttpError(409, 'Can only start Part 2 from Part 1');
         }
         this.clearMusicCountdown(room);
@@ -1297,10 +2372,10 @@ export class LiveRoomManager {
       }
 
       case 'lock_music_round': {
-        if ((room.mode ?? 'geo') !== 'music' || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
+        if (!this.isMusicActiveContext(room) || (room.phase !== 'music_part1' && room.phase !== 'music_part2')) {
           throw new LiveHttpError(409, 'No active music round to lock');
         }
-        if (!room.musicTracks?.[room.musicRoundIndex ?? 0]) {
+        if (!this.getActiveMusicTrack(room)) {
           throw new LiveHttpError(409, 'Missing music track');
         }
         this.clearMusicCountdown(room);
@@ -1313,7 +2388,7 @@ export class LiveRoomManager {
 
       case 'grade_music_field': {
         if (
-          (room.mode ?? 'geo') !== 'music' ||
+          !this.isMusicActiveContext(room) ||
           (room.phase !== 'music_part1' && room.phase !== 'music_part2' && room.phase !== 'music_grading')
         ) {
           throw new LiveHttpError(409, 'Room is not in an active music round');
@@ -1327,7 +2402,7 @@ export class LiveRoomManager {
         if (body.grade !== 'part1' && body.grade !== 'part2' && body.grade !== 'wrong') {
           throw new LiveHttpError(400, 'grade must be part1, part2, or wrong');
         }
-        const mIdx = room.musicRoundIndex ?? 0;
+        const mIdx = this.isUnifiedRoom(room) ? room.roundIndex : (room.musicRoundIndex ?? 0);
         if (!room.musicRounds) room.musicRounds = {};
         if (!room.musicRounds[mIdx]) room.musicRounds[mIdx] = {};
         const ans = room.musicRounds[mIdx][body.teamId] ?? createEmptyMusicAnswer();
@@ -1347,7 +2422,7 @@ export class LiveRoomManager {
 
       case 'grade_music_text': {
         if (
-          (room.mode ?? 'geo') !== 'music' ||
+          !this.isMusicActiveContext(room) ||
           (room.phase !== 'music_part1' && room.phase !== 'music_part2' && room.phase !== 'music_grading')
         ) {
           throw new LiveHttpError(409, 'Room is not in an active music round');
@@ -1362,7 +2437,7 @@ export class LiveRoomManager {
         if (typeof body.approved !== 'boolean') {
           throw new LiveHttpError(400, 'approved boolean is required');
         }
-        const mIdx = room.musicRoundIndex ?? 0;
+        const mIdx = this.isUnifiedRoom(room) ? room.roundIndex : (room.musicRoundIndex ?? 0);
         if (!room.musicOverrides) room.musicOverrides = {};
         if (!room.musicOverrides[mIdx]) room.musicOverrides[mIdx] = { artist: {}, title: {} };
         room.musicOverrides[mIdx][body.field][norm] = body.approved;
@@ -1389,10 +2464,13 @@ export class LiveRoomManager {
       }
 
       case 'reveal_music_round': {
-        if ((room.mode ?? 'geo') !== 'music' || room.phase !== 'music_grading') {
+        if (!this.isMusicActiveContext(room) || room.phase !== 'music_grading') {
           throw new LiveHttpError(409, 'Can only reveal after grading');
         }
         this.recomputeCurrentMusicRoundScores(room);
+        if (this.isUnifiedRoom(room)) {
+          this.markItemCompleted(room, room.roundIndex);
+        }
         room.phase = 'reveal';
         this.persist(room);
         this.broadcast(room);
@@ -1400,17 +2478,20 @@ export class LiveRoomManager {
       }
 
       case 'set_music_phase': {
-        if ((room.mode ?? 'geo') !== 'music' || room.phase === 'lobby') {
+        if (!this.isMusicActiveContext(room) || room.phase === 'lobby') {
           throw new LiveHttpError(409, 'Room is not in an active music quiz');
         }
         const allowedTargets = ['music_part1', 'music_part2', 'music_grading', 'reveal', 'leaderboard'] as const;
         if (!body.phase || !allowedTargets.includes(body.phase)) {
           throw new LiveHttpError(400, 'Invalid target music phase');
         }
-        const total = room.musicTracks?.length ?? 0;
-        const mIdx = room.musicRoundIndex ?? 0;
+        const total = this.isUnifiedRoom(room) ? (room.items?.length ?? 0) : (room.musicTracks?.length ?? 0);
+        const mIdx = this.isUnifiedRoom(room) ? room.roundIndex : (room.musicRoundIndex ?? 0);
         const nextPhase: LivePhase =
-          body.phase === 'leaderboard' && mIdx + 1 >= total ? 'finished' : body.phase;
+          body.phase === 'leaderboard' &&
+          (this.isUnifiedRoom(room) ? !this.hasRemainingUnplayedQuestions(room) : mIdx + 1 >= total)
+            ? 'finished'
+            : body.phase;
         if (
           nextPhase === 'music_grading' ||
           nextPhase === 'reveal' ||
@@ -1783,15 +2864,34 @@ export class LiveRoomManager {
 
   private buildSnapshot(room: StoredRoom, role: LiveRole, selfTeam?: StoredTeam): LiveRoomSnapshot {
     const nowMs = this.now();
+    const isUnified = this.isUnifiedRoom(room);
     const mode: LiveMode = room.mode ?? 'geo';
+    const currentItem = isUnified && room.phase !== 'lobby' ? (room.items?.[room.roundIndex] ?? null) : null;
+    const isMusicView = mode === 'music' || currentItem?.kind === 'music';
     const ranked = this.computeRankedTeams(room);
     const tracks = room.musicTracks ?? [];
-    const mIdx = room.musicRoundIndex ?? 0;
-    const effectiveRoundIndex = mode === 'music' ? mIdx : room.roundIndex;
-    const effectiveTotalRounds = mode === 'music' ? tracks.length : room.personIds.length;
-    const currentPersonId =
-      mode === 'geo' && room.phase !== 'lobby' ? (room.personIds[room.roundIndex] ?? null) : null;
+    const mIdx = isUnified ? room.roundIndex : (room.musicRoundIndex ?? 0);
+    const effectiveRoundIndex = isUnified ? room.roundIndex : (mode === 'music' ? mIdx : room.roundIndex);
+    const effectiveTotalRounds = isUnified
+      ? (room.items?.length ?? 0)
+      : (mode === 'music' ? tracks.length : room.personIds.length);
+    const currentPersonId = isUnified
+      ? (currentItem?.kind === 'geo' ? currentItem.personId : null)
+      : (mode === 'geo' && room.phase !== 'lobby' ? (room.personIds[room.roundIndex] ?? null) : null);
     const currentPersonIsLiving = currentPersonId ? room.livingPersonIds.includes(currentPersonId) : false;
+
+    const totalQuestions = isUnified
+      ? (room.items?.filter((it) => it.kind !== 'intro').length ?? 0)
+      : effectiveTotalRounds;
+    let questionNumber = 0;
+    if (isUnified && room.phase !== 'lobby') {
+      const items = room.items ?? [];
+      for (let i = 0; i <= Math.min(room.roundIndex, items.length - 1); i++) {
+        if (items[i]!.kind !== 'intro') questionNumber++;
+      }
+    } else if (room.phase !== 'lobby') {
+      questionNumber = effectiveRoundIndex + 1;
+    }
 
     const showSummaryStats = room.phase === 'leaderboard' || room.phase === 'finished';
     const completedCount =
@@ -1935,6 +3035,7 @@ export class LiveRoomManager {
         currentStatus: rec?.status ?? 'thinking',
         currentCluesCount: rec?.purchasedClues.length ?? 0,
         currentWrongCount: rec?.wrongGuessIds.length ?? 0,
+        ...(team.scoreAdjustment ? { scoreAdjustment: team.scoreAdjustment } : {}),
         ...lastRoundFields,
         ...summaryFields,
       };
@@ -1958,8 +3059,163 @@ export class LiveRoomManager {
       autoEndAt: room.autoEndAt,
       currentPersonId,
       currentPersonIsLiving,
+      ...(isUnified
+        ? {
+            currentItemId: currentItem?.id ?? null,
+            currentItemKind: currentItem?.kind ?? null,
+            questionNumber,
+            totalQuestions,
+            playedItemIds: (room.playedItemIndices ?? [])
+              .map((idx) => room.items?.[idx]?.id)
+              .filter((x): x is string => Boolean(x)),
+          }
+        : {
+            questionNumber,
+            totalQuestions,
+          }),
+      ...(room.announcement ? { announcement: room.announcement } : {}),
       teams,
     };
+
+    if (isUnified) {
+      const customNames = this.buildCustomSearchNames(room);
+      if (customNames.length > 0) {
+        snapshot.customSearchNames = customNames;
+      }
+
+      if (role === 'host') {
+        const playedSet = new Set(room.playedItemIndices ?? []);
+        snapshot.hostPlaylist = (room.items ?? []).map((it, idx): LiveHostPlaylistEntry => ({
+          index: idx,
+          id: it.id,
+          kind: it.kind,
+          label: getQuizItemLabel(it),
+          ...(it.kind === 'intro' ? { sublabel: it.introFor } : {}),
+          played: playedSet.has(idx),
+        }));
+      }
+
+      if (room.phase === 'intro' && currentItem?.kind === 'intro') {
+        snapshot.activeIntro = currentItem;
+      }
+
+      if (room.phase === 'confidence') {
+        const cr = room.confidenceRounds?.[room.roundIndex];
+        if (cr) {
+          const revealed = cr.status === 'revealed';
+          const guessesRevealed = cr.status === 'guesses_revealed';
+          const view: LiveConfidenceRoundView = {
+            questionId: cr.questionId,
+            prompt: cr.prompt,
+            unit: cr.unit,
+            ...(cr.hint ? { hint: cr.hint } : {}),
+            ...(cr.allowNegative ? { allowNegative: true } : {}),
+            status: cr.status,
+            startedAt: cr.startedAt,
+            endsAt: cr.endsAt,
+            pausedRemainingMs: cr.pausedRemainingMs,
+            revealNonce: cr.revealNonce,
+            revealAnswerAt: cr.revealAnswerAt,
+            answeredTeamIds: Object.keys(cr.submissions),
+          };
+          if (role === 'team' && selfTeam) {
+            view.mySubmission = cr.submissions[selfTeam.id] ?? null;
+          }
+          if (role === 'host' || revealed) {
+            view.answer = cr.answer;
+            if (cr.explanation) view.explanation = cr.explanation;
+          }
+          if (revealed && cr.results) {
+            view.results = cr.results;
+          } else if (guessesRevealed) {
+            view.results = this.buildConfidencePreviewResults(room, cr);
+          }
+          snapshot.activeConfidenceRound = view;
+        }
+      }
+
+      if (room.phase === 'portrait') {
+        const pr = room.portraitRounds?.[room.roundIndex];
+        if (pr) {
+          const revealed = pr.status === 'revealed';
+          const visibleCount = revealed ? 3 : pr.step;
+          const view: LivePortraitRoundView = {
+            questionId: pr.questionId,
+            imageUrl: pr.imageUrl,
+            status: pr.status,
+            step: pr.step,
+            stepDurationSec: pr.stepDurationSec,
+            stepEndsAt: pr.stepEndsAt,
+            pausedRemainingMs: pr.pausedRemainingMs,
+            visibleClues: pr.clues.slice(0, visibleCount),
+            startedAt: pr.startedAt,
+            answeredTeams: Object.values(pr.submissions).map((s) => ({
+              teamId: s.teamId,
+              submittedStep: s.submittedStep,
+            })),
+          };
+          if (role === 'team' && selfTeam) {
+            view.mySubmission = pr.submissions[selfTeam.id] ?? null;
+          }
+          if (role === 'host' || revealed) {
+            view.answerName = pr.name;
+            if (pr.personId) view.personId = pr.personId;
+            view.lifespan = pr.lifespan;
+            if (pr.memorialLabel) view.memorialLabel = pr.memorialLabel;
+            view.summary = pr.summary;
+          }
+          if (revealed && pr.results) {
+            view.results = pr.results;
+          } else if (role === 'host') {
+            view.results = this.evaluatePortraitResults(room, pr);
+          }
+          snapshot.activePortraitRound = view;
+        }
+      }
+
+      if (room.phase === 'match') {
+        const mr = room.matchRounds?.[room.roundIndex];
+        if (mr) {
+          const revealed = mr.status === 'revealed';
+          const workById = new Map<string, MatchPublicWork>();
+          for (const p of mr.pairs) {
+            workById.set(p.id, { workId: p.id, workLabel: p.workLabel });
+          }
+          for (const d of mr.distractors) {
+            workById.set(d.workId, d);
+          }
+          const view: LiveMatchRoundView = {
+            setId: mr.setId,
+            title: mr.title,
+            subtitle: mr.subtitle,
+            status: mr.status,
+            startedAt: mr.startedAt,
+            endsAt: mr.endsAt,
+            pausedRemainingMs: mr.pausedRemainingMs,
+            revealNonce: mr.revealNonce,
+            revealAnswerAt: mr.revealAnswerAt,
+            pairCount: mr.pairs.length,
+            workCount: mr.pairs.length + mr.distractors.length,
+            portraits: mr.pairs.map((p) => ({ id: p.id, imageUrl: p.imageUrl })),
+            works: mr.workOrder
+              .map((id) => workById.get(id))
+              .filter((w): w is MatchPublicWork => Boolean(w)),
+            answeredTeamIds: Object.keys(mr.submissions),
+          };
+          if (role === 'team' && selfTeam) {
+            view.mySubmission = mr.submissions[selfTeam.id] ?? null;
+          }
+          if (role === 'host' || revealed) {
+            view.solutionPairs = mr.pairs;
+            view.distractorLabels = mr.distractors.map((d) => d.workLabel);
+          }
+          if (revealed && mr.results) {
+            view.results = mr.results;
+          }
+          snapshot.activeMatchRound = view;
+        }
+      }
+    }
 
     const includeRevealDetails =
       room.phase === 'reveal' ||
@@ -2038,6 +3294,7 @@ export class LiveRoomManager {
           totalScore,
           solvedCount,
           rank,
+          scoreAdjustment: team.scoreAdjustment ?? 0,
           status: rec.status,
           cluesUsed: [...rec.purchasedClues],
           wrongGuessIds: [...rec.wrongGuessIds],
@@ -2094,11 +3351,12 @@ export class LiveRoomManager {
       };
     }
 
-    if (mode === 'music') {
-      snapshot.musicTrackIndex = mIdx;
-      snapshot.musicTotalTracks = tracks.length;
+    if (isMusicView) {
+      const musicTrack = this.getActiveMusicTrack(room);
+      snapshot.musicTrackIndex = isUnified ? Math.max(0, questionNumber - 1) : mIdx;
+      snapshot.musicTotalTracks = isUnified ? totalQuestions : tracks.length;
       snapshot.musicCountdownDurationSeconds = room.musicCountdownDurationSeconds ?? null;
-      const track = tracks[mIdx];
+      const track = musicTrack;
       const revealTrack =
         role === 'host' || room.phase === 'reveal' || room.phase === 'leaderboard' || room.phase === 'finished';
 
@@ -2198,6 +3456,111 @@ export class LiveRoomManager {
         const ans = room.musicRounds?.[mIdx]?.[selfTeam.id] ?? createEmptyMusicAnswer();
         snapshot.musicSelfAnswer = { ...ans };
       }
+    }
+
+    if (showSummaryStats && isUnified) {
+      const items = room.items ?? [];
+      const order = room.completedOrder ?? [];
+      const unifiedRoundHistory: LiveUnifiedRoundHistoryEntry[] = [];
+      let roundNum = 0;
+
+      const cumulativeByTeam = new Map<string, number>();
+      for (const t of room.teams) cumulativeByTeam.set(t.id, room.carryOverScores?.[t.id] ?? 0);
+      const seriesPointsByTeam = new Map<string, number[]>();
+      for (const t of room.teams) seriesPointsByTeam.set(t.id, [cumulativeByTeam.get(t.id) ?? 0]);
+      const roundNumbers = [0];
+      let maxPoints = 1;
+
+      for (const itemIdx of order) {
+        const it = items[itemIdx];
+        if (!it || it.kind === 'intro') continue;
+        roundNum += 1;
+        roundNumbers.push(roundNum);
+        let solvedCount = 0;
+        let topTeamName: string | undefined;
+        let topTeamColor: string | undefined;
+        let topScore: number | undefined;
+        let answerSummary = '';
+
+        for (const t of room.teams) {
+          let pts = 0;
+          let solved = false;
+          if (it.kind === 'geo') {
+            const r = t.rounds[itemIdx];
+            if (r?.status === 'solved') {
+              pts = r.roundScore;
+              solved = true;
+            }
+            answerSummary = it.personId;
+          } else if (it.kind === 'music') {
+            const a = room.musicRounds?.[itemIdx]?.[t.id];
+            if (a) {
+              pts = a.totalScore;
+              solved = a.artistGrade !== 'wrong' || a.titleGrade !== 'wrong';
+            }
+            answerSummary = `${it.artist} – ${it.title}`;
+          } else if (it.kind === 'confidence') {
+            const cr = room.confidenceRounds?.[itemIdx];
+            const r = cr?.results?.find((x) => x.teamId === t.id);
+            if (r) {
+              pts = r.points;
+              solved = Boolean(r.hit);
+            }
+            answerSummary = `${it.answer} ${it.unit}`;
+          } else if (it.kind === 'portrait') {
+            const pr = room.portraitRounds?.[itemIdx];
+            const r = pr?.results?.find((x) => x.teamId === t.id);
+            if (r) {
+              pts = r.points;
+              solved = r.correct;
+            }
+            answerSummary = it.name;
+          } else if (it.kind === 'match') {
+            const mr = room.matchRounds?.[itemIdx];
+            const r = mr?.results?.find((x) => x.teamId === t.id);
+            if (r) {
+              pts = r.points;
+              solved = r.correctCount > 0;
+            }
+            answerSummary = `${it.pairs.length} par`;
+          }
+
+          if (solved) solvedCount += 1;
+          if (pts > 0 && (topScore === undefined || pts > topScore)) {
+            topScore = pts;
+            topTeamName = t.name;
+            topTeamColor = t.color;
+          }
+          const nextTotal = (cumulativeByTeam.get(t.id) ?? 0) + pts;
+          cumulativeByTeam.set(t.id, nextTotal);
+          seriesPointsByTeam.get(t.id)?.push(nextTotal);
+          if (nextTotal > maxPoints) maxPoints = nextTotal;
+        }
+
+        unifiedRoundHistory.push({
+          roundNumber: roundNum,
+          itemIndex: itemIdx,
+          itemId: it.id,
+          kind: it.kind,
+          title: getQuizItemLabel(it),
+          answerSummary,
+          ...(topTeamName ? { topTeamName, topTeamColor, topScore } : {}),
+          solvedCount,
+          totalTeams: room.teams.length,
+        });
+      }
+
+      snapshot.unifiedRoundHistory = unifiedRoundHistory;
+      snapshot.progression = {
+        roundNumbers,
+        series: ranked.map(({ team }) => ({
+          teamId: team.id,
+          teamName: team.name,
+          teamColor: team.color,
+          points: seriesPointsByTeam.get(team.id) ?? [0],
+        })),
+        maxPoints,
+      };
     }
 
     if (showSummaryStats && mode === 'music') {

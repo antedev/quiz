@@ -7,6 +7,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY shared ./shared
 COPY server ./server
+COPY data/packs ./data/packs
 COPY public/data/person-tiers.json ./public/data/person-tiers.json
 
 # Volume mount point for persistent SQLite database

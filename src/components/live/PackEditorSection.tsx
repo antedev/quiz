@@ -1,0 +1,928 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Download,
+  FolderOpen,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { loc, type Lang, type Person } from '../../types/person.ts';
+import {
+  DEFAULT_PORTRAIT_STEP_SECONDS,
+  buildDefaultIntro,
+  type IntroTarget,
+} from '../../../shared/partyMechanics.ts';
+import {
+  getQuizItemKindLabel,
+  getQuizItemLabel,
+  insertSectionIntros,
+  validateQuizPackPayload,
+  type LiveItemKind,
+  type LiveQuizItem,
+  type QuizPackSummary,
+} from '../../../shared/quizPack.ts';
+import {
+  createCustomQuizPack,
+  fetchQuizPack,
+  fetchQuizPacks,
+  loadMyPacks,
+  rememberMyPack,
+  updateCustomQuizPack,
+  type SavedPackRef,
+} from '../../engine/liveClient.ts';
+import { createPersonSearchIndex, searchPeopleForgiving } from '../../engine/fuzzySearch.ts';
+
+interface PackEditorSectionProps {
+  allPeople: Person[];
+  lang: Lang;
+  presetPackId: string | null;
+  onStartPackRoom: (data: {
+    name: string;
+    items: LiveQuizItem[];
+    extraSearchNames: string[];
+  }) => Promise<void>;
+  creating: boolean;
+}
+
+const KIND_ICONS: Record<LiveItemKind, string> = {
+  intro: '✨',
+  geo: '🗺️',
+  music: '🎵',
+  confidence: '🎯',
+  portrait: '🖼️',
+  match: '🔗',
+};
+
+function makeEmptyItem(kind: LiveItemKind, lang: Lang): LiveQuizItem {
+  const id = `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+  if (kind === 'intro') {
+    const def = buildDefaultIntro('custom', lang);
+    return { id, kind: 'intro', introFor: 'custom', eyebrow: def.eyebrow, title: def.title, body: def.body, bullets: [] };
+  }
+  if (kind === 'geo') {
+    return { id, kind: 'geo', personId: 'Q937', roundDurationSeconds: 120 };
+  }
+  if (kind === 'music') {
+    return { id, kind: 'music', title: '', artist: '', part1File: '', part2File: '' };
+  }
+  if (kind === 'confidence') {
+    return { id, kind: 'confidence', prompt: '', unit: 'st', answer: 100, timeLimitSec: 45 };
+  }
+  if (kind === 'portrait') {
+    return {
+      id,
+      kind: 'portrait',
+      name: '',
+      aliases: [],
+      lifespan: '',
+      imageUrl: '',
+      clues: ['', '', ''],
+      summary: '',
+      stepDurationSec: DEFAULT_PORTRAIT_STEP_SECONDS,
+    };
+  }
+  return {
+    id,
+    kind: 'match',
+    title: 'Para ihop',
+    subtitle: 'Para ihop rätt ansikte med rätt verk',
+    timeLimitSec: 60,
+    pairs: [
+      { id: 'p1', name: '', lifespan: '', imageUrl: '', workLabel: '' },
+      { id: 'p2', name: '', lifespan: '', imageUrl: '', workLabel: '' },
+    ],
+    distractors: [],
+  };
+}
+
+export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
+  allPeople,
+  lang,
+  presetPackId,
+  onStartPackRoom,
+  creating,
+}) => {
+  const isSv = lang === 'sv';
+  const [builtinPacks, setBuiltinPacks] = useState<QuizPackSummary[]>([]);
+  const [customPacks, setCustomPacks] = useState<QuizPackSummary[]>([]);
+  const [myPacks, setMyPacks] = useState<SavedPackRef[]>(() => loadMyPacks());
+  const [activePackId, setActivePackId] = useState<string | null>(null);
+  const [activeEditToken, setActiveEditToken] = useState<string | null>(null);
+
+  const [packName, setPackName] = useState('');
+  const [packSubtitle, setPackSubtitle] = useState('');
+  const [packDescription, setPackDescription] = useState('');
+  const [extraNamesText, setExtraNamesText] = useState('');
+  const [items, setItems] = useState<LiveQuizItem[]>([]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showImport, setShowImport] = useState(false);
+  const [importJson, setImportJson] = useState('');
+
+  const [personQuery, setPersonQuery] = useState('');
+  const searchIndex = useMemo(() => createPersonSearchIndex(allPeople), [allPeople]);
+  const personSuggestions = useMemo(() => {
+    if (personQuery.trim().length < 2) return [];
+    return searchPeopleForgiving(personQuery, searchIndex, 8);
+  }, [personQuery, searchIndex]);
+
+  const peopleById = useMemo(() => new Map(allPeople.map((p) => [p.id, p])), [allPeople]);
+
+  const refreshPackList = () => {
+    fetchQuizPacks()
+      .then((res) => {
+        setBuiltinPacks(res.builtin);
+        setCustomPacks(res.custom);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshPackList();
+  }, []);
+
+  const loadPack = async (id: string) => {
+    setLoading(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const pack = await fetchQuizPack(id);
+      setActivePackId(pack.source === 'custom' ? pack.id : null);
+      const saved = loadMyPacks().find((p) => p.id === pack.id);
+      setActiveEditToken(saved?.editToken ?? null);
+      setPackName(pack.name);
+      setPackSubtitle(pack.subtitle);
+      setPackDescription(pack.description);
+      setExtraNamesText((pack.extraSearchNames ?? []).join(', '));
+      setItems(pack.items);
+      setExpandedId(null);
+      setStatusMsg(isSv ? `Laddade "${pack.name}" (${pack.items.filter((i) => i.kind !== 'intro').length} frågor).` : `Loaded "${pack.name}".`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : isSv ? 'Kunde inte ladda batteriet.' : 'Failed to load pack.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (presetPackId) {
+      void loadPack(presetPackId);
+    }
+  }, [presetPackId]);
+
+  const extraSearchNames = useMemo(
+    () =>
+      extraNamesText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [extraNamesText]
+  );
+
+  const handleSave = async (asCopy = false) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const validated = validateQuizPackPayload({
+      name: packName.trim() || (isSv ? 'Mitt frågebatteri' : 'My Quiz Pack'),
+      subtitle: packSubtitle,
+      description: packDescription,
+      extraSearchNames,
+      items,
+    });
+    if (!validated.ok) {
+      setErrorMsg(validated.error);
+      return;
+    }
+    setSaving(true);
+    try {
+      if (!asCopy && activePackId && activeEditToken) {
+        const res = await updateCustomQuizPack(activePackId, activeEditToken, validated.value);
+        rememberMyPack({ id: res.pack.id, name: res.pack.name, editToken: activeEditToken });
+        setStatusMsg(isSv ? `Uppdaterade "${res.pack.name}" (ID: ${res.pack.id}).` : `Updated "${res.pack.name}".`);
+      } else {
+        const res = await createCustomQuizPack(validated.value);
+        setActivePackId(res.pack.id);
+        setActiveEditToken(res.editToken);
+        rememberMyPack({ id: res.pack.id, name: res.pack.name, editToken: res.editToken });
+        setStatusMsg(isSv ? `Sparade nytt batteri "${res.pack.name}" (ID: ${res.pack.id}).` : `Saved "${res.pack.name}".`);
+      }
+      setMyPacks(loadMyPacks());
+      refreshPackList();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : isSv ? 'Kunde inte spara.' : 'Failed to save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportJson = () => {
+    const slug = (packName.trim() || 'quiz-pack')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'quiz-pack';
+    const data = {
+      id: activePackId ?? slug,
+      name: packName.trim() || 'Quiz Pack',
+      subtitle: packSubtitle,
+      description: packDescription,
+      ...(extraSearchNames.length > 0 ? { extraSearchNames } : {}),
+      items,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportJson = (rawText: string) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const validated = validateQuizPackPayload(parsed);
+      if (!validated.ok) {
+        setErrorMsg(validated.error);
+        return;
+      }
+      setActivePackId(null);
+      setActiveEditToken(null);
+      setPackName(validated.value.name);
+      setPackSubtitle(validated.value.subtitle);
+      setPackDescription(validated.value.description);
+      setExtraNamesText(validated.value.extraSearchNames.join(', '));
+      setItems(validated.value.items);
+      setShowImport(false);
+      setImportJson('');
+      setStatusMsg(isSv ? `Importerade "${validated.value.name}" (${validated.value.items.length} poster).` : `Imported "${validated.value.name}".`);
+    } catch {
+      setErrorMsg(isSv ? 'Ogiltig JSON — kontrollera syntaxen.' : 'Invalid JSON.');
+    }
+  };
+
+  const updateItem = (idx: number, next: LiveQuizItem) => {
+    setItems((prev) => prev.map((it, i) => (i === idx ? next : it)));
+  };
+
+  const moveItem = (idx: number, dir: -1 | 1) => {
+    setItems((prev) => {
+      const target = idx + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      [copy[idx], copy[target]] = [copy[target]!, copy[idx]!];
+      return copy;
+    });
+  };
+
+  const inputStyle: React.CSSProperties = {
+    width: '100%',
+    padding: '8px 10px',
+    borderRadius: '9px',
+    border: '1px solid #cbd5e1',
+    fontSize: '0.86rem',
+    color: '#0f172a',
+    background: '#fff',
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      {/* Välj befintligt batteri */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <FolderOpen size={14} />
+          {isSv ? 'Välj färdigt frågebatteri (eller bygg ett eget nedan)' : 'Choose a Question Pack'}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '8px' }}>
+          {[...builtinPacks, ...customPacks].map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              disabled={loading}
+              onClick={() => void loadPack(p.id)}
+              style={{
+                padding: '10px 12px',
+                borderRadius: '12px',
+                border: '1.5px solid #cbd5e1',
+                background: '#f8fafc',
+                textAlign: 'left',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '3px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                <span style={{ fontWeight: 800, fontSize: '0.88rem', color: '#0f172a' }}>{p.name}</span>
+                <span
+                  style={{
+                    fontSize: '0.66rem',
+                    fontWeight: 800,
+                    padding: '1px 6px',
+                    borderRadius: '999px',
+                    background: p.source === 'builtin' ? '#dbeafe' : '#f3e8ff',
+                    color: p.source === 'builtin' ? '#1e40af' : '#6b21a8',
+                  }}
+                >
+                  {p.source === 'builtin' ? (isSv ? 'Inbyggt' : 'Built-in') : (isSv ? 'Eget' : 'Custom')}
+                </span>
+              </div>
+              <div style={{ fontSize: '0.76rem', color: '#475569' }}>
+                {p.totalQuestions} {isSv ? 'frågor' : 'questions'}
+                {p.subtitle ? ` · ${p.subtitle}` : ''}
+              </div>
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setActivePackId(null);
+              setActiveEditToken(null);
+              setPackName(isSv ? 'Nytt eget quiz' : 'New Custom Quiz');
+              setPackSubtitle('');
+              setPackDescription('');
+              setExtraNamesText('');
+              setItems([]);
+              setStatusMsg(null);
+              setErrorMsg(null);
+            }}
+            style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          >
+            <Plus size={13} />
+            {isSv ? 'Nytt tomt batteri' : 'New empty pack'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowImport((v) => !v)}
+            style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          >
+            <Upload size={13} />
+            {isSv ? 'Importera JSON' : 'Import JSON'}
+          </button>
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={handleExportJson}
+            style={{ padding: '6px 11px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+          >
+            <Download size={13} />
+            {isSv ? 'Exportera JSON' : 'Export JSON'}
+          </button>
+          {myPacks.length > 0 && (
+            <span style={{ fontSize: '0.72rem', color: '#64748b', alignSelf: 'center' }}>
+              {isSv ? `Dina sparade: ${myPacks.length}` : `Saved: ${myPacks.length}`}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {showImport && (
+        <div style={{ padding: '12px', borderRadius: '12px', background: '#f8fafc', border: '1.5px solid #93c5fd', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+            <span style={{ fontWeight: 800, fontSize: '0.84rem' }}>
+              {isSv ? 'Klistra in JSON eller välj en .json-fil' : 'Paste JSON or pick a .json file'}
+            </span>
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                file.text().then(handleImportJson).catch(() => setErrorMsg('Could not read file'));
+              }}
+            />
+          </div>
+          <textarea
+            rows={5}
+            value={importJson}
+            onChange={(e) => setImportJson(e.target.value)}
+            placeholder='{ "name": "Mitt quiz", "items": [ ... ] }'
+            style={{ ...inputStyle, fontFamily: 'ui-monospace, monospace', fontSize: '0.78rem' }}
+          />
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button
+              type="button"
+              onClick={() => handleImportJson(importJson)}
+              disabled={!importJson.trim()}
+              style={{ padding: '7px 14px', borderRadius: '9px', border: 'none', background: '#2563eb', color: '#fff', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}
+            >
+              {isSv ? 'Läs in JSON' : 'Load JSON'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowImport(false)}
+              style={{ padding: '7px 12px', borderRadius: '9px', border: '1px solid #cbd5e1', background: '#fff', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+            >
+              {isSv ? 'Avbryt' : 'Cancel'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Metadata + Redigering */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
+        <input
+          type="text"
+          value={packName}
+          onChange={(e) => setPackName(e.target.value)}
+          placeholder={isSv ? 'Namn på frågebatteriet' : 'Pack name'}
+          style={{ ...inputStyle, fontWeight: 800 }}
+        />
+        <input
+          type="text"
+          value={packSubtitle}
+          onChange={(e) => setPackSubtitle(e.target.value)}
+          placeholder={isSv ? 'Underrubrik (valfritt)' : 'Subtitle (optional)'}
+          style={inputStyle}
+        />
+      </div>
+
+      {/* Lägg till poster + 1-klicks startsidor */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+        <button
+          type="button"
+          onClick={() => setItems((prev) => insertSectionIntros(prev, packName.trim() || undefined, lang))}
+          disabled={items.length === 0}
+          style={{
+            padding: '6px 11px',
+            borderRadius: '9px',
+            border: '1.5px solid #93c5fd',
+            background: '#eff6ff',
+            color: '#1e3a8a',
+            fontWeight: 800,
+            fontSize: '0.78rem',
+            cursor: items.length === 0 ? 'default' : 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+          }}
+        >
+          <Sparkles size={13} />
+          {isSv ? 'Infoga startsidor inför varje frågetyp' : 'Insert section intros'}
+        </button>
+
+        {(['intro', 'confidence', 'portrait', 'match', 'music', 'geo'] as LiveItemKind[]).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => {
+              const next = makeEmptyItem(kind, lang);
+              setItems((prev) => [...prev, next]);
+              setExpandedId(next.id);
+            }}
+            style={{
+              padding: '5px 10px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#fff',
+              color: '#0f172a',
+              fontWeight: 700,
+              fontSize: '0.76rem',
+              cursor: 'pointer',
+            }}
+          >
+            + {KIND_ICONS[kind]} {getQuizItemKindLabel(kind, lang)}
+          </button>
+        ))}
+      </div>
+
+      {/* Spellista */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '380px', overflowY: 'auto' }}>
+        {items.length === 0 ? (
+          <div style={{ padding: '18px', textAlign: 'center', borderRadius: '12px', border: '1.5px dashed #cbd5e1', color: '#64748b', fontSize: '0.86rem' }}>
+            {isSv
+              ? 'Välj ett färdigt batteri ovan eller klicka på + för att börja bygga ett eget.'
+              : 'Pick a pack above or click + to add questions.'}
+          </div>
+        ) : (
+          items.map((item, idx) => {
+            const isExpanded = expandedId === item.id;
+            const label =
+              item.kind === 'geo'
+                ? (() => {
+                    const p = peopleById.get(item.personId);
+                    return p ? `${loc(p.name, lang)} (${item.personId})` : item.personId;
+                  })()
+                : getQuizItemLabel(item) || (isSv ? '(namnlös)' : '(untitled)');
+
+            return (
+              <div
+                key={item.id}
+                style={{
+                  borderRadius: '10px',
+                  border: `1.5px solid ${item.kind === 'intro' ? '#93c5fd' : '#cbd5e1'}`,
+                  background: item.kind === 'intro' ? '#eff6ff' : '#fff',
+                  overflow: 'hidden',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px' }}>
+                  <span style={{ fontSize: '0.86rem' }}>{KIND_ICONS[item.kind]}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpandedId(isExpanded ? null : item.id);
+                      setPersonQuery('');
+                    }}
+                    style={{ flex: 1, minWidth: 0, textAlign: 'left', border: 'none', background: 'none', padding: 0, cursor: 'pointer' }}
+                  >
+                    <div style={{ fontWeight: 800, fontSize: '0.84rem', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {label}
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>
+                      {getQuizItemKindLabel(item.kind, lang)}
+                      {item.kind === 'intro' ? ` · ${item.introFor}` : ''}
+                    </div>
+                  </button>
+
+                  <button type="button" disabled={idx === 0} onClick={() => moveItem(idx, -1)} style={{ border: '1px solid #e2e8f0', background: '#fff', borderRadius: '6px', padding: '3px', cursor: idx === 0 ? 'default' : 'pointer' }}>
+                    <ArrowUp size={13} />
+                  </button>
+                  <button type="button" disabled={idx === items.length - 1} onClick={() => moveItem(idx, 1)} style={{ border: '1px solid #e2e8f0', background: '#fff', borderRadius: '6px', padding: '3px', cursor: idx === items.length - 1 ? 'default' : 'pointer' }}>
+                    <ArrowDown size={13} />
+                  </button>
+                  <button type="button" onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))} style={{ border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', borderRadius: '6px', padding: '3px', cursor: 'pointer' }}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+
+                {isExpanded && (
+                  <div style={{ padding: '10px', borderTop: '1px solid #e2e8f0', background: '#fff', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                    {item.kind === 'intro' && (
+                      <>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                          <select
+                            value={item.introFor}
+                            onChange={(e) => {
+                              const nextFor = e.target.value as IntroTarget;
+                              const def = buildDefaultIntro(nextFor, lang);
+                              updateItem(idx, { ...item, introFor: nextFor, eyebrow: def.eyebrow, title: def.title, body: def.body, bullets: def.bullets });
+                            }}
+                            style={inputStyle}
+                          >
+                            <option value="quiz">{isSv ? 'Hela quizet (Välkomstsida)' : 'Whole quiz welcome'}</option>
+                            <option value="geo">Livslinjen (Geo)</option>
+                            <option value="music">Musikquiz</option>
+                            <option value="confidence">Intervallgissning</option>
+                            <option value="portrait">Vem är det?</option>
+                            <option value="match">Para ihop</option>
+                            <option value="custom">{isSv ? 'Egen sektion' : 'Custom section'}</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={item.eyebrow ?? ''}
+                            onChange={(e) => updateItem(idx, { ...item, eyebrow: e.target.value })}
+                            placeholder="Överrubrik (t.ex. ROND 1)"
+                            style={inputStyle}
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={item.title}
+                          onChange={(e) => updateItem(idx, { ...item, title: e.target.value })}
+                          placeholder="Rubrik"
+                          style={{ ...inputStyle, fontWeight: 700 }}
+                        />
+                        <textarea
+                          rows={2}
+                          value={item.body}
+                          onChange={(e) => updateItem(idx, { ...item, body: e.target.value })}
+                          placeholder="Förklarande text eller temahälsning..."
+                          style={inputStyle}
+                        />
+                        <textarea
+                          rows={3}
+                          value={(item.bullets ?? []).join('\n')}
+                          onChange={(e) => updateItem(idx, { ...item, bullets: e.target.value.split('\n').filter(Boolean) })}
+                          placeholder="Regelpunkter (en per rad)"
+                          style={inputStyle}
+                        />
+                      </>
+                    )}
+
+                    {item.kind === 'confidence' && (
+                      <>
+                        <input
+                          type="text"
+                          value={item.prompt}
+                          onChange={(e) => updateItem(idx, { ...item, prompt: e.target.value })}
+                          placeholder="Fråga..."
+                          style={inputStyle}
+                        />
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+                          <input type="number" value={item.answer} onChange={(e) => updateItem(idx, { ...item, answer: Number(e.target.value) })} placeholder="Facit" style={inputStyle} />
+                          <input type="text" value={item.unit} onChange={(e) => updateItem(idx, { ...item, unit: e.target.value })} placeholder="Enhet" style={inputStyle} />
+                          <input type="number" value={item.timeLimitSec ?? 45} onChange={(e) => updateItem(idx, { ...item, timeLimitSec: Number(e.target.value) || null })} placeholder="Sekunder" style={inputStyle} />
+                        </div>
+                        <input type="text" value={item.explanation ?? ''} onChange={(e) => updateItem(idx, { ...item, explanation: e.target.value })} placeholder="Förklaring vid facit (valfritt)" style={inputStyle} />
+                      </>
+                    )}
+
+                    {item.kind === 'portrait' && (
+                      <>
+                        <div style={{ position: 'relative' }}>
+                          <input
+                            type="text"
+                            value={personQuery}
+                            onChange={(e) => setPersonQuery(e.target.value)}
+                            placeholder={isSv ? 'Snabbvälj från Livslinjen (8 072 personer)...' : 'Pick from Livslinjen...'}
+                            style={inputStyle}
+                          />
+                          {personSuggestions.length > 0 && (
+                            <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, background: '#fff', border: '1px solid #93c5fd', borderRadius: '9px', maxHeight: '150px', overflowY: 'auto', boxShadow: '0 8px 20px rgba(0,0,0,0.12)' }}>
+                              {personSuggestions.map((p) => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const lifespan = p.deathDate ? `${p.birthDate.year}–${p.deathDate.year}` : `${p.birthDate.year}–`;
+                                    updateItem(idx, {
+                                      ...item,
+                                      personId: p.id,
+                                      name: loc(p.name, lang),
+                                      lifespan,
+                                      imageUrl: p.image?.thumb ?? item.imageUrl,
+                                    });
+                                    setPersonQuery('');
+                                  }}
+                                  style={{ width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', borderBottom: '1px solid #f1f5f9', background: '#fff', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 700 }}
+                                >
+                                  {loc(p.name, lang)} ({p.id})
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 80px', gap: '6px' }}>
+                          <input type="text" value={item.name} onChange={(e) => updateItem(idx, { ...item, name: e.target.value })} placeholder="Namn" style={inputStyle} />
+                          <input type="text" value={item.lifespan} onChange={(e) => updateItem(idx, { ...item, lifespan: e.target.value })} placeholder="1947–2026" style={inputStyle} />
+                          <input type="number" value={item.stepDurationSec ?? 15} onChange={(e) => updateItem(idx, { ...item, stepDurationSec: Number(e.target.value) || null })} placeholder="s/steg" style={inputStyle} />
+                        </div>
+                        <input type="text" value={item.imageUrl} onChange={(e) => updateItem(idx, { ...item, imageUrl: e.target.value })} placeholder="Bild-URL (https://...)" style={inputStyle} />
+                        {[0, 1, 2].map((cIdx) => (
+                          <input
+                            key={cIdx}
+                            type="text"
+                            value={item.clues[cIdx]}
+                            onChange={(e) => {
+                              const nextClues = [...item.clues] as [string, string, string];
+                              nextClues[cIdx] = e.target.value;
+                              updateItem(idx, { ...item, clues: nextClues });
+                            }}
+                            placeholder={`Ledtråd ${cIdx + 1} (Steg ${cIdx + 1})`}
+                            style={inputStyle}
+                          />
+                        ))}
+                        <input type="text" value={item.summary} onChange={(e) => updateItem(idx, { ...item, summary: e.target.value })} placeholder="Kort sammanfattning vid facit" style={inputStyle} />
+                      </>
+                    )}
+
+                    {item.kind === 'geo' && (
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type="text"
+                          value={personQuery}
+                          onChange={(e) => setPersonQuery(e.target.value)}
+                          placeholder={isSv ? 'Sök person i Livslinjen...' : 'Search person...'}
+                          style={inputStyle}
+                        />
+                        {personSuggestions.length > 0 && (
+                          <div style={{ background: '#fff', border: '1px solid #93c5fd', borderRadius: '9px', maxHeight: '150px', overflowY: 'auto', marginTop: '4px' }}>
+                            {personSuggestions.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => {
+                                  updateItem(idx, { ...item, personId: p.id, isLiving: !p.deathDate });
+                                  setPersonQuery('');
+                                }}
+                                style={{ width: '100%', textAlign: 'left', padding: '7px 10px', border: 'none', borderBottom: '1px solid #f1f5f9', background: '#fff', cursor: 'pointer', fontSize: '0.82rem', fontWeight: 700 }}
+                              >
+                                {loc(p.name, lang)} ({p.id})
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {item.kind === 'music' && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '6px' }}>
+                        <input type="text" value={item.title} onChange={(e) => updateItem(idx, { ...item, title: e.target.value })} placeholder="Låttitel" style={inputStyle} />
+                        <input type="text" value={item.artist} onChange={(e) => updateItem(idx, { ...item, artist: e.target.value })} placeholder="Artist" style={inputStyle} />
+                        <input type="text" value={item.part1File ?? ''} onChange={(e) => updateItem(idx, { ...item, part1File: e.target.value })} placeholder="1A.mp3" style={inputStyle} />
+                        <input type="text" value={item.part2File ?? ''} onChange={(e) => updateItem(idx, { ...item, part2File: e.target.value })} placeholder="1B.mp3" style={inputStyle} />
+                      </div>
+                    )}
+
+                    {item.kind === 'match' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.8rem', color: '#475569' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 90px', gap: '6px' }}>
+                          <input
+                            type="text"
+                            value={item.title}
+                            onChange={(e) => updateItem(idx, { ...item, title: e.target.value })}
+                            placeholder="Titel"
+                            style={{ ...inputStyle, fontWeight: 700 }}
+                          />
+                          <input
+                            type="text"
+                            value={item.subtitle}
+                            onChange={(e) => updateItem(idx, { ...item, subtitle: e.target.value })}
+                            placeholder="Underrubrik"
+                            style={inputStyle}
+                          />
+                          <input
+                            type="number"
+                            value={item.timeLimitSec ?? 60}
+                            onChange={(e) => updateItem(idx, { ...item, timeLimitSec: Number(e.target.value) || null })}
+                            placeholder="Sekunder"
+                            style={inputStyle}
+                          />
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155' }}>
+                            {isSv ? `Par (${item.pairs.length})` : `Pairs (${item.pairs.length})`}
+                          </div>
+                          {item.pairs.map((pair, pIdx) => (
+                            <div
+                              key={pair.id}
+                              style={{ display: 'grid', gridTemplateColumns: '1fr 86px 1fr 1fr auto', gap: '5px', alignItems: 'center' }}
+                            >
+                              <input
+                                type="text"
+                                value={pair.name}
+                                onChange={(e) => {
+                                  const pairs = item.pairs.map((p, i) => (i === pIdx ? { ...p, name: e.target.value } : p));
+                                  updateItem(idx, { ...item, pairs });
+                                }}
+                                placeholder="Namn"
+                                style={inputStyle}
+                              />
+                              <input
+                                type="text"
+                                value={pair.lifespan}
+                                onChange={(e) => {
+                                  const pairs = item.pairs.map((p, i) => (i === pIdx ? { ...p, lifespan: e.target.value } : p));
+                                  updateItem(idx, { ...item, pairs });
+                                }}
+                                placeholder="År"
+                                style={inputStyle}
+                              />
+                              <input
+                                type="text"
+                                value={pair.workLabel}
+                                onChange={(e) => {
+                                  const pairs = item.pairs.map((p, i) => (i === pIdx ? { ...p, workLabel: e.target.value } : p));
+                                  updateItem(idx, { ...item, pairs });
+                                }}
+                                placeholder="Verk"
+                                style={inputStyle}
+                              />
+                              <input
+                                type="text"
+                                value={pair.imageUrl}
+                                onChange={(e) => {
+                                  const pairs = item.pairs.map((p, i) => (i === pIdx ? { ...p, imageUrl: e.target.value } : p));
+                                  updateItem(idx, { ...item, pairs });
+                                }}
+                                placeholder="Bild-URL (https://...)"
+                                style={inputStyle}
+                              />
+                              <button
+                                type="button"
+                                disabled={item.pairs.length <= 2}
+                                onClick={() => {
+                                  if (item.pairs.length <= 2) return;
+                                  updateItem(idx, { ...item, pairs: item.pairs.filter((_, i) => i !== pIdx) });
+                                }}
+                                title={isSv ? 'Ta bort par' : 'Remove pair'}
+                                style={{ border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', borderRadius: '6px', padding: '5px', cursor: item.pairs.length <= 2 ? 'default' : 'pointer', opacity: item.pairs.length <= 2 ? 0.4 : 1 }}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          ))}
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const pid = `p-${Date.now().toString(36)}-${item.pairs.length + 1}`;
+                                updateItem(idx, {
+                                  ...item,
+                                  pairs: [...item.pairs, { id: pid, name: '', lifespan: '', imageUrl: '', workLabel: '' }],
+                                });
+                              }}
+                              style={{ padding: '4px 9px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}
+                            >
+                              + {isSv ? 'Lägg till par' : 'Add pair'}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#334155' }}>
+                            {isSv ? 'Villospår (ett per rad, valfritt)' : 'Distractors (one per line, optional)'}
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={(item.distractors ?? []).map((d) => d.workLabel).join('\n')}
+                            onChange={(e) => {
+                              const lines = e.target.value
+                                .split('\n')
+                                .map((l) => l.trim())
+                                .filter(Boolean);
+                              const distractors = lines.map((workLabel, dIdx) => ({
+                                workId: item.distractors?.[dIdx]?.workId || `fake-${dIdx + 1}`,
+                                workLabel,
+                              }));
+                              updateItem(idx, { ...item, distractors });
+                            }}
+                            placeholder={isSv ? 't.ex. Scarface\nI Will Survive' : 'e.g. Scarface'}
+                            style={inputStyle}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {errorMsg && (
+        <div style={{ padding: '8px 12px', borderRadius: '9px', background: '#fef2f2', color: '#991b1b', fontSize: '0.82rem', fontWeight: 700 }}>
+          {errorMsg}
+        </div>
+      )}
+      {statusMsg && (
+        <div style={{ padding: '8px 12px', borderRadius: '9px', background: '#f0fdf4', color: '#166534', fontSize: '0.82rem', fontWeight: 700 }}>
+          ✓ {statusMsg}
+        </div>
+      )}
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center' }}>
+        <button
+          type="button"
+          disabled={saving || items.length === 0}
+          onClick={() => void handleSave(false)}
+          style={{
+            padding: '9px 14px',
+            borderRadius: '10px',
+            border: '1.5px solid #cbd5e1',
+            background: '#fff',
+            color: '#0f172a',
+            fontWeight: 800,
+            fontSize: '0.84rem',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+          }}
+        >
+          <Save size={14} />
+          {saving ? (isSv ? 'Sparar...' : 'Saving...') : activePackId && activeEditToken ? (isSv ? 'Uppdatera batteri' : 'Update Pack') : isSv ? 'Spara i databas' : 'Save Pack'}
+        </button>
+
+        <button
+          type="button"
+          disabled={creating || items.length === 0}
+          onClick={() =>
+            void onStartPackRoom({
+              name: packName.trim() || (isSv ? 'Live Quiz' : 'Live Quiz'),
+              items,
+              extraSearchNames,
+            })
+          }
+          style={{
+            padding: '11px 20px',
+            borderRadius: '12px',
+            border: 'none',
+            background: items.length === 0 ? '#94a3b8' : 'linear-gradient(135deg, #1e3a8a, #2563eb)',
+            color: '#fff',
+            fontWeight: 900,
+            fontSize: '0.94rem',
+            cursor: items.length === 0 ? 'default' : 'pointer',
+          }}
+        >
+          {creating ? (isSv ? 'Skapar rum...' : 'Creating...') : isSv ? '🚀 Starta Live-rum med batteriet' : '🚀 Host Live Room'}
+        </button>
+      </div>
+    </div>
+  );
+};

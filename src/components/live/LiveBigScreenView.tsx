@@ -22,6 +22,10 @@ import { useLiveCountdown, useLiveRoom } from '../../hooks/useLiveRoom.ts';
 import { useMusicDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { JourneyMap, type TeamGhostGuessPin } from '../geoguesser/JourneyMap.tsx';
 import { MusicBigScreenPanel } from './MusicBigScreenPanel.tsx';
+import { IntroBigScreenPanel } from './IntroBigScreenPanel.tsx';
+import { ConfidenceBigScreenPanel } from './ConfidenceBigScreenPanel.tsx';
+import { PortraitBigScreenPanel } from './PortraitBigScreenPanel.tsx';
+import { MatchBigScreenPanel } from './MatchBigScreenPanel.tsx';
 
 interface LiveBigScreenViewProps {
   code: string;
@@ -439,6 +443,91 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   );
 
   // ---------------------------------------------------------------------------
+  // ANNOUNCEMENT OVERLAY (optional live banner from quizmaster)
+  // ---------------------------------------------------------------------------
+  const announcementBanner = snapshot.announcement ? (
+    <div
+      style={{
+        position: 'fixed',
+        top: '16px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 1500,
+        maxWidth: 'min(90vw, 760px)',
+        padding: '10px 20px',
+        borderRadius: '999px',
+        background: 'rgba(251, 191, 36, 0.96)',
+        color: '#0f172a',
+        fontWeight: 900,
+        fontSize: '1.05rem',
+        boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '8px',
+      }}
+    >
+      <span>📣</span>
+      <span>{snapshot.announcement.text}</span>
+    </div>
+  ) : null;
+
+  // ---------------------------------------------------------------------------
+  // UNIFIED PARTY PHASES: INTRO, INTERVALLGISSNING, VEM ÄR DET?, PARA IHOP
+  // ---------------------------------------------------------------------------
+  if (snapshot.phase === 'intro' && snapshot.activeIntro) {
+    return (
+      <>
+        {announcementBanner}
+        <IntroBigScreenPanel
+          intro={snapshot.activeIntro}
+          roomName={snapshot.name}
+          isSv={isSv}
+          utilityBar={utilityBar}
+        />
+      </>
+    );
+  }
+  if (snapshot.phase === 'confidence' && snapshot.activeConfidenceRound) {
+    return (
+      <>
+        {announcementBanner}
+        <ConfidenceBigScreenPanel
+          snapshot={snapshot}
+          isSv={isSv}
+          clockOffsetMs={clockOffsetMs}
+          utilityBar={utilityBar}
+        />
+      </>
+    );
+  }
+  if (snapshot.phase === 'portrait' && snapshot.activePortraitRound) {
+    return (
+      <>
+        {announcementBanner}
+        <PortraitBigScreenPanel
+          snapshot={snapshot}
+          isSv={isSv}
+          clockOffsetMs={clockOffsetMs}
+          utilityBar={utilityBar}
+        />
+      </>
+    );
+  }
+  if (snapshot.phase === 'match' && snapshot.activeMatchRound) {
+    return (
+      <>
+        {announcementBanner}
+        <MatchBigScreenPanel
+          snapshot={snapshot}
+          isSv={isSv}
+          clockOffsetMs={clockOffsetMs}
+          utilityBar={utilityBar}
+        />
+      </>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // LOBBY
   // ---------------------------------------------------------------------------
   if (snapshot.phase === 'lobby') {
@@ -593,8 +682,8 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     </div>
                     <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
                       {isSv
-                        ? 'Köp ledtrådar (−50 till −175 p). Fel gissning ger −50 p men avslöjar spår och en spöknål på kartan.'
-                        : 'Unlock clues (−50 to −175 pts). Wrong guesses cost −50 pts but reveal trail clues and ghost pins.'}
+                        ? 'Köp ledtrådar (−2 till −7 p). Fel gissning ger −2 p men avslöjar spår och en spöknål på kartan.'
+                        : 'Unlock clues (−2 to −7 pts). Wrong guesses cost −2 pts but reveal trail clues and ghost pins.'}
                     </div>
                   </div>
 
@@ -629,7 +718,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     📜 {isSv ? 'Så fungerar musikquizet' : 'How the Music Quiz Works'}
                   </span>
                   <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#fde68a' }}>
-                    {isSv ? 'Max 500 p per låt' : 'Max 500 pts per track'}
+                    {isSv ? 'Max 20 p per låt' : 'Max 20 pts per track'}
                   </span>
                 </div>
 
@@ -665,13 +754,13 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
                       {isSv ? (
                         <>
-                          Låten bryts precis före refrängen. <strong>200 p</strong> per rätt fält i Intro och{' '}
-                          <strong>100 p</strong> i Refräng. Artist och Låttitel poängsätts var för sig.
+                          Låten bryts precis före refrängen. <strong>8 p</strong> per rätt fält i Intro och{' '}
+                          <strong>4 p</strong> i Refräng. Artist och Låttitel poängsätts var för sig.
                         </>
                       ) : (
                         <>
-                          The song pauses right before the chorus. <strong>200 p</strong> per correct field in Intro,{' '}
-                          <strong>100 p</strong> in Chorus. Artist and Title are scored separately.
+                          The song pauses right before the chorus. <strong>8 p</strong> per correct field in Intro,{' '}
+                          <strong>4 p</strong> in Chorus. Artist and Title are scored separately.
                         </>
                       )}
                     </div>
@@ -691,13 +780,13 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
                       {isSv ? (
                         <>
-                          Snabbast rätt på Artist respektive Låttitel får <strong>+50 p</strong>, tvåan{' '}
-                          <strong>+40 p</strong>, trean <strong>+30 p</strong> och så vidare.
+                          Snabbast rätt på Artist respektive Låttitel får <strong>+2 p</strong> och tvåan{' '}
+                          <strong>+1 p</strong>.
                         </>
                       ) : (
                         <>
-                          Fastest correct answer for Artist and Title each gets <strong>+50 p</strong>, 2nd{' '}
-                          <strong>+40 p</strong>, 3rd <strong>+30 p</strong>, and so on.
+                          Fastest correct answer for Artist and Title each gets <strong>+2 p</strong> and 2nd gets{' '}
+                          <strong>+1 p</strong>.
                         </>
                       )}
                     </div>
@@ -717,13 +806,13 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                     <div style={{ fontSize: '0.82rem', lineHeight: 1.45, color: '#cbd5e1' }}>
                       {isSv ? (
                         <>
-                          Gissa gärna i Introt om ni har en bra känsla — rätt där ger <strong>200 p</strong>! Ni kan
+                          Gissa gärna i Introt om ni har en bra känsla — rätt där ger <strong>8 p</strong>! Ni kan
                           alltid ändra i Refrängen (då nollställs bara tiden för det fältet, och fel i Introt kostar bara
                           snabbhetsbonusen).
                         </>
                       ) : (
                         <>
-                          Go for it in Intro if you have a hunch — right there earns <strong>200 p</strong>! You can
+                          Go for it in Intro if you have a hunch — right there earns <strong>8 p</strong>! You can
                           always update in Chorus (editing only resets that field’s speed time, and a wrong Intro guess
                           only forfeits that field’s speed bonus).
                         </>
@@ -805,19 +894,22 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   // MUSIC QUIZ STAGE (Del 1, Del 2, Rättning, Facit)
   // ---------------------------------------------------------------------------
   if (
-    snapshot.mode === 'music' &&
+    (snapshot.mode === 'music' || snapshot.currentItemKind === 'music') &&
     (snapshot.phase === 'music_part1' ||
       snapshot.phase === 'music_part2' ||
       snapshot.phase === 'music_grading' ||
       snapshot.phase === 'reveal')
   ) {
     return (
-      <MusicBigScreenPanel
-        snapshot={snapshot}
-        isSv={isSv}
-        clockOffsetMs={clockOffsetMs}
-        utilityBar={utilityBar}
-      />
+      <>
+        {announcementBanner}
+        <MusicBigScreenPanel
+          snapshot={snapshot}
+          isSv={isSv}
+          clockOffsetMs={clockOffsetMs}
+          utilityBar={utilityBar}
+        />
+      </>
     );
   }
 
@@ -867,7 +959,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             <div style={{ padding: '7px 14px', borderRadius: '10px', background: 'rgba(255,255,255,0.1)', fontWeight: 800, fontSize: '1.08rem' }}>
-              {isSv ? `Fråga ${snapshot.roundIndex + 1} / ${snapshot.totalRounds}` : `Round ${snapshot.roundIndex + 1} / ${snapshot.totalRounds}`}
+              {isSv
+                ? `Fråga ${snapshot.questionNumber ?? snapshot.roundIndex + 1} / ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                : `Round ${snapshot.questionNumber ?? snapshot.roundIndex + 1} / ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
             </div>
             <div style={{ fontSize: '0.96rem', color: '#cbd5e1', fontWeight: 700 }}>
               {snapshot.name} · <span style={{ fontFamily: 'monospace', color: '#fbbf24' }}>{snapshot.code}</span>
@@ -1463,7 +1557,11 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
               {isFinished
                 ? isSv ? 'SLUTRESULTAT' : 'FINAL STANDINGS'
-                : snapshot.mode === 'music'
+                : snapshot.mode === 'mixed'
+                  ? isSv
+                    ? `STÄLLNING EFTER FRÅGA ${snapshot.questionNumber ?? snapshot.roundIndex + 1} AV ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                    : `STANDINGS AFTER QUESTION ${snapshot.questionNumber ?? snapshot.roundIndex + 1} OF ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                  : snapshot.mode === 'music'
                   ? isSv
                     ? `STÄLLNING EFTER LÅT ${snapshot.roundIndex + 1} AV ${snapshot.totalRounds}`
                     : `STANDINGS AFTER TRACK ${snapshot.roundIndex + 1} OF ${snapshot.totalRounds}`
@@ -1702,7 +1800,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                       <CheckCircle2 size={14} />
                       {snapshot.mode === 'music' && t.musicRoundOutcomes
                         ? `${t.musicHitsCount ?? 0}/${t.musicRoundOutcomes.length * 2}`
-                        : `${t.solvedCount}/${isFinished ? snapshot.totalRounds : snapshot.roundIndex + 1}`}
+                        : snapshot.unifiedRoundHistory
+                          ? `${t.solvedCount}/${isFinished ? (snapshot.totalQuestions ?? snapshot.unifiedRoundHistory.length) : snapshot.unifiedRoundHistory.length}`
+                          : `${t.solvedCount}/${isFinished ? snapshot.totalRounds : snapshot.roundIndex + 1}`}
                     </span>
                     <span style={{ fontSize: '1.4rem', fontWeight: 900, minWidth: '84px', textAlign: 'right' }}>
                       {t.totalScore} p
@@ -1947,6 +2047,130 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 ))}
               </div>
             </section>
+          )}
+
+          {snapshot.unifiedRoundHistory && snapshot.unifiedRoundHistory.length > 0 && (
+            <>
+              {snapshot.progression && snapshot.progression.roundNumbers.length >= 3 && snapshot.progression.series.length > 0 && (
+                <section
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.06)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    borderRadius: '16px',
+                    padding: '16px',
+                  }}
+                >
+                  <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '10px' }}>
+                    📈 {isSv ? 'Poängutveckling' : 'Score Progression'}
+                  </div>
+                  {(() => {
+                    const { roundNumbers, series, maxPoints } = snapshot.progression!;
+                    const w = 440;
+                    const h = 165;
+                    const padL = 32;
+                    const padR = 14;
+                    const padT = 12;
+                    const padB = 22;
+                    const plotW = w - padL - padR;
+                    const plotH = h - padT - padB;
+                    const niceMax = Math.max(10, Math.ceil(maxPoints / 10) * 10);
+                    const toX = (i: number) => padL + (i / Math.max(1, roundNumbers.length - 1)) * plotW;
+                    const toY = (v: number) => padT + plotH - (v / niceMax) * plotH;
+                    return (
+                      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+                        {[0, Math.round(niceMax / 2), niceMax].map((tick) => (
+                          <g key={tick}>
+                            <line x1={padL} y1={toY(tick)} x2={w - padR} y2={toY(tick)} stroke="rgba(148,163,184,0.22)" strokeDasharray="3 3" />
+                            <text x={padL - 6} y={toY(tick) + 4} textAnchor="end" fontSize="10" fill="#94a3b8" fontWeight="700">{tick}</text>
+                          </g>
+                        ))}
+                        {roundNumbers.map((rn, idx) => (
+                          <text key={rn} x={toX(idx)} y={h - 5} textAnchor="middle" fontSize="10" fill="#94a3b8" fontWeight="700">
+                            {rn === 0 ? '0' : `#${rn}`}
+                          </text>
+                        ))}
+                        {series.map((s) => {
+                          const d = s.points
+                            .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(pt).toFixed(1)}`)
+                            .join(' ');
+                          const lastPt = s.points[s.points.length - 1] ?? 0;
+                          return (
+                            <g key={s.teamId}>
+                              <path d={d} fill="none" stroke={s.teamColor} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+                              <circle cx={toX(s.points.length - 1)} cy={toY(lastPt)} r="4" fill={s.teamColor} stroke="#0f172a" strokeWidth="1.5" />
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    );
+                  })()}
+                </section>
+              )}
+
+              <section
+                style={{
+                  background: 'rgba(255, 255, 255, 0.06)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  borderRadius: '16px',
+                  padding: '16px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#cbd5e1', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    {isSv ? 'Spelade frågor hittills' : 'Played Questions'}
+                  </span>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#94a3b8' }}>
+                    {snapshot.unifiedRoundHistory.length}/{snapshot.totalQuestions ?? snapshot.unifiedRoundHistory.length}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '380px', overflowY: 'auto' }}>
+                  {snapshot.unifiedRoundHistory.map((h) => {
+                    const icon =
+                      h.kind === 'geo' ? '🗺️' : h.kind === 'music' ? '🎵' : h.kind === 'confidence' ? '🎯' : h.kind === 'portrait' ? '🖼️' : '🔗';
+                    const title =
+                      h.kind === 'geo'
+                        ? (() => {
+                            const p = peopleById.get(h.title);
+                            return p ? loc(p.name, lang, h.title) : h.title;
+                          })()
+                        : h.title;
+                    return (
+                      <div
+                        key={h.itemId}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          padding: '9px 11px',
+                          borderRadius: '12px',
+                          background: 'rgba(15, 23, 42, 0.55)',
+                          border: '1px solid rgba(255, 255, 255, 0.1)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
+                          <span style={{ fontSize: '1.05rem', flexShrink: 0 }}>{icon}</span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.9rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <span style={{ color: '#fbbf24', marginRight: '6px' }}>#{h.roundNumber}</span>
+                              {title}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                              {h.solvedCount}/{h.totalTeams} {isSv ? 'poäng' : 'scored'}
+                            </div>
+                          </div>
+                        </div>
+                        {h.topTeamName && h.topScore !== undefined && (
+                          <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#86efac', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {h.topTeamName} (+{h.topScore} p)
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
           )}
 
           {snapshot.roundHistory && snapshot.roundHistory.length > 0 && (

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T22:25:11.063Z",
+  "generatedAt": "2026-12-27T08:55:12.345Z",
   "people": [
     {
       "id": "Q209518",
@@ -32867,6 +32867,122 @@
     },
     {
       "id": "Q371066",
+      "tier": "guess"
+    },
+    {
+      "id": "Q228928",
+      "tier": "guess"
+    },
+    {
+      "id": "Q465632",
+      "tier": "guess"
+    },
+    {
+      "id": "Q313392",
+      "tier": "guess"
+    },
+    {
+      "id": "Q715156",
+      "tier": "guess"
+    },
+    {
+      "id": "Q313489",
+      "tier": "guess"
+    },
+    {
+      "id": "Q207676",
+      "tier": "guess"
+    },
+    {
+      "id": "Q299421",
+      "tier": "guess"
+    },
+    {
+      "id": "Q57339",
+      "tier": "guess"
+    },
+    {
+      "id": "Q379664",
+      "tier": "guess"
+    },
+    {
+      "id": "Q299208",
+      "tier": "guess"
+    },
+    {
+      "id": "Q315090",
+      "tier": "guess"
+    },
+    {
+      "id": "Q457923",
+      "tier": "guess"
+    },
+    {
+      "id": "Q312743",
+      "tier": "guess"
+    },
+    {
+      "id": "Q468897",
+      "tier": "guess"
+    },
+    {
+      "id": "Q453330",
+      "tier": "guess"
+    },
+    {
+      "id": "Q527834",
+      "tier": "guess"
+    },
+    {
+      "id": "Q2904476",
+      "tier": "guess"
+    },
+    {
+      "id": "Q440413",
+      "tier": "guess"
+    },
+    {
+      "id": "Q2626275",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4353229",
+      "tier": "guess"
+    },
+    {
+      "id": "Q462485",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6062217",
+      "tier": "guess"
+    },
+    {
+      "id": "Q3256686",
+      "tier": "guess"
+    },
+    {
+      "id": "Q6237608",
+      "tier": "guess"
+    },
+    {
+      "id": "Q5608675",
+      "tier": "guess"
+    },
+    {
+      "id": "Q4989436",
+      "tier": "guess"
+    },
+    {
+      "id": "Q229437",
+      "tier": "guess"
+    },
+    {
+      "id": "Q57415344",
+      "tier": "guess"
+    },
+    {
+      "id": "Q379039",
       "tier": "guess"
     }
   ]

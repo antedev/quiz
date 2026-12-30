@@ -1,0 +1,528 @@
+{
+  "id": "nyar-2026",
+  "name": "Nyårsquiz 2026",
+  "subtitle": "Året som gick — på ett lite roligare sätt",
+  "description": "20 verifierade intervallfrågor, 8 \"Vem är det?\"-porträtt (3 × 15 s) och 3 Para ihop-set från 2026, med startsidor inför varje sektion.",
+  "items": [
+    {
+      "id": "intro-nyar-welcome",
+      "kind": "intro",
+      "introFor": "quiz",
+      "eyebrow": "VÄLKOMNA · NYÅRSQUIZ 2026",
+      "title": "Nyårsquiz 2026",
+      "body": "Ikväll summerar vi året som gick genom tre olika ronder: Intervallgissning, Vem är det? och Para ihop!",
+      "bullets": [
+        "En mobil per lag räcker — diskutera ihop innan ni svarar",
+        "Varje fråga ger runt 20 poäng vid en riktigt bra träff",
+        "Ställningen och rolig statistik visas på storskärmen mellan ronderna"
+      ]
+    },
+    {
+      "id": "intro-nyar-confidence",
+      "kind": "intro",
+      "introFor": "confidence",
+      "eyebrow": "ROND 1 · INTERVALLGISSNING",
+      "title": "Hur väl minns ni 2026 i siffror?",
+      "body": "Skriv in er bästa siffergissning och välj sedan hur brett intervall ni vågar chansa med. Smalt intervall ger mycket poäng — brett är säkrare!",
+      "bullets": [
+        "Steg 1: Skriv ert tal i mobilen",
+        "Steg 2: Välj bredd på intervallet (2 p upp till 30 p)",
+        "Exakt träff ger alltid +2 p bonus ovanpå!"
+      ]
+    },
+    {
+      "id": "conf-2026-esc-points",
+      "kind": "confidence",
+      "prompt": "Bulgarien (Dara – \"Bangaranga\") vann Eurovision Song Contest 2026. Hur många poäng fick vinnarlåten totalt?",
+      "unit": "poäng",
+      "answer": 516,
+      "explanation": "Bulgarien vann Eurovision 2026 med 516 poäng (204 från jurygrupperna + 312 från tittarna).",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-esc-countries",
+      "kind": "confidence",
+      "prompt": "Hur många länder deltog i Eurovision Song Contest 2026?",
+      "unit": "länder",
+      "answer": 35,
+      "explanation": "35 länder deltog i Eurovision Song Contest 2026.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-mello-points",
+      "kind": "confidence",
+      "prompt": "Felicia vann Melodifestivalen 2026 med \"My System\". Hur många poäng fick hon totalt i finalen?",
+      "unit": "poäng",
+      "answer": 161,
+      "explanation": "Felicia samlade ihop 161 poäng i finalen (71 från internationella juryer + 90 från tittarna).",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-oscars-runtime",
+      "kind": "confidence",
+      "prompt": "Hur många minuter lång var den 98:e Oscarsgalan i mars 2026 (ledd av Conan O'Brien)?",
+      "unit": "minuter",
+      "answer": 220,
+      "explanation": "Oscarsgalan 2026 pågick i 3 timmar och 40 minuter — exakt 220 minuter.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-odyssey-runtime",
+      "kind": "confidence",
+      "prompt": "Christopher Nolans epos \"The Odyssey\" var en av 2026 års största biosuccéer. Hur många minuter lång är filmen?",
+      "unit": "minuter",
+      "answer": 172,
+      "explanation": "Christopher Nolans \"The Odyssey\" är 2 timmar och 52 minuter lång (172 minuter).",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-gtavi-wait",
+      "kind": "confidence",
+      "prompt": "I november 2026 släpptes äntligen \"Grand Theft Auto VI\". Hur många månader gick det mellan släppet av GTA V (september 2013) och GTA VI?",
+      "unit": "månader",
+      "answer": 158,
+      "explanation": "Det gick 13 år och 2 månader mellan GTA V (17 sep 2013) och GTA VI (19 nov 2026) — 158 månader.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-wc-goals",
+      "kind": "confidence",
+      "prompt": "Hur många mål gjordes totalt under hela fotbolls-VM 2026 (där Spanien slog Argentina i finalen)?",
+      "unit": "mål",
+      "answer": 308,
+      "explanation": "Det gjordes 308 mål på 104 matcher i fotbolls-VM 2026 (ett snitt på 2,96 mål per match).",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-wc-matches",
+      "kind": "confidence",
+      "prompt": "Fotbolls-VM 2026 var det första mästerskapet med 48 lag. Hur många matcher spelades totalt i turneringen?",
+      "unit": "matcher",
+      "answer": 104,
+      "explanation": "Med det nya 48-lagsformatet utökades fotbolls-VM från 64 till 104 matcher.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-os-norway",
+      "kind": "confidence",
+      "prompt": "Norge satte historiskt rekord i vinter-OS i Milano-Cortina 2026. Hur många medaljer tog de totalt?",
+      "unit": "medaljer",
+      "answer": 41,
+      "explanation": "Norge toppade medaljligan med rekordstora 41 medaljer (18 guld, 12 silver, 11 brons). Sverige tog 18.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-os-events",
+      "kind": "confidence",
+      "prompt": "Hur många medaljgrenar tävlades det i totalt under vinter-OS i Milano-Cortina 2026?",
+      "unit": "grenar",
+      "answer": 116,
+      "explanation": "Totalt avgjordes 116 medaljgrenar fördelade på 8 sporter och 16 discipliner i Milano-Cortina 2026.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-mondo-wr",
+      "kind": "confidence",
+      "prompt": "Hur högt hoppade Armand \"Mondo\" Duplantis när han satte nytt världsrekord i Uppsala i mars 2026 (i centimeter)?",
+      "unit": "cm",
+      "answer": 631,
+      "explanation": "Mondo Duplantis klarade 6,31 meter (631 cm) på Mondo Classic i Uppsala — hans 15:e världsrekord.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-vasaloppet-time",
+      "kind": "confidence",
+      "prompt": "Oskar Kardin vann Vasaloppet 2026. Hur många minuter tog det för honom att åka de 9 milen (avrundat till närmaste hel minut)?",
+      "unit": "minuter",
+      "answer": 255,
+      "explanation": "Oskar Kardin gick i mål på 4 timmar, 14 minuter och 45 sekunder — alltså 255 minuter.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-musikhjalpen",
+      "kind": "confidence",
+      "prompt": "Hur många miljoner kronor samlade svenska folket in i Musikhjälpen 2026 i Linköping (avrundat till hel miljon)?",
+      "unit": "miljoner kr",
+      "answer": 72,
+      "explanation": "Musikhjälpen 2026 samlade in 71 586 556 kr (≈ 72 miljoner kr) för psykisk hälsa i krig och kris.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-nyord",
+      "kind": "confidence",
+      "prompt": "Den 28 december släppte Språkrådet 2026 års nyordslista (med bl.a. \"slopaganda\" och \"helveteslarv\"). Hur många ord kom med på listan?",
+      "unit": "ord",
+      "answer": 23,
+      "explanation": "Språkrådets nyordslista för 2026 innehåller 23 nya ord och uttryck.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-sommar-p1",
+      "kind": "confidence",
+      "prompt": "Hur många sommarpratare sände i \"Sommar i P1\" sommaren 2026?",
+      "unit": "sommarpratare",
+      "answer": 58,
+      "explanation": "Totalt 58 sommarvärdar sände dagligen från midsommardagen den 20 juni till den 16 augusti 2026.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-val-s-mandat",
+      "kind": "confidence",
+      "prompt": "Socialdemokraterna blev största parti i riksdagsvalet 2026. Hur många mandat (av 349) fick de?",
+      "unit": "mandat",
+      "answer": 99,
+      "explanation": "Socialdemokraterna fick 28,02 % av rösterna och precis 99 mandat i riksdagsvalet 2026.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-val-turnout",
+      "kind": "confidence",
+      "prompt": "Hur många procent av de röstberättigade röstade i riksdagsvalet 2026 (avrundat till närmaste heltal)?",
+      "unit": "%",
+      "answer": 85,
+      "explanation": "Valdeltagandet i riksdagsvalet 2026 landade på 84,89 % — upp från 84,22 % år 2022.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-sagrada-years",
+      "kind": "confidence",
+      "prompt": "I februari 2026 nådde Sagrada Família i Barcelona sin slutliga topphöjd (172,5 m) och blev världens högsta kyrka. Hur många år efter byggstarten skedde det?",
+      "unit": "år",
+      "answer": 144,
+      "explanation": "Byggstarten var den 19 mars 1882 — 144 år innan det centrala tornet nådde sin slutliga höjd 2026.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-artemis2-hours",
+      "kind": "confidence",
+      "prompt": "I april 2026 flög astronauterna i \"Artemis II\" runt månen. Hur många timmar varade hela rymdresan (avrundat till närmaste hel timme)?",
+      "unit": "timmar",
+      "answer": 218,
+      "explanation": "Artemis II varade i 9 dygn, 1 timme och 32 minuter — ungefär 218 timmar från uppskjutning till landning i Stilla havet.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "conf-2026-nobel-peace-age",
+      "kind": "confidence",
+      "prompt": "Den sydafrikanska juristen Navi Pillay fick Nobels fredspris 2026. Hur gammal var hon när hon tilldelades priset?",
+      "unit": "år",
+      "answer": 85,
+      "explanation": "Navi Pillay är född den 4 september 1941 och var 85 år gammal när hon tilldelades fredspriset 2026.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "intro-nyar-portrait",
+      "kind": "intro",
+      "introFor": "portrait",
+      "eyebrow": "ROND 2 · VEM ÄR DET?",
+      "title": "Profiler som lämnade oss 2026",
+      "body": "Ett porträtt klarnar i tre steg med 15 sekunder per nivå och en ny ledtråd varje steg. Sök fram personens namn på mobilen!",
+      "bullets": [
+        "Steg 1 (15 s): 20 p · Steg 2 (15 s): 12 p · Steg 3 (15 s): 6 p",
+        "Sök i hela namndatabasen så slipper ni stavningsfällor",
+        "Ni får byta gissning på nästa steg — men BARA ert sista svar gäller!"
+      ]
+    },
+    {
+      "id": "portrait-sam-neill",
+      "kind": "portrait",
+      "personId": "Q214309",
+      "name": "Sam Neill",
+      "aliases": ["Neill", "Sir Sam Neill", "Alan Grant"],
+      "lifespan": "1947–2026",
+      "memorialLabel": "In Memoriam",
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Sir_Sam_Neill_2022.jpg/500px-Sir_Sam_Neill_2022.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1947 på Nordirland men växte upp i Nya Zeeland — drev även sin egen vingård i Central Otago",
+        "Skådespelare som synts i både \"Jakten på Röd Oktober\", \"Pianot\" och som kommissarie i \"Peaky Blinders\"",
+        "Mest känd världen över som paleontologen Dr. Alan Grant i \"Jurassic Park\""
+      ],
+      "summary": "Nyzeeländsk skådespelare, mest känd från Jurassic Park, Pianot och Peaky Blinders."
+    },
+    {
+      "id": "portrait-clint-eastwood",
+      "kind": "portrait",
+      "personId": "Q43203",
+      "name": "Clint Eastwood",
+      "aliases": ["Eastwood", "Clintan"],
+      "lifespan": "1930–2026",
+      "memorialLabel": "In Memoriam",
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Clint_Eastwood_at_2010_New_York_Film_Festival.jpg/500px-Clint_Eastwood_at_2010_New_York_Film_Festival.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1930 i San Francisco — blev på 1980-talet borgmästare i den lilla staden Carmel",
+        "Flerfaldig Oscarsvinnare som först slog igenom i spaghettivästerns på 1960-talet",
+        "Spelade kommissarie Dirty Harry och regisserade \"Unforgiven\" och \"Million Dollar Baby\""
+      ],
+      "summary": "Hollywoodlegend både framför och bakom kameran med över sju decennier i filmhistorien."
+    },
+    {
+      "id": "portrait-chuck-norris",
+      "kind": "portrait",
+      "personId": "Q2673",
+      "name": "Chuck Norris",
+      "aliases": ["Norris", "Carlos Ray Norris"],
+      "lifespan": "1940–2026",
+      "memorialLabel": "In Memoriam",
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg/500px-Chuck_Norris%2C_The_Delta_Force_1986_%28slight_cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1940 i Oklahoma — tjänstgjorde i amerikanska flygvapnet i Sydkorea där han började träna kampsport",
+        "Sexfaldig världsmästare i karate som sedan blev en av 1980-talets största actionhjältar",
+        "Huvudrollen i \"Walker, Texas Ranger\" — och föremål för tusentals skämtsamma \"fakta\" på nätet"
+      ],
+      "summary": "Världsmästare i karate, actionstjärna och internetkultur-ikon."
+    },
+    {
+      "id": "portrait-harald-v",
+      "kind": "portrait",
+      "personId": "Q57287",
+      "name": "Harald V av Norge",
+      "aliases": ["Harald V", "Kung Harald", "Kong Harald", "Harald", "Harald 5", "Kung Harald V"],
+      "lifespan": "1937–2026",
+      "memorialLabel": "In Memoriam",
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Harald_V_of_Norway_in_Slovenia_in_2011_%28crop%29.jpg/500px-Harald_V_of_Norway_in_Slovenia_in_2011_%28crop%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1937 — tävlade i segling i tre olika olympiska spel (1964, 1968 och 1972)",
+        "Väntade i nästan tio år på tillstånd att få gifta sig med sin Sonja 1968",
+        "Tillträdde 1991 som vårt västra grannlands kung"
+      ],
+      "summary": "Norges omtyckte kung sedan 1991, gift med drottning Sonja."
+    },
+    {
+      "id": "portrait-michael-caine",
+      "kind": "portrait",
+      "personId": "Q123351",
+      "name": "Michael Caine",
+      "aliases": ["Caine", "Sir Michael Caine"],
+      "lifespan": "1933–2026",
+      "memorialLabel": "In Memoriam",
+      "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f4/Sir_Michael_Caine%2C_28th_EFA_Awards_2015%2C_Berlin_%28cropped%29.jpg",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1933 i södra London under namnet Maurice Micklewhite — tog sitt artistnamn från en gammal film",
+        "Brittisk karaktärsskådespelare med två Oscars för bästa biroll och över 160 filmer",
+        "Spelade butlern Alfred i Christopher Nolans Batman-filmer och huvudrollen i \"The Italian Job\""
+      ],
+      "summary": "En av Storbritanniens mest älskade skådespelare genom tiderna."
+    },
+    {
+      "id": "portrait-patrick-stewart",
+      "kind": "portrait",
+      "personId": "Q16296",
+      "name": "Patrick Stewart",
+      "aliases": ["Stewart", "Sir Patrick Stewart", "Picard"],
+      "lifespan": "1940–2026",
+      "memorialLabel": "In Memoriam",
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Patrick_Stewart_1999_%28retouch%29.jpg/500px-Patrick_Stewart_1999_%28retouch%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1940 i Yorkshire — tillbringade nästan tre decennier på scen med Royal Shakespeare Company",
+        "Brittisk skådespelare som slog igenom sent i Hollywood i två av världens största sci-fi-serier",
+        "Kapten Jean-Luc Picard i \"Star Trek\" och Professor X i \"X-Men\""
+      ],
+      "summary": "Klassiskt skolad brittisk skådespelare som blev sci-fi- och superhjälteikon."
+    },
+    {
+      "id": "portrait-warren-buffett",
+      "kind": "portrait",
+      "personId": "Q47213",
+      "name": "Warren Buffett",
+      "aliases": ["Buffett", "Buffet"],
+      "lifespan": "1930–2026",
+      "memorialLabel": "In Memoriam",
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg/500px-Warren_Buffett_at_the_2015_SelectUSA_Investment_Summit_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1930 i Nebraska — köpte sin första aktie som elvaåring och bodde kvar i samma hus från 1958",
+        "En av världens rikaste personer som lovade att skänka bort 99 % av sin förmögenhet",
+        "Kallades \"Oraklet från Omaha\" och ledde investmentbolaget Berkshire Hathaway"
+      ],
+      "summary": "Legendarisk värdeinvesterare och långvarig VD för Berkshire Hathaway."
+    },
+    {
+      "id": "portrait-ali-khamenei",
+      "kind": "portrait",
+      "personId": "Q57336",
+      "name": "Ali Khamenei",
+      "aliases": ["Khamenei", "Ayatollah Khamenei", "Ayatolla Khamenei"],
+      "lifespan": "1939–2026",
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/Ali_Khamenei_Nowruz_message_official_portrait_1397_02.jpg/500px-Ali_Khamenei_Nowruz_message_official_portrait_1397_02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1939 i Mashhad — skadades svårt i ett bombattentat 1981 som förlamade hans högra arm",
+        "Var först sitt lands president under 1980-talet innan han tog över den mäktigaste posten 1989",
+        "Irans högste religiöse och politiske ledare i över 35 år"
+      ],
+      "summary": "Irans högste ledare från 1989 till sin död 2026."
+    },
+    {
+      "id": "intro-nyar-match",
+      "kind": "intro",
+      "introFor": "match",
+      "eyebrow": "ROND 3 · PARA IHOP",
+      "title": "Ansikte möter verk (2026)",
+      "body": "Följande personer lämnade oss under 2026. Kan ni para ihop rätt person med rätt verk? Se upp — bland alternativen gömmer sig fejkade villospår!",
+      "bullets": [
+        "Varje rätt ihopparat par ger 4 poäng",
+        "Varje verk kan bara kopplas till en person",
+        "Uppdatera fritt på mobilen tills tiden går ut eller svaren låses"
+      ]
+    },
+    {
+      "id": "match-set-1",
+      "kind": "match",
+      "title": "Para ihop 1: Film & Musik",
+      "subtitle": "4 ansikten, 6 verk — två är villospår!",
+      "timeLimitSec": 60,
+      "pairs": [
+        {
+          "id": "robert-duvall",
+          "name": "Robert Duvall",
+          "lifespan": "1931–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg/500px-Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Gudfadern"
+        },
+        {
+          "id": "dolly-parton",
+          "name": "Dolly Parton",
+          "lifespan": "1946–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Jolene"
+        },
+        {
+          "id": "tim-curry",
+          "name": "Tim Curry",
+          "lifespan": "1946–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Tim_Curry_cropped.jpg/500px-Tim_Curry_cropped.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Rocky Horror Picture Show"
+        },
+        {
+          "id": "bonnie-tyler",
+          "name": "Bonnie Tyler",
+          "lifespan": "1951–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg/500px-2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Total Eclipse of the Heart"
+        }
+      ],
+      "distractors": [
+        { "workId": "fake-scarface", "workLabel": "Scarface" },
+        { "workId": "fake-i-will-survive", "workLabel": "I Will Survive" }
+      ]
+    },
+    {
+      "id": "match-set-2",
+      "kind": "match",
+      "title": "Para ihop 2: Serier, TV & Media",
+      "subtitle": "4 ansikten, 6 verk — två är villospår!",
+      "timeLimitSec": 60,
+      "pairs": [
+        {
+          "id": "staffan-westerberg",
+          "name": "Staffan Westerberg",
+          "lifespan": "1934–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Staffan_Westerberg_1967-07-05.jpg/500px-Staffan_Westerberg_1967-07-05.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Vilse i pannkakan"
+        },
+        {
+          "id": "scott-adams",
+          "name": "Scott Adams",
+          "lifespan": "1957–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Scott_Adams_2017.png/500px-Scott_Adams_2017.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Dilbert"
+        },
+        {
+          "id": "frank-miller",
+          "name": "Frank Miller",
+          "lifespan": "1957–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Frank_Miller_on_stage_3_-_Singapore_Comic_Con_2026_-_04_Dec_-_RSKY_%28cropped%29.jpg/500px-Frank_Miller_on_stage_3_-_Singapore_Comic_Con_2026_-_04_Dec_-_RSKY_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Sin City"
+        },
+        {
+          "id": "ted-turner",
+          "name": "Ted Turner",
+          "lifespan": "1938–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Ted_Turner_April_1985_%28cropped%29.jpg/500px-Ted_Turner_April_1985_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "CNN"
+        }
+      ],
+      "distractors": [
+        { "workId": "fake-fem-myror", "workLabel": "Fem myror är fler än fyra elefanter" },
+        { "workId": "fake-watchmen", "workLabel": "Watchmen" }
+      ]
+    },
+    {
+      "id": "match-set-all",
+      "kind": "match",
+      "title": "Stora utmaningen: Alla 8 på en gång",
+      "subtitle": "8 ansikten, 12 verk — fyra är villospår!",
+      "timeLimitSec": 90,
+      "pairs": [
+        {
+          "id": "robert-duvall",
+          "name": "Robert Duvall",
+          "lifespan": "1931–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg/500px-Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Gudfadern"
+        },
+        {
+          "id": "dolly-parton",
+          "name": "Dolly Parton",
+          "lifespan": "1946–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Jolene"
+        },
+        {
+          "id": "tim-curry",
+          "name": "Tim Curry",
+          "lifespan": "1946–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Tim_Curry_cropped.jpg/500px-Tim_Curry_cropped.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Rocky Horror Picture Show"
+        },
+        {
+          "id": "bonnie-tyler",
+          "name": "Bonnie Tyler",
+          "lifespan": "1951–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg/500px-2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Total Eclipse of the Heart"
+        },
+        {
+          "id": "staffan-westerberg",
+          "name": "Staffan Westerberg",
+          "lifespan": "1934–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Staffan_Westerberg_1967-07-05.jpg/500px-Staffan_Westerberg_1967-07-05.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Vilse i pannkakan"
+        },
+        {
+          "id": "scott-adams",
+          "name": "Scott Adams",
+          "lifespan": "1957–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Scott_Adams_2017.png/500px-Scott_Adams_2017.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Dilbert"
+        },
+        {
+          "id": "frank-miller",
+          "name": "Frank Miller",
+          "lifespan": "1957–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Frank_Miller_on_stage_3_-_Singapore_Comic_Con_2026_-_04_Dec_-_RSKY_%28cropped%29.jpg/500px-Frank_Miller_on_stage_3_-_Singapore_Comic_Con_2026_-_04_Dec_-_RSKY_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Sin City"
+        },
+        {
+          "id": "ted-turner",
+          "name": "Ted Turner",
+          "lifespan": "1938–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Ted_Turner_April_1985_%28cropped%29.jpg/500px-Ted_Turner_April_1985_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "CNN"
+        }
+      ],
+      "distractors": [
+        { "workId": "fake-scarface", "workLabel": "Scarface" },
+        { "workId": "fake-i-will-survive", "workLabel": "I Will Survive" },
+        { "workId": "fake-fem-myror", "workLabel": "Fem myror är fler än fyra elefanter" },
+        { "workId": "fake-watchmen", "workLabel": "Watchmen" }
+      ]
+    }
+  ]
+}

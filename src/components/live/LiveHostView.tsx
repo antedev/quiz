@@ -26,6 +26,11 @@ import { useLiveRoom } from '../../hooks/useLiveRoom.ts';
 import { useMusicDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { GeoHostPanel } from './GeoHostPanel.tsx';
 import { MusicHostPanel } from './MusicHostPanel.tsx';
+import { IntroHostPanel } from './IntroHostPanel.tsx';
+import { ConfidenceHostPanel } from './ConfidenceHostPanel.tsx';
+import { PortraitHostPanel } from './PortraitHostPanel.tsx';
+import { MatchHostPanel } from './MatchHostPanel.tsx';
+import { getQuizItemKindLabel } from '../../../shared/quizPack.ts';
 
 interface LiveHostViewProps {
   code: string;
@@ -133,6 +138,10 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
     }
   };
   const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
+  const [announceText, setAnnounceText] = useState('');
+  const [showPlaylist, setShowPlaylist] = useState(false);
+  const [adjustingTeamId, setAdjustingTeamId] = useState<string | null>(null);
+  const [adjustDelta, setAdjustDelta] = useState('');
 
   const screenUrl = useMemo(() => getLiveScreenUrl(code), [code]);
   const joinUrl = useMemo(() => getLiveJoinUrl(code), [code]);
@@ -371,7 +380,82 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
         )}
 
         {/* Primära styrkontroller */}
-        {snapshot.mode === 'music' ? (
+        {snapshot.phase === 'lobby' && snapshot.hostPlaylist && snapshot.hostPlaylist.length > 0 ? (
+          <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '18px', padding: '20px', boxShadow: 'var(--shadow-sm)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+              <div>
+                <h2 className="serif-font" style={{ margin: 0, fontSize: '1.25rem' }}>{snapshot.name}</h2>
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  {snapshot.totalQuestions ?? snapshot.totalRounds} {isSv ? 'frågor i batteriet' : 'questions in pack'} · {snapshot.teams.length} {isSv ? 'lag anslutna' : 'teams joined'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => runAction({ action: 'start' })}
+                style={{
+                  padding: '12px 22px',
+                  borderRadius: '12px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #15803d, #16a34a)',
+                  color: '#fff',
+                  fontWeight: 900,
+                  fontSize: '0.96rem',
+                  cursor: 'pointer',
+                }}
+              >
+                ▶ {isSv ? 'Starta quizet' : 'Start Quiz'}
+              </button>
+            </div>
+          </section>
+        ) : snapshot.phase === 'intro' && snapshot.activeIntro ? (
+          <IntroHostPanel intro={snapshot.activeIntro} isSv={isSv} actionBusy={actionBusy} onAction={runAction} />
+        ) : snapshot.phase === 'confidence' && snapshot.activeConfidenceRound ? (
+          <ConfidenceHostPanel snapshot={snapshot} isSv={isSv} actionBusy={actionBusy} onAction={runAction} />
+        ) : snapshot.phase === 'portrait' && snapshot.activePortraitRound ? (
+          <PortraitHostPanel snapshot={snapshot} isSv={isSv} actionBusy={actionBusy} clockOffsetMs={clockOffsetMs} onAction={runAction} />
+        ) : snapshot.phase === 'match' && snapshot.activeMatchRound ? (
+          <MatchHostPanel snapshot={snapshot} isSv={isSv} actionBusy={actionBusy} onAction={runAction} />
+        ) : (snapshot.mode === 'music' || snapshot.currentItemKind === 'music') && snapshot.phase !== 'finished' && snapshot.phase !== 'leaderboard' ? (
+          <>
+            <MusicHostPanel
+              snapshot={snapshot}
+              isSv={isSv}
+              actionBusy={actionBusy}
+              clockOffsetMs={clockOffsetMs}
+              onAction={runAction}
+            />
+          </>
+        ) : snapshot.hostPlaylist && (snapshot.phase === 'leaderboard' || snapshot.phase === 'finished') ? (
+          <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '16px', padding: '16px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ fontWeight: 800, fontSize: '0.96rem', color: snapshot.phase === 'finished' ? '#166534' : '#0f172a' }}>
+              {snapshot.phase === 'finished'
+                ? isSv ? '🏆 Quizet är avslutat!' : '🏆 Quiz finished!'
+                : isSv ? '📊 Ställning visas på storskärmen' : '📊 Standings showing on big screen'}
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {snapshot.phase === 'leaderboard' && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => runAction({ action: 'next_round' })}
+                  style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'linear-gradient(135deg, #1e3a8a, #2563eb)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  {isSv ? 'Nästa punkt i batteriet →' : 'Next item →'}
+                </button>
+              )}
+              {snapshot.phase === 'finished' && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/live/control')}
+                  style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', background: 'var(--accent-blue)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  {isSv ? 'Skapa nytt spel' : 'Host New Game'}
+                </button>
+              )}
+            </div>
+          </section>
+        ) : snapshot.mode === 'music' ? (
           <>
             <MusicHostPanel
               snapshot={snapshot}
@@ -394,29 +478,137 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                 </button>
               </section>
             )}
-            {actionError && (
-              <div style={{ fontSize: '0.82rem', color: '#991b1b', fontWeight: 700 }}>{actionError}</div>
-            )}
           </>
         ) : (
-          <>
-            <GeoHostPanel
-              snapshot={snapshot}
-              peopleById={peopleById}
-              lang={lang}
-              isSv={isSv}
-              actionBusy={actionBusy}
-              musicSwitchBusy={musicSwitchBusy}
-              clockOffsetMs={clockOffsetMs}
-              onAction={runAction}
-              onSwitchToMusic={handleSwitchToMusic}
-              onCreateNew={() => onNavigate('/live/control')}
-            />
-            {actionError && (
-              <div style={{ fontSize: '0.82rem', color: '#991b1b', fontWeight: 700 }}>{actionError}</div>
-            )}
-          </>
+          <GeoHostPanel
+            snapshot={snapshot}
+            peopleById={peopleById}
+            lang={lang}
+            isSv={isSv}
+            actionBusy={actionBusy}
+            musicSwitchBusy={musicSwitchBusy}
+            clockOffsetMs={clockOffsetMs}
+            onAction={runAction}
+            onSwitchToMusic={handleSwitchToMusic}
+            onCreateNew={() => onNavigate('/live/control')}
+          />
         )}
+        {actionError && (
+          <div style={{ fontSize: '0.82rem', color: '#991b1b', fontWeight: 700 }}>{actionError}</div>
+        )}
+
+        {/* Spellista / Frågeväljare för blandade batterier */}
+        {snapshot.hostPlaylist && snapshot.hostPlaylist.length > 0 && (
+          <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '16px', padding: '14px 16px', boxShadow: 'var(--shadow-sm)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+              <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>
+                📋 {isSv ? `Spellista (${snapshot.hostPlaylist.filter((p) => p.played).length}/${snapshot.hostPlaylist.length} visade)` : `Playlist (${snapshot.hostPlaylist.length})`}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPlaylist((v) => !v)}
+                style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-color)', background: '#f8fafc', color: '#475569', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+              >
+                {showPlaylist ? (isSv ? 'Dölj' : 'Hide') : (isSv ? 'Visa / Hoppa till fråga' : 'Show / Jump')}
+              </button>
+            </div>
+            {showPlaylist && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px', maxHeight: '300px', overflowY: 'auto' }}>
+                {snapshot.hostPlaylist.map((entry) => {
+                  const isCurrent = snapshot.currentItemId === entry.id && snapshot.phase !== 'lobby';
+                  const label =
+                    entry.kind === 'geo'
+                      ? (() => {
+                          const p = peopleById.get(entry.label);
+                          return p ? loc(p.name, lang) : entry.label;
+                        })()
+                      : entry.label;
+                  return (
+                    <div
+                      key={entry.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        padding: '7px 10px',
+                        borderRadius: '10px',
+                        background: isCurrent ? '#eff6ff' : entry.kind === 'intro' ? '#f8fafc' : '#fff',
+                        border: `1px solid ${isCurrent ? '#60a5fa' : '#e2e8f0'}`,
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {entry.played ? '✓ ' : ''}
+                          {label}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>
+                          {getQuizItemKindLabel(entry.kind, lang)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => runAction({ action: 'start_item', itemIndex: entry.index })}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '8px',
+                          border: isCurrent ? '1px solid #93c5fd' : 'none',
+                          background: isCurrent ? '#fff' : '#1e3a8a',
+                          color: isCurrent ? '#1e3a8a' : '#fff',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {isCurrent ? (isSv ? 'Aktiv' : 'Active') : (isSv ? 'Starta' : 'Start')}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Live-utrop */}
+        <section style={{ background: '#fff', border: '1px solid var(--border-color)', borderRadius: '14px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!announceText.trim()) return;
+              void runAction({ action: 'announce', text: announceText.trim() }).then(() => setAnnounceText(''));
+            }}
+            style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+          >
+            <input
+              type="text"
+              value={announceText}
+              onChange={(e) => setAnnounceText(e.target.value)}
+              placeholder={isSv ? 'Skicka live-utrop till storskärm & mobiler...' : 'Send announcement to screen & phones...'}
+              maxLength={180}
+              style={{ flex: 1, minWidth: '180px', padding: '8px 11px', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.84rem' }}
+            />
+            <button
+              type="submit"
+              disabled={actionBusy || !announceText.trim()}
+              style={{ padding: '8px 14px', borderRadius: '9px', border: 'none', background: '#0f172a', color: '#fff', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}
+            >
+              📣 {isSv ? 'Skicka' : 'Send'}
+            </button>
+            {snapshot.announcement && (
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => runAction({ action: 'clear_announcement' })}
+                style={{ padding: '8px 12px', borderRadius: '9px', border: '1px solid #cbd5e1', background: '#fff', color: '#475569', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+              >
+                {isSv ? 'Rensa utrop' : 'Clear'}
+              </button>
+            )}
+          </form>
+        </section>
 
         {/* Laglista med PIN, gissningar, poäng & Kick (hopfällbar under aktivt musikquiz) */}
         <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '16px', padding: '16px', boxShadow: 'var(--shadow-sm)' }}>
@@ -517,8 +709,70 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                       )}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <span style={{ fontWeight: 900, fontSize: '0.96rem' }}>{t.totalScore} p</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => runAction({ action: 'adjust_score', teamId: t.teamId, delta: -1 })}
+                        title={isSv ? '-1 poäng' : '-1 point'}
+                        style={{ width: '26px', height: '26px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', fontWeight: 900, cursor: 'pointer' }}
+                      >
+                        −
+                      </button>
+                      <span style={{ fontWeight: 900, fontSize: '0.96rem', minWidth: '48px', textAlign: 'center' }}>
+                        {t.totalScore} p
+                        {(t.scoreAdjustment ?? 0) !== 0 && (
+                          <span style={{ display: 'block', fontSize: '0.66rem', color: '#64748b', fontWeight: 700 }}>
+                            ({(t.scoreAdjustment ?? 0) > 0 ? `+${t.scoreAdjustment}` : t.scoreAdjustment} just.)
+                          </span>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => runAction({ action: 'adjust_score', teamId: t.teamId, delta: 1 })}
+                        title={isSv ? '+1 poäng' : '+1 point'}
+                        style={{ width: '26px', height: '26px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', fontWeight: 900, cursor: 'pointer' }}
+                      >
+                        +
+                      </button>
+                      {adjustingTeamId === t.teamId ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const n = Number(adjustDelta);
+                            if (!Number.isInteger(n) || n === 0) return;
+                            void runAction({ action: 'adjust_score', teamId: t.teamId, delta: n }).then(() => {
+                              setAdjustingTeamId(null);
+                              setAdjustDelta('');
+                            });
+                          }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                        >
+                          <input
+                            type="number"
+                            value={adjustDelta}
+                            onChange={(e) => setAdjustDelta(e.target.value)}
+                            placeholder="±p"
+                            style={{ width: '54px', padding: '3px 5px', borderRadius: '6px', border: '1px solid #93c5fd', fontSize: '0.76rem' }}
+                          />
+                          <button type="submit" disabled={actionBusy} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', background: '#1e3a8a', color: '#fff', fontWeight: 700, fontSize: '0.72rem', cursor: 'pointer' }}>
+                            OK
+                          </button>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAdjustingTeamId(t.teamId);
+                            setAdjustDelta('');
+                          }}
+                          title={isSv ? 'Justera valfri poäng' : 'Adjust custom score'}
+                          style={{ padding: '4px 7px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, fontSize: '0.72rem', cursor: 'pointer' }}
+                        >
+                          ±p
+                        </button>
+                      )}
                       {confirmKickId === t.teamId ? (
                         <div style={{ display: 'flex', gap: '4px' }}>
                           <button
@@ -572,6 +826,10 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                 } else if (ev.type === 'solved') text = isSv ? `klarade frågan! (+${ev.detail} p)` : `solved it! (+${ev.detail} p)`;
                 else if (ev.type === 'surrendered') text = isSv ? 'gav upp' : 'gave up';
                 else if (ev.type === 'kicked') text = isSv ? 'togs bort' : 'was removed';
+                else if (ev.type === 'score_adjusted') text = isSv ? `poäng justerad: ${ev.detail ?? ''}` : `score adjusted: ${ev.detail ?? ''}`;
+                else if (ev.type === 'confidence_answered') text = isSv ? 'skickade in intervallgissning' : 'submitted confidence guess';
+                else if (ev.type === 'portrait_answered') text = isSv ? `svarade på Vem är det? (${ev.detail ?? ''})` : `answered Who is it? (${ev.detail ?? ''})`;
+                else if (ev.type === 'match_answered') text = isSv ? 'skickade in ihopparning' : 'submitted match pairs';
                 else if (ev.type === 'music_locked') {
                   const m = ev.hostMusicMeta;
                   if (m) {

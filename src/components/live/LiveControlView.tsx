@@ -58,10 +58,14 @@ import {
 import { useIsMobile } from '../../hooks/useMediaQuery.ts';
 import { useMusicDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 
+import { PackEditorSection } from './PackEditorSection.tsx';
+import type { LiveQuizItem } from '../../../shared/quizPack.ts';
+
 interface LiveControlViewProps {
   allPeople: Person[];
   lang: Lang;
   presetQuizId: string | null;
+  presetPackId: string | null;
   onToggleLang: () => void;
   onNavigate: (path: string) => void;
   onExitLive: () => void;
@@ -85,6 +89,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   allPeople,
   lang,
   presetQuizId,
+  presetPackId,
   onToggleLang,
   onNavigate,
   onExitLive,
@@ -97,7 +102,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   );
 
   // Skapa nytt live-rum
-  const [quizMode, setQuizMode] = useState<'geo' | 'music'>('geo');
+  const [quizMode, setQuizMode] = useState<'pack' | 'geo' | 'music'>(presetPackId ? 'pack' : 'geo');
   useMusicDocumentTitle(quizMode === 'music');
   const [musicTracks, setMusicTracks] = useState<LibraryMusicTrack[]>([]);
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
@@ -438,36 +443,53 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
             </h2>
           </div>
 
-          {/* Quizläge: Livslinjen vs Musikquiz */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', background: 'var(--bg-subtle)', padding: '5px', borderRadius: '12px' }}>
+          {/* Quizläge: Frågebatteri (alla 5 typer) / Livslinjen / Musikquiz */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', background: 'var(--bg-subtle)', padding: '5px', borderRadius: '12px' }}>
+            <button
+              type="button"
+              onClick={() => setQuizMode('pack')}
+              style={{
+                padding: '10px 8px',
+                borderRadius: '9px',
+                border: 'none',
+                background: quizMode === 'pack' ? '#fff' : 'transparent',
+                color: quizMode === 'pack' ? '#1e3a8a' : 'var(--text-secondary)',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                boxShadow: quizMode === 'pack' ? 'var(--shadow-sm)' : 'none',
+                cursor: 'pointer',
+              }}
+            >
+              📚 {isSv ? 'Frågebatteri (Mix)' : 'Question Packs'}
+            </button>
             <button
               type="button"
               onClick={() => setQuizMode('geo')}
               style={{
-                padding: '10px 12px',
+                padding: '10px 8px',
                 borderRadius: '9px',
                 border: 'none',
                 background: quizMode === 'geo' ? '#fff' : 'transparent',
                 color: quizMode === 'geo' ? 'var(--text-primary)' : 'var(--text-secondary)',
                 fontWeight: 800,
-                fontSize: '0.88rem',
+                fontSize: '0.84rem',
                 boxShadow: quizMode === 'geo' ? 'var(--shadow-sm)' : 'none',
                 cursor: 'pointer',
               }}
             >
-              🗺️ {isSv ? 'Livslinjen (GeoGuesser)' : 'Livslinjen (Geo)'}
+              🗺️ {isSv ? 'Livslinjen' : 'Livslinjen'}
             </button>
             <button
               type="button"
               onClick={() => setQuizMode('music')}
               style={{
-                padding: '10px 12px',
+                padding: '10px 8px',
                 borderRadius: '9px',
                 border: 'none',
                 background: quizMode === 'music' ? '#fff' : 'transparent',
                 color: quizMode === 'music' ? '#6d28d9' : 'var(--text-secondary)',
                 fontWeight: 800,
-                fontSize: '0.88rem',
+                fontSize: '0.84rem',
                 boxShadow: quizMode === 'music' ? 'var(--shadow-sm)' : 'none',
                 cursor: 'pointer',
                 display: 'inline-flex',
@@ -476,10 +498,41 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                 gap: '6px',
               }}
             >
-              <Music size={15} />
-              {isSv ? 'Musikquiz (Fristående)' : 'Music Quiz (Standalone)'}
+              <Music size={14} />
+              {isSv ? 'Musikquiz' : 'Music Quiz'}
             </button>
           </div>
+
+          {quizMode === 'pack' ? (
+            <PackEditorSection
+              allPeople={allPeople}
+              lang={lang}
+              presetPackId={presetPackId}
+              creating={creating}
+              onStartPackRoom={async (data: {
+                name: string;
+                items: LiveQuizItem[];
+                extraSearchNames: string[];
+              }) => {
+                setCreateError(null);
+                setCreating(true);
+                try {
+                  const res = await createLiveRoom({
+                    name: data.name,
+                    items: data.items,
+                    extraSearchNames: data.extraSearchNames,
+                  });
+                  saveHostSession(res.code, res.hostToken, res.name);
+                  onNavigate(`/live/${res.code}/host`);
+                } catch (err) {
+                  setCreateError(err instanceof Error ? err.message : isSv ? 'Kunde inte skapa rum.' : 'Failed to create room.');
+                } finally {
+                  setCreating(false);
+                }
+              }}
+            />
+          ) : (
+            <>
 
           {/* Rumnamn */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
@@ -1351,8 +1404,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
               <>
                 <div style={{ fontSize: '0.76rem', color: '#6d28d9' }}>
                   {isSv
-                    ? 'Samma lag och poäng följer med (Livslinjen ger 400–750 p/fråga, Musikquiz max 500 p/låt). Du kan även justera låtarna i halvtid.'
-                    : 'Same teams and scores carry over (Livslinjen awards 400–750 pts/round, Music Quiz max 500 pts/track). You can also tweak tracks at halftime.'}
+                    ? 'Samma lag och poäng följer med (Livslinjen ger 16–30 p/fråga, Musikquiz max 20 p/låt). Du kan även justera låtarna i halvtid.'
+                    : 'Same teams and scores carry over (Livslinjen awards 16–30 pts/round, Music Quiz max 20 pts/track). You can also tweak tracks at halftime.'}
                 </div>
 
                 {musicLoading ? (
@@ -1516,6 +1569,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
             <Sparkles size={17} />
             {creating ? (isSv ? 'Skapar rum...' : 'Creating room...') : isSv ? 'Skapa Live-rum' : 'Create Live Room'}
           </button>
+            </>
+          )}
         </section>
 
         {recentHostedRooms.length > 0 && (

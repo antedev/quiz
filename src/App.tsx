@@ -5,7 +5,6 @@ import { GeoGuesserView } from './components/GeoGuesserView.tsx';
 import { Search, Shuffle, Users, ChevronDown, LayoutGrid, Clock, Compass, Pencil, SlidersHorizontal, Globe, X } from 'lucide-react';
 import { fetchCustomQuiz, parseQuizIdFromPath, type CustomQuiz } from './engine/customQuiz.ts';
 import { parseLiveRoute, type LiveRoute } from './engine/liveClient.ts';
-import { parseNewYearRoute, type NewYearRoute } from './nyar/nyarClient.ts';
 import { CENTURY_OPTIONS, yearInCentury } from './engine/filters.ts';
 import { hydratePeopleDataset, type CompactPeopleDataset } from './engine/dataset.ts';
 import { useIsMobile } from './hooks/useMediaQuery.ts';
@@ -26,9 +25,6 @@ const CustomQuizBuilder = lazy(() =>
 );
 const LiveApp = lazy(() =>
   import('./components/live/LiveApp.tsx').then((m) => ({ default: m.LiveApp }))
-);
-const NewYearApp = lazy(() =>
-  import('./nyar/NewYearApp.tsx').then((m) => ({ default: m.NewYearApp }))
 );
 
 import { loadAppState, saveAppState } from './engine/sessionPersistence.ts';
@@ -72,28 +68,29 @@ export const App: React.FC = () => {
   const [customQuizError, setCustomQuizError] = useState<string | null>(null);
 
   // Live Team Mode (/live, /live/<CODE>, /live/<CODE>/screen, /live/<CODE>/host)
-  const [liveRoute, setLiveRoute] = useState<LiveRoute | null>(() =>
-    typeof window !== 'undefined' ? parseLiveRoute(window.location.pathname, window.location.search) : null
-  );
-
-  // Nyårsquiz (/nyar, /nyar/tv, /nyar/admin)
-  const [nyarRoute, setNyarRoute] = useState<NewYearRoute | null>(() =>
-    typeof window !== 'undefined' ? parseNewYearRoute(window.location.pathname) : null
-  );
-
-  const navigateToNyar = (path: string) => {
-    if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', path);
-      setNyarRoute(parseNewYearRoute(window.location.pathname));
+  const [liveRoute, setLiveRoute] = useState<LiveRoute | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const path = window.location.pathname;
+    if (path.startsWith('/nyar')) {
+      const target = mapLegacyNyarPath(path);
+      window.history.replaceState(null, '', target);
+      const u = new URL(target, window.location.origin);
+      return parseLiveRoute(u.pathname, u.search);
     }
-  };
+    return parseLiveRoute(path, window.location.search);
+  });
 
-  const handleExitNyar = () => {
-    setNyarRoute(null);
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/nyar')) {
-      window.history.pushState(null, '', '/');
+  function mapLegacyNyarPath(pathname: string): string {
+    const clean = pathname.replace(/\/+$/, '') || '/';
+    const parts = clean.split('/').filter(Boolean);
+    if (parts.length <= 1 || parts[1] === 'tv' || parts[1] === 'admin' || parts[1] === 'screen' || parts[1] === 'host') {
+      return '/live/control?pack=nyar-2026';
     }
-  };
+    const code = parts[1]!.toUpperCase();
+    if (parts[2] === 'tv' || parts[2] === 'screen') return `/live/${code}/screen`;
+    if (parts[2] === 'admin' || parts[2] === 'host') return `/live/${code}/host`;
+    return `/live/${code}`;
+  }
 
   const navigateToLive = (path: string) => {
     if (typeof window !== 'undefined') {
@@ -113,10 +110,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     const handleUrl = () => {
       if (typeof window === 'undefined') return;
-      const nyar = parseNewYearRoute(window.location.pathname);
-      setNyarRoute(nyar);
-      if (nyar) {
-        setLiveRoute(null);
+      if (window.location.pathname.startsWith('/nyar')) {
+        const target = mapLegacyNyarPath(window.location.pathname);
+        window.history.replaceState(null, '', target);
+        const u = new URL(target, window.location.origin);
+        setLiveRoute(parseLiveRoute(u.pathname, u.search));
         return;
       }
 
@@ -281,18 +279,6 @@ export const App: React.FC = () => {
   };
 
   const isSv = lang === 'sv';
-
-  if (nyarRoute) {
-    return (
-      <Suspense fallback={null}>
-        <NewYearApp
-          route={nyarRoute}
-          onNavigate={navigateToNyar}
-          onExit={handleExitNyar}
-        />
-      </Suspense>
-    );
-  }
 
   if (loading) {
     return (

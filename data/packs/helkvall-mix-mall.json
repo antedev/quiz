@@ -1,0 +1,175 @@
+{
+  "id": "helkvall-mix-mall",
+  "name": "Helkvällsmix (Mall)",
+  "subtitle": "Alla 5 frågetyper i ett och samma quiz",
+  "description": "Ett färdigt startbatteri med startsida + en kort rond av Intervallgissning, Vem är det?, Musikquiz, Livslinjen och Para ihop. Perfekt att duplicera och anpassa!",
+  "items": [
+    {
+      "id": "intro-mix-welcome",
+      "kind": "intro",
+      "introFor": "quiz",
+      "eyebrow": "VÄLKOMNA · HELKVÄLLSMIX",
+      "title": "Kvällens stora 5-kamp!",
+      "body": "Vi blandar fem olika speltyper i en och samma poängtabell — allt från siffror och pixlade porträtt till världskartan och musik!",
+      "bullets": [
+        "En mobil per lag räcker fint",
+        "En fullträff ger runt 20 poäng i varje rond",
+        "Ställningen uppdateras gemensamt mellan varje fråga"
+      ]
+    },
+    {
+      "id": "intro-mix-confidence",
+      "kind": "intro",
+      "introFor": "confidence",
+      "eyebrow": "ROND 1 · INTERVALLGISSNING",
+      "title": "Hur säkra är ni?",
+      "body": "Skriv först in er siffergissning och välj sedan hur brett intervall ni vågar chansa med. Smalt ger mycket poäng — brett är säkrare!",
+      "bullets": [
+        "Steg 1: Skriv ert tal i mobilen",
+        "Steg 2: Välj bredd på intervallet (2 p till 30 p)",
+        "Exakt träff ger alltid +2 p bonus!"
+      ]
+    },
+    {
+      "id": "mix-conf-1",
+      "kind": "confidence",
+      "prompt": "Hur många länder deltog i Eurovision Song Contest 2026?",
+      "unit": "länder",
+      "answer": 35,
+      "explanation": "35 länder deltog i Eurovision Song Contest 2026.",
+      "timeLimitSec": 45
+    },
+    {
+      "id": "intro-mix-portrait",
+      "kind": "intro",
+      "introFor": "portrait",
+      "eyebrow": "ROND 2 · VEM ÄR DET?",
+      "title": "Vem döljer sig bakom pixlarna?",
+      "body": "Ett porträtt klarnar i tre steg med 15 sekunder per nivå och en ny ledtråd varje steg. Sök fram personens namn på mobilen!",
+      "bullets": [
+        "Steg 1 (15 s): 20 p · Steg 2 (15 s): 12 p · Steg 3 (15 s): 6 p",
+        "Sök i hela namndatabasen — slipp stavningsfällor",
+        "Ni får ändra gissning på nästa steg, men BARA ert sista svar räknas!"
+      ]
+    },
+    {
+      "id": "mix-portrait-1",
+      "kind": "portrait",
+      "personId": "Q214309",
+      "name": "Sam Neill",
+      "aliases": ["Neill", "Sir Sam Neill"],
+      "lifespan": "1947–2026",
+      "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Sir_Sam_Neill_2022.jpg/500px-Sir_Sam_Neill_2022.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "stepDurationSec": 15,
+      "clues": [
+        "Född 1947 på Nordirland men växte upp i Nya Zeeland — drev även sin egen vingård",
+        "Syntes i \"Jakten på Röd Oktober\", \"Pianot\" och \"Peaky Blinders\"",
+        "Mest känd som paleontologen Dr. Alan Grant i \"Jurassic Park\""
+      ],
+      "summary": "Nyzeeländsk skådespelare, mest känd från Jurassic Park, Pianot och Peaky Blinders."
+    },
+    {
+      "id": "intro-mix-music",
+      "kind": "intro",
+      "introFor": "music",
+      "eyebrow": "ROND 3 · MUSIKQUIZ",
+      "title": "Artist & Låttitel",
+      "body": "Varje låt spelas i två delar: först ett kort intro och sedan refrängen. Lås in både artist och titel så tidigt ni vågar!",
+      "bullets": [
+        "Rätt på introt: 8 p per fält",
+        "Rätt på refrängen: 4 p per fält",
+        "Snabbhetsbonus: 1:a +2 p · 2:a +1 p"
+      ]
+    },
+    {
+      "id": "mix-music-1",
+      "kind": "music",
+      "title": "Fångad av en stormvind",
+      "artist": "Carola",
+      "part1File": "1A.mp3",
+      "part2File": "1B.mp3",
+      "imageUrl": "/music/artists/carola.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE",
+      "acceptedArtists": ["Carola Häggkvist"],
+      "acceptedTitles": ["Stormvind"]
+    },
+    {
+      "id": "intro-mix-geo",
+      "kind": "intro",
+      "introFor": "geo",
+      "eyebrow": "ROND 4 · LIVSLINJEN",
+      "title": "Vem har levt här?",
+      "body": "Ni ser en persons livslinje på världskartan. Lista ut vem det är — ju färre ledtrådar ni öppnar, desto fler poäng!",
+      "bullets": [
+        "Baspoäng: Lätt 16 p · Standard 20 p · Svår 24 p · Mycket svår 30 p",
+        "Ledtrådar kostar 2–7 p · Felgissning -2 p",
+        "Första laget med rätt svar får +2 p bonus!"
+      ]
+    },
+    {
+      "id": "mix-geo-1",
+      "kind": "geo",
+      "personId": "Q937",
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "mix-geo-2",
+      "kind": "geo",
+      "personId": "Q55767",
+      "roundDurationSeconds": 120
+    },
+    {
+      "id": "intro-mix-match",
+      "kind": "intro",
+      "introFor": "match",
+      "eyebrow": "ROND 5 · PARA IHOP",
+      "title": "Ansikte möter verk",
+      "body": "Para ihop rätt ansikte med rätt verk innan tiden går ut. Se upp — två av verken är villospår!",
+      "bullets": [
+        "4 poäng per rätt par",
+        "Varje verk kan bara kopplas till en person"
+      ]
+    },
+    {
+      "id": "mix-match-1",
+      "kind": "match",
+      "title": "Para ihop: Film & Musik",
+      "subtitle": "4 ansikten, 6 verk — två är villospår!",
+      "timeLimitSec": 60,
+      "pairs": [
+        {
+          "id": "robert-duvall",
+          "name": "Robert Duvall",
+          "lifespan": "1931–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg/500px-Robert_Duvall_%28actor%2C_at_home%2C_New_York_City_apartment%2C_1984%29_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Gudfadern"
+        },
+        {
+          "id": "dolly-parton",
+          "name": "Dolly Parton",
+          "lifespan": "1946–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Jolene"
+        },
+        {
+          "id": "tim-curry",
+          "name": "Tim Curry",
+          "lifespan": "1946–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Tim_Curry_cropped.jpg/500px-Tim_Curry_cropped.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Rocky Horror Picture Show"
+        },
+        {
+          "id": "bonnie-tyler",
+          "name": "Bonnie Tyler",
+          "lifespan": "1951–2026",
+          "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg/500px-2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "workLabel": "Total Eclipse of the Heart"
+        }
+      ],
+      "distractors": [
+        { "workId": "fake-scarface", "workLabel": "Scarface" },
+        { "workId": "fake-i-will-survive", "workLabel": "I Will Survive" }
+      ]
+    }
+  ]
+}

@@ -149,7 +149,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                       </div>
                       <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#fff', lineHeight: 1.15 }}>
                         {isPart1
-                          ? isSv ? 'Lås in era 200 p-svar innan refrängen!' : 'Lock in your 200 p answers before chorus!'
+                          ? isSv ? 'Lås in era 8 p-svar innan refrängen!' : 'Lock in your 8 p answers before chorus!'
                           : isSv ? 'Svaren låses snart inför rättning!' : 'Answers lock soon for grading!'}
                       </div>
                     </div>
@@ -207,15 +207,15 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
               )}
               <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '0.88rem', color: '#e2e8f0', marginTop: isPart1 ? '10px' : '4px' }}>
                 <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>
-                  🎤 <strong>Artist</strong>: {isSv ? '200 p (Intro) · 100 p (Refräng)' : '200 p (Intro) · 100 p (Chorus)'}
+                  🎤 <strong>Artist</strong>: {isSv ? '8 p (Intro) · 4 p (Refräng)' : '8 p (Intro) · 4 p (Chorus)'}
                 </span>
                 <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>
-                  🎵 <strong>{isSv ? 'Låttitel' : 'Song Title'}</strong>: {isSv ? '200 p (Intro) · 100 p (Refräng)' : '200 p (Intro) · 100 p (Chorus)'}
+                  🎵 <strong>{isSv ? 'Låttitel' : 'Song Title'}</strong>: {isSv ? '8 p (Intro) · 4 p (Refräng)' : '8 p (Intro) · 4 p (Chorus)'}
                 </span>
                 <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(245,158,11,0.16)', border: '1px solid rgba(245,158,11,0.35)', color: '#fde68a' }}>
                   ⚡ {isSv
-                    ? 'Snabbhetsbonus per fält: +50 / +40 / +30…'
-                    : 'Speed bonus per field: +50 / +40 / +30…'}
+                    ? 'Snabbhetsbonus per fält: +2 / +1 p'
+                    : 'Speed bonus per field: +2 / +1 p'}
                 </span>
               </div>
             </div>

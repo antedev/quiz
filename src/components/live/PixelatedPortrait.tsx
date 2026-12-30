@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { PortraitStepConfig } from '../../../shared/newYearQuiz.ts';
+import type { PortraitStepConfig } from '../../../shared/partyMechanics.ts';
 
 interface PixelatedPortraitProps {
   src: string;
@@ -11,7 +11,7 @@ interface PixelatedPortraitProps {
 /**
  * Ritar porträttet som tydlig retro-mosaik (pixling) via offscreen canvas med imageSmoothingEnabled = false.
  * Vid revealed fadas den knivskarpa originalbilden in ovanpå.
- * Faller automatiskt tillbaka på mild CSS-blur om en extern bild skulle sakna CORS-stöd.
+ * Faller automatiskt tillbaka på mild CSS-blur om en extern bild saknar CORS-stöd.
  */
 export const PixelatedPortrait: React.FC<PixelatedPortraitProps> = ({
   src,
@@ -48,7 +48,6 @@ export const PixelatedPortrait: React.FC<PixelatedPortraitProps> = ({
     if (!canvas || !loadedImg || corsFailed) return;
 
     const cols = Math.max(8, stepConfig.pixelCols);
-    // 3:4 porträtt-aspekt
     const outW = 360;
     const outH = 480;
     const rows = Math.max(10, Math.round((cols * outH) / outW));
@@ -58,7 +57,6 @@ export const PixelatedPortrait: React.FC<PixelatedPortraitProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Räkna ut "object-fit: cover; object-position: center 20%"-utsnitt
     const imgRatio = loadedImg.naturalWidth / Math.max(1, loadedImg.naturalHeight);
     const boxRatio = outW / outH;
     let sx = 0;
@@ -88,14 +86,25 @@ export const PixelatedPortrait: React.FC<PixelatedPortraitProps> = ({
     ctx.drawImage(tiny, 0, 0, cols, rows, 0, 0, outW, outH);
   }, [loadedImg, corsFailed, stepConfig.pixelCols]);
 
+  const fillStyle: React.CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    objectPosition: 'center 20%',
+    transition: 'opacity 320ms ease, transform 320ms ease, filter 320ms ease',
+  };
+
   return (
-    <>
+    <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#0f172a' }}>
       {!corsFailed && (
         <canvas
           ref={canvasRef}
-          className="nyar-portrait-canvas"
           aria-hidden={revealed}
           style={{
+            ...fillStyle,
+            imageRendering: 'pixelated',
             opacity: revealed ? 0 : 1,
             transform: revealed ? 'scale(1)' : `scale(${stepConfig.scale})`,
           }}
@@ -104,19 +113,20 @@ export const PixelatedPortrait: React.FC<PixelatedPortraitProps> = ({
       <img
         src={src}
         alt={alt}
-        className="nyar-portrait-img"
         style={
           corsFailed
             ? {
+                ...fillStyle,
                 filter: revealed ? 'blur(0px)' : `blur(${stepConfig.blurPx}px)`,
                 transform: revealed ? 'scale(1)' : `scale(${stepConfig.scale})`,
               }
             : {
+                ...fillStyle,
                 opacity: revealed ? 1 : 0,
                 transform: 'scale(1)',
               }
         }
       />
-    </>
+    </div>
   );
 };

@@ -140,27 +140,27 @@ describe('shared liveRoom helpers', () => {
   });
 
   it('computes first-solve bonus and combined round score', () => {
-    expect(FIRST_SOLVE_BONUS).toBe(50);
+    expect(FIRST_SOLVE_BONUS).toBe(2);
 
-    // Easy (400) - profile (50) = 350 base + 50 first-solve = 400
+    // Easy (16) - profile (2) = 14 base + 2 first-solve = 16
     expect(computeLiveRoundScore('easy', ['profile'], 0, true)).toEqual({
-      baseScore: 350,
-      timeBonus: 50,
-      totalScore: 400,
+      baseScore: 14,
+      timeBonus: 2,
+      totalScore: 16,
     });
 
-    // Standard (500) - profile (50) - 1 wrong (50) = 400 base + 0 (not first) = 400
+    // Standard (20) - profile (2) - 1 wrong (2) = 16 base + 0 (not first) = 16
     expect(computeLiveRoundScore('standard', ['profile'], 1, false)).toEqual({
-      baseScore: 400,
+      baseScore: 16,
       timeBonus: 0,
-      totalScore: 400,
+      totalScore: 16,
     });
 
-    // Base score floors at 50, first-solve bonus adds on top
+    // Base score floors at 2, first-solve bonus adds on top
     expect(computeLiveRoundScore('standard', ['profile', 'occupation', 'initials', 'wikiSummary', 'portrait'], 5, true)).toEqual({
-      baseScore: 50,
-      timeBonus: 50,
-      totalScore: 100,
+      baseScore: 2,
+      timeBonus: 2,
+      totalScore: 4,
     });
   });
 
@@ -178,10 +178,16 @@ describe('liveClient route parsing', () => {
   it('parses /live routes and leaves non-live paths null', () => {
     expect(parseLiveRoute('/live')).toEqual({ view: 'join' });
     expect(parseLiveRoute('/live/')).toEqual({ view: 'join' });
-    expect(parseLiveRoute('/live/control')).toEqual({ view: 'control', presetQuizId: null });
+    expect(parseLiveRoute('/live/control')).toEqual({ view: 'control', presetQuizId: null, presetPackId: null });
     expect(parseLiveRoute('/live/control/', '?quiz=abc12345')).toEqual({
       view: 'control',
       presetQuizId: 'abc12345',
+      presetPackId: null,
+    });
+    expect(parseLiveRoute('/live/control', '?pack=nyar-2026')).toEqual({
+      view: 'control',
+      presetQuizId: null,
+      presetPackId: 'nyar-2026',
     });
     expect(parseLiveRoute('/live/k7m4')).toEqual({ view: 'team', code: 'K7M4' });
     expect(parseLiveRoute('/live/K7M4/screen')).toEqual({ view: 'screen', code: 'K7M4' });
@@ -368,10 +374,10 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': join1.body.teamToken }
       );
       expect(solve1.status).toBe(200);
-      // 500 - 75 (occupation) - 50 (1 wrong) = 375 base + 50 (first solve) = 425
-      expect(solve1.body.selfTeam.currentRound.baseScore).toBe(375);
-      expect(solve1.body.selfTeam.currentRound.timeBonus).toBe(50);
-      expect(solve1.body.selfTeam.currentRound.roundScore).toBe(425);
+      // 20 - 3 (occupation) - 2 (1 wrong) = 15 base + 2 (first solve) = 17
+      expect(solve1.body.selfTeam.currentRound.baseScore).toBe(15);
+      expect(solve1.body.selfTeam.currentRound.timeBonus).toBe(2);
+      expect(solve1.body.selfTeam.currentRound.roundScore).toBe(17);
 
       // 7. Team 2 surrenders -> auto-end triggers transition to reveal!
       const surr2 = await makeRequest(
@@ -461,10 +467,10 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': newTeam1Token }
       );
       expect(solve2.status).toBe(200);
-      // Q22686 is 'hard' (600 base), profile was free -> 600 base + 50 (first solve) = 650
-      expect(solve2.body.selfTeam.currentRound.baseScore).toBe(600);
-      expect(solve2.body.selfTeam.currentRound.timeBonus).toBe(50);
-      expect(solve2.body.selfTeam.currentRound.roundScore).toBe(650);
+      // Q22686 is 'hard' (24 base), profile was free -> 24 base + 2 (first solve) = 26
+      expect(solve2.body.selfTeam.currentRound.baseScore).toBe(24);
+      expect(solve2.body.selfTeam.currentRound.timeBonus).toBe(2);
+      expect(solve2.body.selfTeam.currentRound.roundScore).toBe(26);
 
       // Second team solving Round 2 gets 0 first-solve bonus
       const solve2Beta = await makeRequest(
@@ -475,9 +481,9 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': join2.body.teamToken }
       );
       expect(solve2Beta.status).toBe(200);
-      expect(solve2Beta.body.selfTeam.currentRound.baseScore).toBe(600);
+      expect(solve2Beta.body.selfTeam.currentRound.baseScore).toBe(24);
       expect(solve2Beta.body.selfTeam.currentRound.timeBonus).toBe(0);
-      expect(solve2Beta.body.selfTeam.currentRound.roundScore).toBe(600);
+      expect(solve2Beta.body.selfTeam.currentRound.roundScore).toBe(24);
 
       // 11. End round early & show final podium
       await makeRequest(
@@ -615,7 +621,7 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
         { 'X-Live-Token': join1.body.teamToken }
       );
       expect(solveQ3.status).toBe(200);
-      expect(solveQ3.body.selfTeam.currentRound.roundScore).toBe(650);
+      expect(solveQ3.body.selfTeam.currentRound.roundScore).toBe(26);
 
       // End round & finish early (truncates Q4)
       await makeRequest(server, 'POST', `/api/live/rooms/${code}/host/action`, { action: 'end_round' }, { 'X-Live-Token': hostToken });
@@ -623,7 +629,7 @@ describe('LiveRoomManager + HTTP/SSE API integration', () => {
       expect(fin.status).toBe(200);
       expect(fin.body.phase).toBe('finished');
       expect(fin.body.totalRounds).toBe(1);
-      expect(fin.body.teams[0].totalScore).toBe(650);
+      expect(fin.body.teams[0].totalScore).toBe(26);
 
       // Switch to music with resetScores: true and omitted tracks -> uses queuedMusicTracks automatically
       const sw = await makeRequest(

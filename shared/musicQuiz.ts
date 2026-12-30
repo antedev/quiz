@@ -111,12 +111,12 @@ export interface MusicRoundHistorySummary {
   topScore?: number;
 }
 
-export const MUSIC_PART1_FIELD_POINTS = 200;
-export const MUSIC_PART2_FIELD_POINTS = 100;
+export const MUSIC_PART1_FIELD_POINTS = 8;
+export const MUSIC_PART2_FIELD_POINTS = 4;
 export const MUSIC_PART1_COMBO_BONUS = 0;
 export const MUSIC_PART2_COMBO_BONUS = 0;
-export const MUSIC_SPEED_BONUS_START = 50;
-export const MUSIC_SPEED_BONUS_STEP = 10;
+export const MUSIC_SPEED_BONUS_START = 2;
+export const MUSIC_SPEED_BONUS_STEP = 1;
 export const MAX_MUSIC_TRACKS = 30;
 export const MAX_MUSIC_ANSWER_LENGTH = 100;
 export const MUSIC_COUNTDOWN_SECONDS = 20;
@@ -468,5 +468,9 @@ export function resolveMusicAudioUrl(file: string | undefined): string | null {
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('blob:') || trimmed.startsWith('/')) {
     return trimmed;
   }
-  return `/music/${encodeURIComponent(trimmed)}`;
+  const segments = trimmed.split('/').filter(Boolean);
+  if (segments.length === 0 || segments.some((seg) => seg === '.' || seg === '..')) {
+    return null;
+  }
+  return `/music/${segments.map(encodeURIComponent).join('/')}`;
 }

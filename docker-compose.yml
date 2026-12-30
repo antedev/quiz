@@ -23,7 +23,6 @@ services:
     environment:
       - PORT=8787
       - DB_PATH=/data/quiz.sqlite
-      - NYAR_STATE_PATH=/data/nyar-state.json
       - PERSON_TIERS_JSON=/app/public/data/person-tiers.json
 
 volumes:

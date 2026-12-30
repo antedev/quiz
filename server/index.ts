@@ -17,7 +17,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { QuizStore } from './db.ts';
 import { LiveHttpError, LiveRoomManager } from './liveRooms.ts';
-import { NewYearHttpError, NewYearQuizManager } from './newYearQuiz.ts';
+import { PackLoader } from './packLoader.ts';
 import {
   LEADERBOARD_LIMIT,
   MAX_PLAYER_NAME_LENGTH,
@@ -28,18 +28,10 @@ import {
   validateRoundResults,
 } from '../shared/customQuiz.ts';
 import type { CreateLiveRoomRequest, HostActionRequest, LiveRole } from '../shared/liveRoom.ts';
-import {
-  isValidNewYearRole,
-  type CreateNewYearGameRequest,
-  type JoinNewYearTeamRequest,
-  type NewYearAdminAction,
-  type SubmitConfidenceAnswerRequest,
-  type SubmitMatchAnswerRequest,
-  type SubmitPortraitAnswerRequest,
-} from '../shared/newYearQuiz.ts';
+import { isValidPackId, validateQuizPackPayload } from '../shared/quizPack.ts';
 import { generateRandomPlayerName, generateRandomQuizName } from '../shared/randomName.ts';
 
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 256 * 1024;
 
 export interface ApiOptions {
   /** Person-ID -> svårighetsgrad. Om satt valideras att personerna finns och att poängen är rimliga. */
@@ -54,16 +46,16 @@ export interface ApiOptions {
   geoReadyCountdownMs?: number;
   /** Test-hook för musiknedräkningens grace-period i LiveRoomManager. */
   musicCountdownGraceMs?: number;
-  /** Sökväg för Nyårsquiz state-fil (null = rent minnesläge i tester). */
-  nyarStatePath?: string | null;
-  /** Admin-PIN för Nyårsquiz (/nyar/admin). */
-  nyarAdminPin?: string;
+  /** Test-hook för snabbare steg-timer i "Vem är det?". */
+  portraitStepMs?: number;
+  /** Sökväg för inbyggda JSON-frågebatterier (default: ./data/packs). */
+  packsDir?: string;
 }
 
 export type ApiHandler = ((req: IncomingMessage, res: ServerResponse) => void) & {
   dispose: () => void;
   liveManager: LiveRoomManager;
-  nyarManager: NewYearQuizManager;
+  packLoader: PackLoader;
 };
 
 class HttpError extends Error {
@@ -154,11 +146,11 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
     autoEndDelayMs: options.autoEndDelayMs,
     geoReadyCountdownMs: options.geoReadyCountdownMs,
     musicCountdownGraceMs: options.musicCountdownGraceMs,
+    portraitStepMs: options.portraitStepMs,
   });
-  const nyarManager = new NewYearQuizManager({
-    statePath: options.nyarStatePath,
-    adminPin: options.nyarAdminPin,
-    now: options.now,
+  const packLoader = new PackLoader({
+    packsDir: options.packsDir,
+    knownPersonIds: knownIds,
   });
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -172,111 +164,42 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
       return sendJson(res, 200, { ok: true });
     }
 
-    // Nyårsquiz endpoints: /api/nyar/games...
-    if (parts[1] === 'nyar' && parts[2] === 'games') {
-      // POST /api/nyar/games -> skapa nytt spel med unik 4-teckens rumskod
+    // Frågebatterier (Quiz Packs): /api/packs...
+    if (parts[1] === 'packs') {
+      if (parts.length === 2) {
+        if (method === 'GET') {
+          return sendJson(res, 200, packLoader.listAllSummaries(store));
+        }
+        if (method === 'POST') {
+          if (!allowWrite(clientIp(req))) throw new HttpError(429, 'Too many requests, try again later');
+          const body = await readJsonBody(req);
+          const validated = validateQuizPackPayload(body, { knownPersonIds: knownIds });
+          if (!validated.ok) throw new HttpError(400, validated.error);
+          return sendJson(res, 201, store.createQuizPack(validated.value));
+        }
+        throw new HttpError(405, 'Method not allowed');
+      }
+
       if (parts.length === 3) {
-        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
-        if (!allowWrite(clientIp(req))) throw new HttpError(429, 'Too many requests, try again later');
-        const body = (await readJsonBody(req)) as CreateNewYearGameRequest;
-        return sendJson(res, 201, nyarManager.createGame(body));
-      }
-
-      const code = parts[3]!;
-      // GET /api/nyar/games/:code -> publik info om spelet
-      if (parts.length === 4) {
-        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
-        const info = nyarManager.getPublicInfo(code);
-        if (!info) throw new HttpError(404, `Spelet ${code.toUpperCase()} hittades inte`);
-        return sendJson(res, 200, info);
-      }
-
-      const sub = parts[4];
-      const extractAdminAuth = () => ({
-        pin:
-          (typeof req.headers['x-admin-pin'] === 'string' ? req.headers['x-admin-pin'] : undefined) ??
-          url.searchParams.get('pin') ??
-          undefined,
-        hostToken:
-          (typeof req.headers['x-host-token'] === 'string' ? req.headers['x-host-token'] : undefined) ??
-          url.searchParams.get('token') ??
-          undefined,
-      });
-
-      // GET /api/nyar/games/:code/state?role=screen|team|admin&teamId=...
-      if (parts.length === 5 && sub === 'state') {
-        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
-        const rawRole = url.searchParams.get('role') ?? 'screen';
-        if (!isValidNewYearRole(rawRole)) throw new HttpError(400, 'Invalid role');
-        if (rawRole === 'admin') {
-          nyarManager.verifyAdminAuth(code, extractAdminAuth());
+        const packId = parts[2]!;
+        if (!isValidPackId(packId)) throw new HttpError(404, 'Pack not found');
+        if (method === 'GET') {
+          const pack = packLoader.getPackById(packId, store);
+          if (!pack) throw new HttpError(404, 'Pack not found');
+          return sendJson(res, 200, pack);
         }
-        const teamId = url.searchParams.get('teamId') ?? undefined;
-        return sendJson(res, 200, nyarManager.getSnapshot(code, rawRole, teamId));
-      }
-
-      // GET /api/nyar/games/:code/stream?role=screen|team|admin&teamId=...&pin=...&token=...
-      if (parts.length === 5 && sub === 'stream') {
-        if (method !== 'GET') throw new HttpError(405, 'Method not allowed');
-        const rawRole = url.searchParams.get('role') ?? 'screen';
-        if (!isValidNewYearRole(rawRole)) throw new HttpError(400, 'Invalid role');
-        if (rawRole === 'admin') {
-          nyarManager.verifyAdminAuth(code, extractAdminAuth());
+        if (method === 'PUT') {
+          if (!allowWrite(clientIp(req))) throw new HttpError(429, 'Too many requests, try again later');
+          const editToken =
+            (typeof req.headers['x-pack-token'] === 'string' ? req.headers['x-pack-token'] : '').trim();
+          const body = await readJsonBody(req);
+          const validated = validateQuizPackPayload(body, { knownPersonIds: knownIds });
+          if (!validated.ok) throw new HttpError(400, validated.error);
+          const updated = store.updateQuizPack(packId, editToken, validated.value);
+          if (!updated.ok) throw new HttpError(updated.status, updated.error);
+          return sendJson(res, 200, { pack: updated.pack });
         }
-        const teamId = url.searchParams.get('teamId') ?? undefined;
-        nyarManager.subscribe(code, rawRole, teamId, req, res);
-        return;
-      }
-
-      // POST /api/nyar/games/:code/teams/...
-      if (parts.length === 6 && sub === 'teams') {
-        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
-        const action = parts[5];
-        if (action === 'join') {
-          const body = (await readJsonBody(req)) as JoinNewYearTeamRequest;
-          return sendJson(res, 201, nyarManager.joinTeam(code, body.name, body.color, body.isKidsTeam));
-        }
-        const teamToken = typeof req.headers['x-team-token'] === 'string' ? req.headers['x-team-token'] : undefined;
-        if (action === 'confidence-answer') {
-          const body = (await readJsonBody(req)) as SubmitConfidenceAnswerRequest;
-          return sendJson(
-            res,
-            200,
-            nyarManager.submitConfidenceAnswer(code, teamToken, body.teamId, body.value, body.marginPct)
-          );
-        }
-        if (action === 'portrait-answer') {
-          const body = (await readJsonBody(req)) as SubmitPortraitAnswerRequest;
-          return sendJson(
-            res,
-            200,
-            nyarManager.submitPortraitAnswer(code, teamToken, body.teamId, body.guess)
-          );
-        }
-        if (action === 'match-answer') {
-          const body = (await readJsonBody(req)) as SubmitMatchAnswerRequest;
-          return sendJson(
-            res,
-            200,
-            nyarManager.submitMatchAnswer(code, teamToken, body.teamId, body.mapping)
-          );
-        }
-        throw new HttpError(404, 'Not found');
-      }
-
-      // POST /api/nyar/games/:code/admin/(verify|action)
-      if (parts.length === 6 && sub === 'admin') {
-        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
-        const auth = extractAdminAuth();
-        if (parts[5] === 'verify') {
-          nyarManager.verifyAdminAuth(code, auth);
-          return sendJson(res, 200, { ok: true, snapshot: nyarManager.getSnapshot(code, 'admin') });
-        }
-        if (parts[5] === 'action') {
-          const body = (await readJsonBody(req)) as NewYearAdminAction;
-          return sendJson(res, 200, nyarManager.adminAction(code, auth, body));
-        }
-        throw new HttpError(404, 'Not found');
+        throw new HttpError(405, 'Method not allowed');
       }
 
       throw new HttpError(404, 'Not found');
@@ -289,6 +212,15 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
         if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
         if (!allowWrite(clientIp(req))) throw new HttpError(429, 'Too many requests, try again later');
         const body = (await readJsonBody(req)) as CreateLiveRoomRequest;
+        if ((!body.items || body.items.length === 0) && body.packId) {
+          const pack = packLoader.getPackById(body.packId, store);
+          if (!pack) throw new HttpError(404, `Pack ${body.packId} not found`);
+          body.items = pack.items;
+          if (!body.name) body.name = pack.name;
+          if (!body.extraSearchNames && pack.extraSearchNames) {
+            body.extraSearchNames = pack.extraSearchNames;
+          }
+        }
         return sendJson(res, 201, liveManager.createRoom(body));
       }
 
@@ -359,6 +291,22 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
           const body = (await readJsonBody(req)) as { artist?: unknown; title?: unknown };
           return sendJson(res, 200, liveManager.submitMusicAnswer(code, token, body));
         }
+        if (action === 'confidence-answer') {
+          const body = (await readJsonBody(req)) as { value?: unknown; marginPct?: unknown };
+          return sendJson(
+            res,
+            200,
+            liveManager.submitConfidenceAnswer(code, token, body.value, body.marginPct)
+          );
+        }
+        if (action === 'portrait-answer') {
+          const body = (await readJsonBody(req)) as { guess?: unknown; personId?: unknown };
+          return sendJson(res, 200, liveManager.submitPortraitAnswer(code, token, body));
+        }
+        if (action === 'match-answer') {
+          const body = (await readJsonBody(req)) as { mapping?: unknown };
+          return sendJson(res, 200, liveManager.submitMatchAnswer(code, token, body.mapping));
+        }
         throw new HttpError(404, 'Not found');
       }
 
@@ -422,7 +370,7 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
 
   const handler = ((req: IncomingMessage, res: ServerResponse): void => {
     handle(req, res).catch((err: unknown) => {
-      if (err instanceof HttpError || err instanceof LiveHttpError || err instanceof NewYearHttpError) {
+      if (err instanceof HttpError || err instanceof LiveHttpError) {
         if (!res.headersSent) sendJson(res, err.status, { error: err.message });
       } else {
         console.error('[api] Unexpected error:', err);
@@ -433,10 +381,9 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
 
   handler.dispose = () => {
     liveManager.dispose();
-    nyarManager.dispose();
   };
   handler.liveManager = liveManager;
-  handler.nyarManager = nyarManager;
+  handler.packLoader = packLoader;
   return handler;
 }
 
@@ -478,11 +425,9 @@ if (isMain) {
   }
 
   const store = new QuizStore(dbPath);
-  const nyarStatePath = resolve(process.env.NYAR_STATE_PATH ?? 'server-data/nyar-state.json');
   const apiHandler = createApiHandler(store, {
     personTiers,
     writesPerHour: Number(process.env.WRITES_PER_HOUR ?? 60),
-    nyarStatePath,
   });
   const server = createServer(apiHandler);
   server.listen(port, () => console.log(`[api] Listening on :${port} (db: ${dbPath})`));

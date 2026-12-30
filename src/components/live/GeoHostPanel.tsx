@@ -594,8 +594,8 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                   </label>
                   <div style={{ fontSize: '0.75rem', color: '#6d28d9' }}>
                     {isSv
-                      ? 'Livslinjen ger 400–750 p/fråga (oftast 400–550 p), i nivå med Musikquizets max 500 p/låt.'
-                      : 'Livslinjen awards 400–750 pts/round (typically 400–550), matching Music Quiz (max 500 pts/track).'}
+                      ? 'Livslinjen ger 16–30 p/fråga (oftast ~20 p), i nivå med Musikquizets max 20 p/låt.'
+                      : 'Livslinjen awards 16–30 pts/round (typically ~20), matching Music Quiz (max 20 pts/track).'}
                   </div>
                   {(() => {
                     const selectedFromPicker: MusicTrack[] | undefined =

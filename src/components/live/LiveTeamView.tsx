@@ -61,6 +61,10 @@ import {
 } from '../geoguesser/GuessPanel.tsx';
 import { ResultCard } from '../geoguesser/ResultCard.tsx';
 import { MusicTeamPanel } from './MusicTeamPanel.tsx';
+import { IntroTeamPanel } from './IntroTeamPanel.tsx';
+import { ConfidenceTeamPanel } from './ConfidenceTeamPanel.tsx';
+import { PortraitTeamPanel } from './PortraitTeamPanel.tsx';
+import { MatchTeamPanel } from './MatchTeamPanel.tsx';
 
 interface LiveTeamViewProps {
   code: string;
@@ -785,7 +789,12 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
     </div>
   );
 
-  if (snapshot.mode === 'music' && snapshot.phase !== 'leaderboard' && snapshot.phase !== 'finished' && session) {
+  if (
+    (snapshot.mode === 'music' || snapshot.currentItemKind === 'music') &&
+    snapshot.phase !== 'leaderboard' &&
+    snapshot.phase !== 'finished' &&
+    session
+  ) {
     return (
       <>
         {leaveConfirmModal}
@@ -880,6 +889,89 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
       </div>
     </header>
   );
+
+  // ---------------------------------------------------------------------------
+  // UNIFIED PARTY PHASES: INTRO, INTERVALLGISSNING, VEM ÄR DET?, PARA IHOP
+  // ---------------------------------------------------------------------------
+  const announcementStrip = snapshot.announcement ? (
+    <div
+      style={{
+        padding: '8px 14px',
+        background: '#fef3c7',
+        borderBottom: '1px solid #fcd34d',
+        color: '#92400e',
+        fontSize: '0.84rem',
+        fontWeight: 800,
+        textAlign: 'center',
+      }}
+    >
+      📣 {snapshot.announcement.text}
+    </div>
+  ) : null;
+
+  if (snapshot.phase === 'intro' && snapshot.activeIntro) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
+        {teamHeader}
+        {announcementStrip}
+        {leaveConfirmModal}
+        {actionToastBanner}
+        <IntroTeamPanel intro={snapshot.activeIntro} isSv={isSv} />
+      </div>
+    );
+  }
+  if (snapshot.phase === 'confidence' && snapshot.activeConfidenceRound && session) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
+        {teamHeader}
+        {announcementStrip}
+        {leaveConfirmModal}
+        {actionToastBanner}
+        <ConfidenceTeamPanel
+          snapshot={snapshot}
+          teamToken={session.teamToken}
+          isSv={isSv}
+          clockOffsetMs={clockOffsetMs}
+          onSnapshotUpdate={setSnapshot}
+        />
+      </div>
+    );
+  }
+  if (snapshot.phase === 'portrait' && snapshot.activePortraitRound && session) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
+        {teamHeader}
+        {announcementStrip}
+        {leaveConfirmModal}
+        {actionToastBanner}
+        <PortraitTeamPanel
+          snapshot={snapshot}
+          teamToken={session.teamToken}
+          allPeople={allPeople}
+          lang={lang}
+          clockOffsetMs={clockOffsetMs}
+          onSnapshotUpdate={setSnapshot}
+        />
+      </div>
+    );
+  }
+  if (snapshot.phase === 'match' && snapshot.activeMatchRound && session) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
+        {teamHeader}
+        {announcementStrip}
+        {leaveConfirmModal}
+        {actionToastBanner}
+        <MatchTeamPanel
+          snapshot={snapshot}
+          teamToken={session.teamToken}
+          isSv={isSv}
+          clockOffsetMs={clockOffsetMs}
+          onSnapshotUpdate={setSnapshot}
+        />
+      </div>
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // LOBBY

@@ -15,23 +15,37 @@ import {
   type LiveRoomSnapshot,
 } from '../../shared/liveRoom.ts';
 import type { MusicTrack } from '../../shared/musicQuiz.ts';
+import type { ConfidenceMarginPct } from '../../shared/partyMechanics.ts';
+import type {
+  QuizPack,
+  QuizPackSummary,
+  ValidatedQuizPackPayload,
+} from '../../shared/quizPack.ts';
+import { isValidPackId } from '../../shared/quizPack.ts';
 import { isValidQuizId } from '../../shared/customQuiz.ts';
 import { readStorageJson, writeStorageJson } from './safeStorage.ts';
 
 export type LiveRoute =
   | { view: 'join' }
-  | { view: 'control'; presetQuizId: string | null }
+  | { view: 'control'; presetQuizId: string | null; presetPackId: string | null }
   | { view: 'team'; code: string }
   | { view: 'screen'; code: string }
   | { view: 'host'; code: string; tokenFromUrl: string | null }
   | { view: 'invalid'; rawCode: string };
 
 const API_BASE = '/api/live/rooms';
+const PACKS_API_BASE = '/api/packs';
 const REQUEST_TIMEOUT_MS = 12_000;
 const HOST_SESSIONS_KEY = 'livslinjen_live_hosts_v1';
 const TEAM_SESSIONS_KEY = 'livslinjen_live_teams_v1';
 const RECENT_ROOMS_KEY = 'livslinjen_live_recent_v1';
+const MY_PACKS_KEY = 'livslinjen_my_packs_v1';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+function isFreshTabMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('fresh') === '1';
+}
 
 export function parseLiveRoute(pathname: string, search = ''): LiveRoute | null {
   const cleanPath = pathname.replace(/\/+$/, '') || '/';
@@ -41,7 +55,12 @@ export function parseLiveRoute(pathname: string, search = ''): LiveRoute | null 
   if (cleanPath === '/live/control') {
     const params = new URLSearchParams(search);
     const q = params.get('quiz');
-    return { view: 'control', presetQuizId: q && isValidQuizId(q) ? q : null };
+    const p = params.get('pack');
+    return {
+      view: 'control',
+      presetQuizId: q && isValidQuizId(q) ? q : null,
+      presetPackId: p && isValidPackId(p) ? p : null,
+    };
   }
 
   const m = /^\/live\/([^/?#]+)(?:\/(screen|host))?$/i.exec(cleanPath);
@@ -243,6 +262,111 @@ export function sendTeamMusicAnswer(
   );
 }
 
+export function sendTeamConfidenceAnswer(
+  code: string,
+  teamToken: string,
+  value: number,
+  marginPct: ConfidenceMarginPct
+): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/team/confidence-answer`,
+    { method: 'POST', body: JSON.stringify({ value, marginPct }) },
+    teamToken
+  );
+}
+
+export function sendTeamPortraitAnswer(
+  code: string,
+  teamToken: string,
+  guess: string,
+  personId?: string
+): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/team/portrait-answer`,
+    { method: 'POST', body: JSON.stringify({ guess, ...(personId ? { personId } : {}) }) },
+    teamToken
+  );
+}
+
+export function sendTeamMatchAnswer(
+  code: string,
+  teamToken: string,
+  mapping: Record<string, string>
+): Promise<LiveRoomSnapshot> {
+  return liveRequest<LiveRoomSnapshot>(
+    `/${encodeURIComponent(normalizeRoomCode(code))}/team/match-answer`,
+    { method: 'POST', body: JSON.stringify({ mapping }) },
+    teamToken
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Frågebatterier (Quiz Packs) API & localStorage
+// ---------------------------------------------------------------------------
+
+export interface SavedPackRef {
+  id: string;
+  name: string;
+  editToken: string;
+  savedAt: number;
+}
+
+async function packRequest<T>(path: string, init?: RequestInit, editToken?: string): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (editToken) headers['X-Pack-Token'] = editToken;
+  const res = await fetch(`${PACKS_API_BASE}${path}`, { ...init, headers });
+  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  if (!res.ok) {
+    throw new Error(body?.error || `HTTP ${res.status}`);
+  }
+  return body as T;
+}
+
+export function fetchQuizPacks(): Promise<{ builtin: QuizPackSummary[]; custom: QuizPackSummary[] }> {
+  return packRequest<{ builtin: QuizPackSummary[]; custom: QuizPackSummary[] }>('');
+}
+
+export function fetchQuizPack(id: string): Promise<QuizPack> {
+  return packRequest<QuizPack>(`/${encodeURIComponent(id)}`);
+}
+
+export function createCustomQuizPack(
+  payload: ValidatedQuizPackPayload
+): Promise<{ pack: QuizPack; editToken: string }> {
+  return packRequest<{ pack: QuizPack; editToken: string }>('', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCustomQuizPack(
+  id: string,
+  editToken: string,
+  payload: ValidatedQuizPackPayload
+): Promise<{ pack: QuizPack }> {
+  return packRequest<{ pack: QuizPack }>(
+    `/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+    editToken
+  );
+}
+
+export function loadMyPacks(): SavedPackRef[] {
+  const list = readStorageJson<SavedPackRef[]>(MY_PACKS_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function rememberMyPack(ref: Omit<SavedPackRef, 'savedAt'>): void {
+  const prev = loadMyPacks().filter((p) => p.id !== ref.id);
+  writeStorageJson(MY_PACKS_KEY, [{ ...ref, savedAt: Date.now() }, ...prev].slice(0, 30));
+}
+
 export async function fetchDefaultMusicTracks(): Promise<MusicTrack[]> {
   const res = await fetch('/music/tracks.json', { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -319,20 +443,41 @@ export function saveTeamSession(
   roomName?: string
 ): void {
   const norm = normalizeRoomCode(code);
+  const full: StoredTeamSession = { ...session, savedAt: Date.now() };
+  if (typeof window !== 'undefined' && isFreshTabMode()) {
+    try {
+      window.sessionStorage.setItem(`${TEAM_SESSIONS_KEY}_${norm}`, JSON.stringify(full));
+    } catch {}
+    return;
+  }
   const current = pruneExpiredMap(readStorageJson<Record<string, StoredTeamSession>>(TEAM_SESSIONS_KEY, {}));
-  current[norm] = { ...session, savedAt: Date.now() };
+  current[norm] = full;
   writeStorageJson(TEAM_SESSIONS_KEY, current);
   rememberRecentLiveRoom({ code: norm, name: roomName ?? norm, role: 'team' });
 }
 
 export function loadTeamSession(code: string): StoredTeamSession | null {
   const norm = normalizeRoomCode(code);
+  if (typeof window !== 'undefined' && isFreshTabMode()) {
+    try {
+      const raw = window.sessionStorage.getItem(`${TEAM_SESSIONS_KEY}_${norm}`);
+      return raw ? (JSON.parse(raw) as StoredTeamSession) : null;
+    } catch {
+      return null;
+    }
+  }
   const current = pruneExpiredMap(readStorageJson<Record<string, StoredTeamSession>>(TEAM_SESSIONS_KEY, {}));
   return current[norm] ?? null;
 }
 
 export function clearTeamSession(code: string): void {
   const norm = normalizeRoomCode(code);
+  if (typeof window !== 'undefined' && isFreshTabMode()) {
+    try {
+      window.sessionStorage.removeItem(`${TEAM_SESSIONS_KEY}_${norm}`);
+    } catch {}
+    return;
+  }
   const current = readStorageJson<Record<string, StoredTeamSession>>(TEAM_SESSIONS_KEY, {});
   delete current[norm];
   writeStorageJson(TEAM_SESSIONS_KEY, current);

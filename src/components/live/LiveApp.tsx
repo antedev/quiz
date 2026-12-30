@@ -42,6 +42,7 @@ export const LiveApp: React.FC<LiveAppProps> = ({
         allPeople={allPeople}
         lang={lang}
         presetQuizId={route.presetQuizId}
+        presetPackId={route.presetPackId}
         onToggleLang={onToggleLang}
         onNavigate={onNavigate}
         onExitLive={onExitLive}

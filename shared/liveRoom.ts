@@ -15,6 +15,16 @@ import type {
   MusicTrack,
   MusicTrackPublic,
 } from './musicQuiz.ts';
+import type {
+  LiveConfidenceRoundView,
+  LiveMatchRoundView,
+  LivePortraitRoundView,
+} from './partyMechanics.ts';
+import type {
+  IntroQuizItem,
+  LiveItemKind,
+  LiveQuizItem,
+} from './quizPack.ts';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 4;
@@ -29,31 +39,33 @@ export const DEFAULT_ROUND_SECONDS = 120;
 export const MIN_ROUND_SECONDS = 15;
 export const MAX_ROUND_SECONDS = 600;
 
-export const FIRST_SOLVE_BONUS = 50;
+export const FIRST_SOLVE_BONUS = 2;
 export const GEO_READY_COUNTDOWN_MS = 3000;
 export const AUTO_END_DELAY_MS = 3500;
 
 /**
- * Balanserad poängskala för Livslinjen Live (matchar Musikquizets max 500 p/låt).
+ * Balanserad 20 p-heltalsskala för Livslinjen Live (exakt ÷ 25 av 500 p-skalan,
+ * 100 % bibehållen relativ poängfördelning). Matchar Musikquiz, Vem är det?,
+ * Intervallgissning och Para ihop i blandade rum.
  * Solo-läget och delade solo-quiz (/q/...) behåller sin egen skala i shared/scoring.ts.
  */
 export const LIVE_TIER_BASE_POINTS: Record<string, number> = {
-  easy: 400,
-  standard: 500,
-  hard: 600,
-  very_hard: 750,
+  easy: 16,
+  standard: 20,
+  hard: 24,
+  very_hard: 30,
 };
 
 export const LIVE_CLUE_COSTS: Record<ClueType, number> = {
-  profile: 50,
-  occupation: 75,
-  initials: 100,
-  wikiSummary: 150,
-  portrait: 175,
+  profile: 2,
+  occupation: 3,
+  initials: 4,
+  wikiSummary: 6,
+  portrait: 7,
 };
 
-export const LIVE_WRONG_GUESS_PENALTY = 50;
-export const LIVE_MIN_SOLVED_ROUND_SCORE = 50;
+export const LIVE_WRONG_GUESS_PENALTY = 2;
+export const LIVE_MIN_SOLVED_ROUND_SCORE = 2;
 
 export const MAX_TEAMS_PER_ROOM = 30;
 export const MAX_TEAM_NAME_LENGTH = 28;
@@ -73,13 +85,17 @@ export const TEAM_COLORS: readonly string[] = [
   '#be123c',
 ];
 
-export type LiveMode = 'geo' | 'music';
+export type LiveMode = 'geo' | 'music' | 'mixed';
 export type LivePhase =
   | 'lobby'
+  | 'intro'
   | 'question'
   | 'music_part1'
   | 'music_part2'
   | 'music_grading'
+  | 'confidence'
+  | 'portrait'
+  | 'match'
   | 'reveal'
   | 'leaderboard'
   | 'finished';
@@ -98,11 +114,18 @@ export interface LiveTeamPublic {
   currentStatus: TeamRoundStatus;
   currentCluesCount: number;
   currentWrongCount: number;
+  scoreAdjustment?: number;
   lastRoundScore?: number;
   lastRoundBaseScore?: number;
   lastRoundTimeBonus?: number;
   lastRoundSolved?: boolean;
   roundOutcomes?: Array<'solved' | 'missed'>;
+  roundDots?: Array<{
+    kind: Exclude<LiveItemKind, 'intro'>;
+    points: number;
+    solved: boolean;
+    highlight?: boolean;
+  }>;
   musicRoundOutcomes?: Array<{ artist: MusicFieldGrade; title: MusicFieldGrade }>;
   musicHitsCount?: number;
   currentStreak?: number;
@@ -129,6 +152,7 @@ export interface LiveHostTeamDetail extends LiveTeamRevealDetail {
   totalScore: number;
   solvedCount: number;
   rank: number;
+  scoreAdjustment?: number;
 }
 
 export interface LiveMusicActivityMeta {
@@ -149,7 +173,18 @@ export interface LiveActivityEvent {
   teamId: string;
   teamName: string;
   teamColor: string;
-  type: 'joined' | 'clue' | 'wrong_guess' | 'solved' | 'surrendered' | 'kicked' | 'music_locked';
+  type:
+    | 'joined'
+    | 'clue'
+    | 'wrong_guess'
+    | 'solved'
+    | 'surrendered'
+    | 'kicked'
+    | 'music_locked'
+    | 'score_adjusted'
+    | 'confidence_answered'
+    | 'portrait_answered'
+    | 'match_answered';
   detail?: string;
   hostMusicMeta?: LiveMusicActivityMeta;
 }
@@ -228,6 +263,41 @@ export interface LiveHighlightStats {
   };
 }
 
+export interface LiveHostPlaylistEntry {
+  index: number;
+  id: string;
+  kind: LiveItemKind;
+  label: string;
+  sublabel?: string;
+  played: boolean;
+}
+
+export interface LiveUnifiedRoundHistoryEntry {
+  roundNumber: number;
+  itemIndex: number;
+  itemId: string;
+  kind: Exclude<LiveItemKind, 'intro'>;
+  title: string;
+  answerSummary: string;
+  topTeamName?: string;
+  topTeamColor?: string;
+  topScore?: number;
+  solvedCount: number;
+  totalTeams: number;
+}
+
+export interface LiveScoreProgression {
+  roundNumbers: number[];
+  series: Array<{ teamId: string; teamName: string; teamColor: string; points: number[] }>;
+  maxPoints: number;
+}
+
+export interface LiveAnnouncement {
+  id: string;
+  text: string;
+  sentAt: number;
+}
+
 export interface LiveRoomSnapshot {
   code: string;
   name: string;
@@ -245,6 +315,22 @@ export interface LiveRoomSnapshot {
   autoEndAt: number | null;
   currentPersonId: string | null;
   currentPersonIsLiving: boolean;
+  /** Active item metadata for unified playlist / mixed rooms. */
+  currentItemId?: string | null;
+  currentItemKind?: LiveItemKind | null;
+  questionNumber?: number;
+  totalQuestions?: number;
+  playedItemIds?: string[];
+  announcement?: LiveAnnouncement | null;
+  activeIntro?: IntroQuizItem | null;
+  activeConfidenceRound?: LiveConfidenceRoundView | null;
+  activePortraitRound?: LivePortraitRoundView | null;
+  activeMatchRound?: LiveMatchRoundView | null;
+  /** Extra non-people.json names for "Vem är det?" autocomplete, room-scoped to avoid spoilers. */
+  customSearchNames?: string[];
+  hostPlaylist?: LiveHostPlaylistEntry[];
+  unifiedRoundHistory?: LiveUnifiedRoundHistoryEntry[];
+  progression?: LiveScoreProgression;
   teams: LiveTeamPublic[];
   revealDetails?: LiveTeamRevealDetail[];
   screenLiveGhosts?: LiveScreenGhost[];
@@ -287,6 +373,11 @@ export interface LiveRoomPublicInfo {
 export interface CreateLiveRoomRequest {
   name?: string;
   mode?: LiveMode;
+  packId?: string;
+  items?: LiveQuizItem[];
+  extraSearchNames?: string[];
+  includeIntro?: boolean;
+  welcomeText?: string;
   personIds?: string[];
   livingPersonIds?: string[];
   roundDurationSeconds?: number;
@@ -313,6 +404,7 @@ export interface JoinLiveTeamResponse {
 export interface HostActionRequest {
   action:
     | 'start'
+    | 'start_item'
     | 'pause'
     | 'resume'
     | 'add_time'
@@ -320,6 +412,17 @@ export interface HostActionRequest {
     | 'show_leaderboard'
     | 'next_round'
     | 'kick_team'
+    | 'adjust_score'
+    | 'announce'
+    | 'clear_announcement'
+    | 'lock_confidence_round'
+    | 'reveal_confidence_guesses'
+    | 'reveal_confidence_round'
+    | 'advance_portrait_step'
+    | 'lock_portrait_round'
+    | 'reveal_portrait_round'
+    | 'lock_match_round'
+    | 'reveal_match_round'
     | 'start_music_part2'
     | 'start_music_countdown'
     | 'cancel_music_countdown'
@@ -333,7 +436,11 @@ export interface HostActionRequest {
     | 'finish_geo_quiz'
     | 'set_music_phase'
     | 'switch_to_music';
+  itemIndex?: number;
+  itemId?: string;
   teamId?: string;
+  delta?: number;
+  reason?: string;
   seconds?: number;
   trackIndex?: number;
   roundIndex?: number;

@@ -1,0 +1,424 @@
+import { describe, expect, it } from 'vitest';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import {
+  computeConfidenceInterval,
+  isConfidenceHit,
+  isPortraitGuessCorrect,
+  scoreConfidenceGuess,
+  scoreMatchMapping,
+  buildDefaultIntro,
+} from '../../../shared/partyMechanics.ts';
+import { insertSectionIntros, type LiveQuizItem } from '../../../shared/quizPack.ts';
+import { QuizStore } from '../../../server/db.ts';
+import { createApiHandler } from '../../../server/index.ts';
+import { LiveRoomManager } from '../../../server/liveRooms.ts';
+
+function makeRequest(
+  server: http.Server,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {}
+): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const addr = server.address() as AddressInfo;
+    const payload = body !== undefined ? JSON.stringify(body) : undefined;
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: addr.port,
+        path,
+        method,
+        headers: {
+          ...(payload
+            ? {
+                'Content-Type': 'application/json',
+                'Content-Length': String(Buffer.byteLength(payload)),
+              }
+            : {}),
+          ...headers,
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          try {
+            resolve({ status: res.statusCode ?? 500, body: JSON.parse(raw) });
+          } catch {
+            resolve({ status: res.statusCode ?? 500, body: raw });
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+describe('shared partyMechanics (20p integer scale)', () => {
+  it('computes Confidence intervals and +2p exact bonus on the 20p scale', () => {
+    expect(computeConfidenceInterval(100, 0)).toEqual({ low: 100, high: 100, marginPct: 0, points: 30 });
+    expect(computeConfidenceInterval(100, 5)).toEqual({ low: 95, high: 105, marginPct: 5, points: 20 });
+    expect(computeConfidenceInterval(100, 10)).toEqual({ low: 90, high: 110, marginPct: 10, points: 16 });
+    expect(computeConfidenceInterval(100, 20)).toEqual({ low: 80, high: 120, marginPct: 20, points: 12 });
+    expect(computeConfidenceInterval(100, 35)).toEqual({ low: 65, high: 135, marginPct: 35, points: 8 });
+    expect(computeConfidenceInterval(100, 50)).toEqual({ low: 50, high: 150, marginPct: 50, points: 4 });
+    expect(computeConfidenceInterval(100, 75)).toEqual({ low: 25, high: 175, marginPct: 75, points: 2 });
+
+    expect(isConfidenceHit(99, computeConfidenceInterval(100, 5))).toBe(true);
+    expect(isConfidenceHit(94, computeConfidenceInterval(100, 5))).toBe(false);
+
+    expect(scoreConfidenceGuess(100, 0, 100)).toMatchObject({ hit: true, exactHit: true, points: 32 });
+    expect(scoreConfidenceGuess(100, 10, 100)).toMatchObject({ hit: true, exactHit: true, points: 18 });
+    expect(scoreConfidenceGuess(98, 10, 100)).toMatchObject({ hit: true, exactHit: false, points: 16 });
+  });
+
+  it('matches "Vem är det?" by exact personId, name, alias, or minor typo', () => {
+    expect(isPortraitGuessCorrect('Sam', 'Sam Neill', [], 'Q214309', 'Q214309')).toBe(true);
+    expect(isPortraitGuessCorrect('Sam Neil', 'Sam Neill', ['Neill'])).toBe(true);
+    expect(isPortraitGuessCorrect('Kung Harald', 'Harald V av Norge', ['Kung Harald'])).toBe(true);
+    expect(isPortraitGuessCorrect('Elvis Presley', 'Sam Neill', ['Neill'], 'Q303', 'Q214309')).toBe(false);
+  });
+
+  it('scores Para ihop with 4p per right pair and no full-sweep bonus', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    expect(scoreMatchMapping({ a: 'a', b: 'b', c: 'c', d: 'd' }, ids)).toEqual({
+      correctPairIds: ['a', 'b', 'c', 'd'],
+      correctCount: 4,
+      fullSweep: true,
+      points: 16,
+    });
+    expect(scoreMatchMapping({ a: 'a', b: 'c', c: 'b', d: 'd' }, ids)).toEqual({
+      correctPairIds: ['a', 'd'],
+      correctCount: 2,
+      fullSweep: false,
+      points: 8,
+    });
+  });
+
+  it('builds default intros and auto-inserts section intros cleanly', () => {
+    const def = buildDefaultIntro('portrait', 'sv');
+    expect(def.eyebrow).toContain('VEM ÄR DET');
+    const items: LiveQuizItem[] = [
+      { id: 'c1', kind: 'confidence', prompt: 'Q1', unit: 'st', answer: 10 },
+      { id: 'c2', kind: 'confidence', prompt: 'Q2', unit: 'st', answer: 20 },
+      { id: 'g1', kind: 'geo', personId: 'Q937' },
+    ];
+    const withIntros = insertSectionIntros(items, 'Testkväll', 'sv');
+    expect(withIntros.map((i) => i.kind)).toEqual([
+      'intro',
+      'intro',
+      'confidence',
+      'confidence',
+      'intro',
+      'geo',
+    ]);
+  });
+});
+
+describe('LiveRoomManager unified mechanics ("Vem är det?", Confidence, Match, Intros, adjust_score)', () => {
+  it('allows re-guessing on every step of "Vem är det?" (last answer counts, identical no-op preserves step)', async () => {
+    const store = new QuizStore(':memory:');
+    const manager = new LiveRoomManager(store, { portraitStepMs: 60_000 });
+    try {
+      const room = manager.createRoom({
+        name: 'Vem är det? Test',
+        items: [
+          {
+            id: 'p1',
+            kind: 'portrait',
+            personId: 'Q214309',
+            name: 'Sam Neill',
+            aliases: ['Neill'],
+            lifespan: '1947–2026',
+            imageUrl: 'https://example.com/sam.jpg',
+            clues: ['C1', 'C2', 'C3'],
+            summary: 'Skådespelare',
+            stepDurationSec: 15,
+          },
+        ],
+      });
+
+      const tKeep = manager.joinTeam(room.code, 'Behåll');
+      const tFix = manager.joinTeam(room.code, 'Rättar sig');
+      const tRegret = manager.joinTeam(room.code, 'Ångrar sig');
+      const tSame = manager.joinTeam(room.code, 'Dubbelklick');
+
+      manager.hostAction(room.code, room.hostToken, { action: 'start' });
+
+      // Step 1 (20p)
+      manager.submitPortraitAnswer(room.code, tKeep.teamToken, { guess: 'Sam Neill', personId: 'Q214309' });
+      manager.submitPortraitAnswer(room.code, tFix.teamToken, { guess: 'Clint Eastwood', personId: 'Q43203' });
+      manager.submitPortraitAnswer(room.code, tRegret.teamToken, { guess: 'Sam Neill', personId: 'Q214309' });
+      manager.submitPortraitAnswer(room.code, tSame.teamToken, { guess: 'Sam Neill', personId: 'Q214309' });
+
+      // Advance to Step 2 (12p)
+      manager.hostAction(room.code, room.hostToken, { action: 'advance_portrait_step' });
+      // Fix team changes wrong -> right => should get 12p
+      manager.submitPortraitAnswer(room.code, tFix.teamToken, { guess: 'Sam Neill', personId: 'Q214309' });
+      // Regret team changes right -> wrong => should get 0p (ONLY last answer counts!)
+      manager.submitPortraitAnswer(room.code, tRegret.teamToken, { guess: 'Clint Eastwood', personId: 'Q43203' });
+      // Double-click team re-submits IDENTICAL answer => must keep Step 1 (20p)!
+      manager.submitPortraitAnswer(room.code, tSame.teamToken, { guess: 'Sam Neill', personId: 'Q214309' });
+
+      const revealed = manager.hostAction(room.code, room.hostToken, { action: 'reveal_portrait_round' });
+      expect(revealed.teams.find((t) => t.id === tKeep.teamId)?.totalScore).toBe(20);
+      expect(revealed.teams.find((t) => t.id === tSame.teamId)?.totalScore).toBe(20);
+      expect(revealed.teams.find((t) => t.id === tFix.teamId)?.totalScore).toBe(12);
+      expect(revealed.teams.find((t) => t.id === tRegret.teamId)?.totalScore).toBe(0);
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
+
+  it('auto-advances "Vem är det?" steps on timer and locks after step 3', async () => {
+    const store = new QuizStore(':memory:');
+    const manager = new LiveRoomManager(store, { portraitStepMs: 45 });
+    try {
+      const room = manager.createRoom({
+        name: 'Timer Test',
+        items: [
+          {
+            id: 'p1',
+            kind: 'portrait',
+            name: 'Sam Neill',
+            aliases: [],
+            lifespan: '1947–2026',
+            imageUrl: 'https://example.com/sam.jpg',
+            clues: ['C1', 'C2', 'C3'],
+            summary: 'Actor',
+            stepDurationSec: 15,
+          },
+        ],
+      });
+      const t1 = manager.joinTeam(room.code, 'Lag A');
+      manager.hostAction(room.code, room.hostToken, { action: 'start' });
+      expect(manager.getSnapshot(room.code, 'screen').activePortraitRound?.step).toBe(1);
+
+      await new Promise((r) => setTimeout(r, 70));
+      expect(manager.getSnapshot(room.code, 'screen').activePortraitRound?.step).toBe(2);
+
+      await new Promise((r) => setTimeout(r, 60));
+      expect(manager.getSnapshot(room.code, 'screen').activePortraitRound?.step).toBe(3);
+
+      await new Promise((r) => setTimeout(r, 70));
+      expect(manager.getSnapshot(room.code, 'screen').activePortraitRound?.status).toBe('locked');
+      expect(() =>
+        manager.submitPortraitAnswer(room.code, t1.teamToken, { guess: 'Sam Neill' })
+      ).toThrow(/låsta/);
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
+
+  it('supports intros, 2-step Confidence reveal, Match, and manual adjust_score', () => {
+    const store = new QuizStore(':memory:');
+    const manager = new LiveRoomManager(store);
+    try {
+      const room = manager.createRoom({
+        name: 'Mixkväll',
+        items: [
+          {
+            id: 'i1',
+            kind: 'intro',
+            introFor: 'quiz',
+            title: 'Välkomna!',
+            body: 'Nu kör vi!',
+          },
+          {
+            id: 'c1',
+            kind: 'confidence',
+            prompt: 'Hur många?',
+            unit: 'st',
+            answer: 100,
+          },
+          {
+            id: 'm1',
+            kind: 'match',
+            title: 'Para ihop',
+            subtitle: '2 par',
+            pairs: [
+              { id: 'a', name: 'A', lifespan: '', imageUrl: 'https://example.com/a.jpg', workLabel: 'W1' },
+              { id: 'b', name: 'B', lifespan: '', imageUrl: 'https://example.com/b.jpg', workLabel: 'W2' },
+            ],
+            distractors: [{ workId: 'fake-1', workLabel: 'W3' }],
+          },
+        ],
+      });
+      const t1 = manager.joinTeam(room.code, 'Ettan');
+      const t2 = manager.joinTeam(room.code, 'Tvåan');
+
+      const started = manager.hostAction(room.code, room.hostToken, { action: 'start' });
+      expect(started.phase).toBe('intro');
+      expect(started.questionNumber).toBe(0);
+      expect(started.totalQuestions).toBe(2);
+
+      const q1 = manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+      expect(q1.phase).toBe('confidence');
+      expect(q1.questionNumber).toBe(1);
+
+      manager.submitConfidenceAnswer(room.code, t1.teamToken, 100, 5); // 20 + 2 exact = 22p
+      manager.submitConfidenceAnswer(room.code, t2.teamToken, 92, 10); // 16p
+
+      // 1. Show guesses -> no answer leaked, 0 points awarded yet
+      manager.hostAction(room.code, room.hostToken, { action: 'reveal_confidence_guesses' });
+      const screenPreview = manager.getSnapshot(room.code, 'screen');
+      expect(screenPreview.activeConfidenceRound?.answer).toBeUndefined();
+      expect(screenPreview.teams.every((t) => t.totalScore === 0)).toBe(true);
+
+      // 2. Reveal answer -> scored once
+      manager.hostAction(room.code, room.hostToken, { action: 'reveal_confidence_round' });
+      const afterConf = manager.hostAction(room.code, room.hostToken, { action: 'reveal_confidence_round' });
+      expect(afterConf.teams.find((t) => t.id === t1.teamId)?.totalScore).toBe(22);
+      expect(afterConf.teams.find((t) => t.id === t2.teamId)?.totalScore).toBe(16);
+
+      // Next -> Match
+      const q2 = manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+      expect(q2.phase).toBe('match');
+      expect(q2.questionNumber).toBe(2);
+      expect(manager.getSnapshot(room.code, 'screen').activeMatchRound?.solutionPairs).toBeUndefined();
+
+      expect(() =>
+        manager.submitMatchAnswer(room.code, t1.teamToken, { a: 'a', b: 'a' })
+      ).toThrow(/bara kopplas/);
+      manager.submitMatchAnswer(room.code, t1.teamToken, { a: 'a', b: 'b' }); // 2 * 4 = 8p
+      const afterMatch = manager.hostAction(room.code, room.hostToken, { action: 'reveal_match_round' });
+      expect(afterMatch.teams.find((t) => t.id === t1.teamId)?.totalScore).toBe(30);
+
+      // Manual score adjustment (e.g. technical glitch compensation)
+      const adjusted = manager.hostAction(room.code, room.hostToken, {
+        action: 'adjust_score',
+        teamId: t2.teamId,
+        delta: 16,
+        reason: 'Tekniskt fel',
+      });
+      expect(adjusted.teams.find((t) => t.id === t2.teamId)?.totalScore).toBe(32);
+      expect(adjusted.teams[0]?.id).toBe(t2.teamId);
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
+});
+
+describe('Question Pack API (/api/packs) & concurrent multi-room isolation', () => {
+  it('serves built-in packs, saves/updates custom packs in SQLite, and isolates concurrent rooms', async () => {
+    const store = new QuizStore(':memory:');
+    const handler = createApiHandler(store, { writesPerHour: 0 });
+    const server = http.createServer(handler);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+      // 1. List built-in packs
+      const listRes = await makeRequest(server, 'GET', '/api/packs');
+      expect(listRes.status).toBe(200);
+      const ids = listRes.body.builtin.map((p: any) => p.id);
+      expect(ids).toContain('nyar-2026');
+      expect(ids).toContain('musik-svenska-klassiker');
+      expect(ids).toContain('helkvall-mix-mall');
+
+      // 2. Create custom pack in SQLite & verify X-Pack-Token enforcement
+      const createPack = await makeRequest(server, 'POST', '/api/packs', {
+        name: 'Mitt Testbatteri',
+        subtitle: 'En egen mix',
+        description: '',
+        items: [
+          { id: 'c1', kind: 'confidence', prompt: 'Fråga 1', unit: 'st', answer: 42 },
+        ],
+      });
+      expect(createPack.status).toBe(201);
+      const packId = createPack.body.pack.id;
+      const editToken = createPack.body.editToken;
+
+      const badUpdate = await makeRequest(
+        server,
+        'PUT',
+        `/api/packs/${packId}`,
+        {
+          name: 'Hackat',
+          subtitle: '',
+          description: '',
+          items: [{ id: 'c1', kind: 'confidence', prompt: 'Fråga 1', unit: 'st', answer: 42 }],
+        },
+        { 'X-Pack-Token': 'wrong-token' }
+      );
+      expect(badUpdate.status).toBe(403);
+
+      const goodUpdate = await makeRequest(
+        server,
+        'PUT',
+        `/api/packs/${packId}`,
+        {
+          name: 'Uppdaterat Testbatteri',
+          subtitle: '',
+          description: '',
+          items: [{ id: 'c1', kind: 'confidence', prompt: 'Fråga 1', unit: 'st', answer: 99 }],
+        },
+        { 'X-Pack-Token': editToken }
+      );
+      expect(goodUpdate.status).toBe(200);
+      expect(goodUpdate.body.pack.name).toBe('Uppdaterat Testbatteri');
+
+      // 3. Spin up two concurrent rooms from different packs
+      const roomA = await makeRequest(server, 'POST', '/api/live/rooms', { packId: 'nyar-2026' });
+      const roomB = await makeRequest(server, 'POST', '/api/live/rooms', { packId });
+      expect(roomA.status).toBe(201);
+      expect(roomB.status).toBe(201);
+      expect(roomA.body.code).not.toBe(roomB.body.code);
+
+      const teamA = await makeRequest(server, 'POST', `/api/live/rooms/${roomA.body.code}/join`, { name: 'Lag A' });
+      const teamB = await makeRequest(server, 'POST', `/api/live/rooms/${roomB.body.code}/join`, { name: 'Lag B' });
+
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${roomA.body.code}/host/action`,
+        { action: 'start' },
+        { 'X-Live-Token': roomA.body.hostToken }
+      );
+      await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${roomB.body.code}/host/action`,
+        { action: 'start' },
+        { 'X-Live-Token': roomB.body.hostToken }
+      );
+
+      // Room A starts on intro; Room B starts directly on confidence
+      const stateA = await makeRequest(server, 'GET', `/api/live/rooms/${roomA.body.code}/state?role=screen`);
+      const stateB = await makeRequest(server, 'GET', `/api/live/rooms/${roomB.body.code}/state?role=screen`);
+      expect(stateA.body.phase).toBe('intro');
+      expect(stateB.body.phase).toBe('confidence');
+
+      // Cross-room answer is rejected
+      const cross = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${roomB.body.code}/team/confidence-answer`,
+        { value: 99, marginPct: 0 },
+        { 'X-Live-Token': teamA.body.teamToken }
+      );
+      expect(cross.status).toBe(401);
+
+      // Own-room answer succeeds
+      const okAns = await makeRequest(
+        server,
+        'POST',
+        `/api/live/rooms/${roomB.body.code}/team/confidence-answer`,
+        { value: 99, marginPct: 0 },
+        { 'X-Live-Token': teamB.body.teamToken }
+      );
+      expect(okAns.status).toBe(200);
+    } finally {
+      handler.dispose();
+      server.close();
+      store.close();
+    }
+  });
+});

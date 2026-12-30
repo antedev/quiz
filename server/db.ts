@@ -7,6 +7,12 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { CustomQuiz, CustomQuizRoundResult, LeaderboardEntry } from '../shared/customQuiz.ts';
+import {
+  summarizeQuizPack,
+  type QuizPack,
+  type QuizPackSummary,
+  type ValidatedQuizPackPayload,
+} from '../shared/quizPack.ts';
 
 const ID_ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -31,6 +37,23 @@ interface ScoreRow {
   total_score: number;
   solved_count: number;
   created_at: string;
+}
+
+interface LiveRoomRow {
+  code: string;
+  state_json: string;
+  updated_at: number;
+}
+
+interface QuizPackRow {
+  id: string;
+  name: string;
+  subtitle: string;
+  description: string;
+  edit_token: string;
+  pack_json: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export class QuizStore {
@@ -64,6 +87,17 @@ export class QuizStore {
         updated_at  INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_live_rooms_updated ON live_rooms (updated_at);
+      CREATE TABLE IF NOT EXISTS quiz_packs (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL,
+        subtitle    TEXT NOT NULL,
+        description TEXT NOT NULL,
+        edit_token  TEXT NOT NULL,
+        pack_json   TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_quiz_packs_updated ON quiz_packs (updated_at DESC);
     `);
   }
 
@@ -153,7 +187,7 @@ export class QuizStore {
   loadActiveLiveRooms(minUpdatedAt: number): Array<{ code: string; stateJson: string; updatedAt: number }> {
     const rows = this.db
       .prepare('SELECT code, state_json, updated_at FROM live_rooms WHERE updated_at >= ? ORDER BY updated_at DESC')
-      .all(minUpdatedAt) as Array<{ code: string; state_json: string; updated_at: number }>;
+      .all(minUpdatedAt) as unknown as LiveRoomRow[];
     return rows.map((r) => ({
       code: r.code,
       stateJson: r.state_json,
@@ -167,6 +201,146 @@ export class QuizStore {
 
   deleteLiveRoom(code: string): void {
     this.db.prepare('DELETE FROM live_rooms WHERE code = ?').run(code);
+  }
+
+  createQuizPack(payload: ValidatedQuizPackPayload): { pack: QuizPack; editToken: string } {
+    const nowIso = new Date().toISOString();
+    const editToken = randomBytes(18).toString('hex');
+    const packJson = JSON.stringify({
+      items: payload.items,
+      extraSearchNames: payload.extraSearchNames,
+    });
+    const insert = this.db.prepare(
+      `INSERT INTO quiz_packs (id, name, subtitle, description, edit_token, pack_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const id = `p-${generateQuizId(8)}`;
+      try {
+        insert.run(id, payload.name, payload.subtitle, payload.description, editToken, packJson, nowIso, nowIso);
+        const pack: QuizPack = {
+          id,
+          name: payload.name,
+          subtitle: payload.subtitle,
+          description: payload.description,
+          source: 'custom',
+          ...(payload.extraSearchNames.length > 0 ? { extraSearchNames: payload.extraSearchNames } : {}),
+          items: payload.items,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        return { pack, editToken };
+      } catch (err) {
+        if (!String(err).includes('UNIQUE')) throw err;
+      }
+    }
+    throw new Error('Could not allocate a unique pack id');
+  }
+
+  updateQuizPack(
+    id: string,
+    editToken: string,
+    payload: ValidatedQuizPackPayload
+  ): { ok: true; pack: QuizPack } | { ok: false; status: 403 | 404; error: string } {
+    const row = this.db
+      .prepare('SELECT id, edit_token, created_at FROM quiz_packs WHERE id = ?')
+      .get(id) as Pick<QuizPackRow, 'id' | 'edit_token' | 'created_at'> | undefined;
+    if (!row) return { ok: false, status: 404, error: 'Pack not found' };
+    if (!editToken || editToken !== row.edit_token) {
+      return { ok: false, status: 403, error: 'Invalid pack edit token' };
+    }
+    const updatedAt = new Date().toISOString();
+    const packJson = JSON.stringify({
+      items: payload.items,
+      extraSearchNames: payload.extraSearchNames,
+    });
+    this.db
+      .prepare(
+        `UPDATE quiz_packs
+            SET name = ?, subtitle = ?, description = ?, pack_json = ?, updated_at = ?
+          WHERE id = ?`
+      )
+      .run(payload.name, payload.subtitle, payload.description, packJson, updatedAt, id);
+
+    return {
+      ok: true,
+      pack: {
+        id,
+        name: payload.name,
+        subtitle: payload.subtitle,
+        description: payload.description,
+        source: 'custom',
+        ...(payload.extraSearchNames.length > 0 ? { extraSearchNames: payload.extraSearchNames } : {}),
+        items: payload.items,
+        createdAt: row.created_at,
+        updatedAt,
+      },
+    };
+  }
+
+  getCustomQuizPack(id: string): QuizPack | null {
+    const row = this.db
+      .prepare(
+        'SELECT id, name, subtitle, description, pack_json, created_at, updated_at FROM quiz_packs WHERE id = ?'
+      )
+      .get(id) as Omit<QuizPackRow, 'edit_token'> | undefined;
+    if (!row) return null;
+    try {
+      const parsed = JSON.parse(row.pack_json) as {
+        items?: QuizPack['items'];
+        extraSearchNames?: string[];
+      };
+      return {
+        id: row.id,
+        name: row.name,
+        subtitle: row.subtitle,
+        description: row.description,
+        source: 'custom',
+        ...(Array.isArray(parsed.extraSearchNames) && parsed.extraSearchNames.length > 0
+          ? { extraSearchNames: parsed.extraSearchNames }
+          : {}),
+        items: Array.isArray(parsed.items) ? parsed.items : [],
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  listCustomQuizPackSummaries(limit = 50): QuizPackSummary[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, name, subtitle, description, pack_json, created_at, updated_at
+           FROM quiz_packs
+           ORDER BY updated_at DESC
+           LIMIT ?`
+      )
+      .all(limit) as unknown as Array<Omit<QuizPackRow, 'edit_token'>>;
+    const out: QuizPackSummary[] = [];
+    for (const row of rows) {
+      try {
+        const parsed = JSON.parse(row.pack_json) as {
+          items?: QuizPack['items'];
+          extraSearchNames?: string[];
+        };
+        out.push(
+          summarizeQuizPack({
+            id: row.id,
+            name: row.name,
+            subtitle: row.subtitle,
+            description: row.description,
+            source: 'custom',
+            items: Array.isArray(parsed.items) ? parsed.items : [],
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+          })
+        );
+      } catch {
+        // skip corrupt row
+      }
+    }
+    return out;
   }
 
   close(): void {

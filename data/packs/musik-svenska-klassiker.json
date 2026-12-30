@@ -1,0 +1,213 @@
+{
+  "id": "musik-svenska-klassiker",
+  "name": "Svenska Musikklassiker",
+  "subtitle": "17 klassiska hits — Intro + Refräng",
+  "description": "Komplett musikquiz med 17 svenska låtar i två steg (intro & refräng) på den enhetliga 20 p-skalan.",
+  "items": [
+    {
+      "id": "intro-musik-klassiker",
+      "kind": "intro",
+      "introFor": "music",
+      "eyebrow": "MUSIKQUIZ · SVENSKA KLASSIKER",
+      "title": "Artist & Låttitel",
+      "body": "Varje låt spelas i två delar: först ett kort intro och sedan refrängen. Lås in både artist och titel så tidigt ni vågar!",
+      "bullets": [
+        "Rätt på introt: 8 p per fält (artist / titel)",
+        "Rätt på refrängen: 4 p per fält",
+        "Snabbhetsbonus per fält: 1:a +2 p · 2:a +1 p (fel gissning i introt förlorar snabbhetsbonusen)"
+      ]
+    },
+    {
+      "id": "track-01",
+      "kind": "music",
+      "title": "Fångad av en stormvind",
+      "artist": "Carola",
+      "part1File": "1A.mp3",
+      "part2File": "1B.mp3",
+      "imageUrl": "/music/artists/carola.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE",
+      "acceptedArtists": ["Carola Häggkvist"],
+      "acceptedTitles": ["Stormvind"]
+    },
+    {
+      "id": "track-02",
+      "kind": "music",
+      "title": "Tusen bitar",
+      "artist": "Björn Afzelius",
+      "part1File": "2A.mp3",
+      "part2File": "2B.mp3",
+      "imageUrl": "/music/artists/bjorn-afzelius.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/5JOhGClDjtzouQuEOMmNPb",
+      "acceptedArtists": ["Afzelius"]
+    },
+    {
+      "id": "track-03",
+      "kind": "music",
+      "title": "Känn ingen sorg för mig Göteborg",
+      "artist": "Håkan Hellström",
+      "part1File": "3A.mp3",
+      "part2File": "3B.mp3",
+      "imageUrl": "/music/artists/hakan-hellstrom.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/2yz5IaQLnO8WBCIWMXoRBS",
+      "acceptedArtists": ["Hellström"],
+      "acceptedTitles": ["Känn ingen sorg"]
+    },
+    {
+      "id": "track-04",
+      "kind": "music",
+      "title": "Under ytan",
+      "artist": "Uno Svenningsson",
+      "part1File": "4A.mp3",
+      "part2File": "4B.mp3",
+      "imageUrl": "/music/artists/uno-svenningsson.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/7E9rcVjE66zO7p4IwyhjBC",
+      "acceptedArtists": ["Uno Svenningson", "Svenningsson"]
+    },
+    {
+      "id": "track-05",
+      "kind": "music",
+      "title": "Svag",
+      "artist": "Victor Leksell",
+      "part1File": "5A.mp3",
+      "part2File": "5B.mp3",
+      "imageUrl": "/music/artists/victor-leksell.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/4SS4YfDAEQG0fZAe1xfgn3",
+      "acceptedArtists": ["Viktor Leksell", "Leksell"]
+    },
+    {
+      "id": "track-06",
+      "kind": "music",
+      "title": "När vi gräver guld i USA",
+      "artist": "GES",
+      "part1File": "6A.mp3",
+      "part2File": "6B.mp3",
+      "imageUrl": "/music/artists/ges.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/3iAJRvvn8pywXZtvBNNP71",
+      "acceptedArtists": ["Glenmark Eriksson Strömstedt", "Glenmark Erikson Strömstedt", "G.E.S.", "G E S"],
+      "acceptedTitles": ["När vi gräver guld i Usa", "Gräver guld i USA"]
+    },
+    {
+      "id": "track-07",
+      "kind": "music",
+      "title": "Rosa helikopter",
+      "artist": "Peaches",
+      "part1File": "7A.mp3",
+      "part2File": "7B.mp3",
+      "imageUrl": "/music/artists/peaches.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/29agEtUmkPuI8H3tyQSC7v"
+    },
+    {
+      "id": "track-08",
+      "kind": "music",
+      "title": "Vingar",
+      "artist": "Mikael Rickfors",
+      "part1File": "8A.mp3",
+      "part2File": "8B.mp3",
+      "imageUrl": "/music/artists/mikael-rickfors.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/5IWSOYqPqw6f0LG19GhesE",
+      "acceptedArtists": ["Rickfors"]
+    },
+    {
+      "id": "track-09",
+      "kind": "music",
+      "title": "Vart jag mig i världen vänder",
+      "artist": "Den svenska björnstammen",
+      "part1File": "9A.mp3",
+      "part2File": "9B.mp3",
+      "imageUrl": "/music/artists/den-svenska-bjornstammen.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/7tp6kUwoTCmWzkH21hXulO",
+      "acceptedArtists": ["Svenska björnstammen", "Björnstammen"],
+      "acceptedTitles": ["Vart jag mig i världen"]
+    },
+    {
+      "id": "track-10",
+      "kind": "music",
+      "title": "Eloise",
+      "artist": "Arvingarna",
+      "part1File": "10A.mp3",
+      "part2File": "10B.mp3",
+      "imageUrl": "/music/artists/arvingarna.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/4QZ6hp2CKRaZG5RI9zXQqg"
+    },
+    {
+      "id": "track-11",
+      "kind": "music",
+      "title": "Om",
+      "artist": "Niklas Strömstedt",
+      "part1File": "11A.mp3",
+      "part2File": "11B.mp3",
+      "imageUrl": "/music/artists/niklas-stromstedt.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/3tgDP0BTRP10i4HkLlAER3",
+      "acceptedArtists": ["Strömstedt"]
+    },
+    {
+      "id": "track-12",
+      "kind": "music",
+      "title": "Vindarna viskar mitt namn",
+      "artist": "Roger Pontare",
+      "part1File": "12A.mp3",
+      "part2File": "12B.mp3",
+      "imageUrl": "/music/artists/roger-pontare.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/1nSyBcZr8IS9wZcFyvqqE7",
+      "acceptedArtists": ["Pontare"],
+      "acceptedTitles": ["Vindarna viskar"]
+    },
+    {
+      "id": "track-13",
+      "kind": "music",
+      "title": "Mer jul",
+      "artist": "Adolphson & Falk",
+      "part1File": "13A.mp3",
+      "part2File": "13B.mp3",
+      "imageUrl": "/music/artists/adolphson-falk.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/6UbwfQeAEzhnolDwXiPowY",
+      "acceptedArtists": ["Adolphson och Falk", "Adolfson & Falk", "Adolfson och Falk", "Adolphson-Falk"]
+    },
+    {
+      "id": "track-14",
+      "kind": "music",
+      "title": "Vart jag än går",
+      "artist": "Stiftelsen",
+      "part1File": "14A.mp3",
+      "part2File": "14B.mp3",
+      "imageUrl": "/music/artists/stiftelsen.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/2C0dZsmW6mvpavE5SEApkx",
+      "acceptedTitles": ["Var jag än går"]
+    },
+    {
+      "id": "track-15",
+      "kind": "music",
+      "title": "Instruktionsboken",
+      "artist": "Miss Li",
+      "part1File": "15A.mp3",
+      "part2File": "15B.mp3",
+      "imageUrl": "/music/artists/miss-li.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/7zKTQhQPCGnh2PgP93Pxsu",
+      "acceptedArtists": ["MissLi", "Linda Karlsson"]
+    },
+    {
+      "id": "track-16",
+      "kind": "music",
+      "title": "Goliat",
+      "artist": "Laleh",
+      "part1File": "16A.mp3",
+      "part2File": "16B.mp3",
+      "imageUrl": "/music/artists/laleh.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/7qA8S7mbV9uPy9rFprdN3C",
+      "acceptedArtists": ["Laleh Pourkarim"],
+      "acceptedTitles": ["Goliath"]
+    },
+    {
+      "id": "track-17",
+      "kind": "music",
+      "title": "En säng av rosor",
+      "artist": "Darin",
+      "part1File": "17A.mp3",
+      "part2File": "17B.mp3",
+      "imageUrl": "/music/artists/darin.jpg",
+      "spotifyUrl": "https://open.spotify.com/track/07lrQgjirEbzcbIDghngJa",
+      "acceptedArtists": ["Darin Zanyar"],
+      "acceptedTitles": ["Säng av rosor"]
+    }
+  ]
+}

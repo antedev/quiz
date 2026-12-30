@@ -306,11 +306,11 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 🎧{' '}
                 {isSv ? (
                   <>
-                    <strong>200 p</strong> per rätt fält i Intro (bryts före refrängen) · <strong>100 p</strong> i Refräng.
+                    <strong>8 p</strong> per rätt fält i Intro (bryts före refrängen) · <strong>4 p</strong> i Refräng.
                   </>
                 ) : (
                   <>
-                    <strong>200 p</strong> per correct field in Intro · <strong>100 p</strong> in Chorus.
+                    <strong>8 p</strong> per correct field in Intro · <strong>4 p</strong> in Chorus.
                   </>
                 )}
               </div>
@@ -318,11 +318,11 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                 ⚡{' '}
                 {isSv ? (
                   <>
-                    <strong>Snabbhetsbonus</strong> per fält: <strong>+50 / +40 / +30 p…</strong>
+                    <strong>Snabbhetsbonus</strong> per fält: <strong>+2 / +1 p</strong>
                   </>
                 ) : (
                   <>
-                    <strong>Speed bonus</strong> per field: <strong>+50 / +40 / +30 p…</strong>
+                    <strong>Speed bonus</strong> per field: <strong>+2 / +1 p</strong>
                   </>
                 )}
               </div>
@@ -389,7 +389,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
                   <Clock size={16} />
                   <span>
                     {isPart1
-                      ? isSv ? 'Introt är slut! Lås in för 200 p:' : 'Intro ended! Lock in for 200 p:'
+                      ? isSv ? 'Introt är slut! Lås in för 8 p:' : 'Intro ended! Lock in for 8 p:'
                       : isSv ? 'Sista chansen! Svaren låses om:' : 'Last chance! Answers lock in:'}
                   </span>
                 </div>
@@ -443,8 +443,8 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             <p style={{ margin: '6px 0 0', fontSize: '0.86rem', color: '#334155' }}>
               {isPart1
                 ? isSv
-                  ? 'Rätt i Intro ger 200 p per fält (+50/+40/+30 p i snabbhetsbonus). Du kan alltid ändra i refrängen!'
-                  : 'Correct in Intro earns 200 p per field (+50/+40/+30 p speed bonus). You can always update in the chorus!'
+                  ? 'Rätt i Intro ger 8 p per fält (+2/+1 p i snabbhetsbonus). Du kan alltid ändra i refrängen!'
+                  : 'Correct in Intro earns 8 p per field (+2/+1 p speed bonus). You can always update in the chorus!'
                 : isSv
                   ? 'Nu spelas refrängen! Behåll dina rätta svar från Intro eller fyll i / ändra nedan.'
                   : 'Chorus playing! Keep your Intro answers or update below.'}

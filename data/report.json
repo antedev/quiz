@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-08T08:05:03.195Z",
+  "generatedAt": "2026-12-30T22:21:17.082Z",
   "counts": {
-    "total": 8045,
-    "easy": 353,
-    "standard": 1021,
-    "hard": 4155,
-    "very_hard": 2516,
-    "swedish": 1742,
-    "living": 2240,
-    "withImage": 7872
+    "total": 8075,
+    "easy": 355,
+    "standard": 1024,
+    "hard": 4173,
+    "very_hard": 2523,
+    "swedish": 1752,
+    "living": 2237,
+    "withImage": 7901
   },
   "perCentury": {
     "0": {
@@ -79,7 +79,7 @@
     },
     "1100": {
       "easy": 2,
-      "standard": 8,
+      "standard": 9,
       "hard": 36,
       "very_hard": 44
     },
@@ -126,10 +126,10 @@
       "very_hard": 503
     },
     "1900": {
-      "easy": 187,
-      "standard": 658,
-      "hard": 2194,
-      "very_hard": 891
+      "easy": 189,
+      "standard": 660,
+      "hard": 2212,
+      "very_hard": 898
     },
     "2000": {
       "easy": 4,
@@ -206,13 +206,13 @@
   },
   "problemCounts": {
     "uteslutna: osäkert födelsedatum": 150,
-    "uteslutna: osäkert dödsdatum": 22,
-    "info: födelseort saknas": 147,
-    "info: svensk beskrivning saknas": 702,
-    "info: bild saknas": 173,
+    "uteslutna: osäkert dödsdatum": 21,
+    "info: födelseort saknas": 148,
+    "info: svensk beskrivning saknas": 704,
+    "info: bild saknas": 174,
     "info: svenskt namn saknas": 21,
     "info: yrke saknas": 29,
-    "info: dödsort saknas": 110
+    "info: dödsort saknas": 113
   },
   "problems": {
     "uteslutna: osäkert födelsedatum": [
@@ -382,7 +382,6 @@
       "Q202543",
       "Q8917042",
       "Q230073",
-      "Q296850",
       "Q236699",
       "Q231549",
       "Q184462",
@@ -538,7 +537,8 @@
       "Q78473",
       "Q202631",
       "Q46840",
-      "Q3372224"
+      "Q3372224",
+      "Q5608675"
     ],
     "info: svensk beskrivning saknas": [
       "Q171195",
@@ -830,6 +830,7 @@
       "Q37069",
       "Q243122",
       "Q271104",
+      "Q296850",
       "Q235238",
       "Q37065",
       "Q37076",
@@ -1242,7 +1243,8 @@
       "Q9424",
       "Q316706",
       "Q486359",
-      "Q208357"
+      "Q208357",
+      "Q468897"
     ],
     "info: bild saknas": [
       "Q112128",
@@ -1417,7 +1419,8 @@
       "Q272282",
       "Q3372224",
       "Q436012",
-      "Q435443"
+      "Q435443",
+      "Q5608675"
     ],
     "info: svenskt namn saknas": [
       "Q140124",
@@ -1583,7 +1586,10 @@
       "Q189705",
       "Q200031",
       "Q81218",
-      "Q213850"
+      "Q213850",
+      "Q2626275",
+      "Q6237608",
+      "Q4989436"
     ]
   }
 }
