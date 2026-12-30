@@ -598,12 +598,18 @@ export function computeNewYearStatusSummary(
   const overallHitRatePct =
     totalOutcomes > 0 ? Math.round((totalScoredOutcomes / totalOutcomes) * 100) : null;
 
-  // Poängutveckling per runda (kumulativt)
+  // Poängutveckling per runda (kumulativt, inkluderar ev. manuella poängjusteringar / poäng före historik)
   const roundNumbers = [0, ...roundHistory.map((r) => r.roundNumber)];
   let maxPoints = 1;
   const series = sortedTeams.map((team) => {
-    let acc = 0;
-    const points = [0];
+    let historySum = 0;
+    for (const entry of roundHistory) {
+      historySum += entry.outcomes.find((o) => o.teamId === team.id)?.points ?? 0;
+    }
+    const baseScore = Math.max(0, team.score - historySum);
+    let acc = baseScore;
+    const points = [acc];
+    if (acc > maxPoints) maxPoints = acc;
     for (const entry of roundHistory) {
       const outcome = entry.outcomes.find((o) => o.teamId === team.id);
       acc += outcome?.points ?? 0;

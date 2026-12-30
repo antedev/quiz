@@ -316,7 +316,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
               Resultat visas på TV:n
             </div>
             <div style={{ fontWeight: 700, fontSize: '1.05rem', marginTop: '0.15rem' }}>
-              Redo för statusskärmen med ställning & rolig statistik?
+              Redo för statusskärmen med ställning & statistik?
             </div>
           </div>
           <button

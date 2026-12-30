@@ -239,16 +239,19 @@ export const StatusTvBoard: React.FC<StatusTvBoardProps> = ({
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.9rem', flexShrink: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexShrink: 0 }}>
                       {!isFinished && lastRoundPoints !== null && (
                         <span
                           className={`nyar-status-last-pts ${lastRoundPoints > 0 ? 'nyar-status-last-pts--pos' : ''}`}
+                          title="Poäng i senaste frågan"
                         >
                           +{lastRoundPoints} p
                         </span>
                       )}
                       {rank > 1 && gapToLeader > 0 && (
-                        <span className="nyar-tv-standing-gap">−{gapToLeader} p</span>
+                        <span className="nyar-tv-standing-gap" title="Poäng upp till ledaren">
+                          {gapToLeader} p efter
+                        </span>
                       )}
                       <span className="nyar-tv-standing-score">{team.score} p</span>
                     </div>
@@ -257,16 +260,33 @@ export const StatusTvBoard: React.FC<StatusTvBoardProps> = ({
               );
             })
           )}
+
+          {roundsPlayed > 0 && summary.standings.length > 0 && (
+            <div className="nyar-status-legend">
+              <span className="nyar-status-legend-item">
+                <span className="nyar-status-dot nyar-status-dot--gold" />
+                Toppträff (exakt / Steg 1 / full pott)
+              </span>
+              <span className="nyar-status-legend-item">
+                <span className="nyar-status-dot nyar-status-dot--hit" />
+                Poäng
+              </span>
+              <span className="nyar-status-legend-item">
+                <span className="nyar-status-dot nyar-status-dot--miss" />
+                0 p
+              </span>
+            </div>
+          )}
         </section>
 
-        {/* HÖGER: Rolig statistik & poängutveckling */}
+        {/* HÖGER: Statistik & poängutveckling */}
         {showInsightsColumn && (
           <aside className="nyar-status-insights-col" aria-label="Statistik hittills">
             <div className="nyar-card nyar-status-panel">
               <div className="nyar-status-panel-head">
                 <span className="nyar-status-panel-title">
                   <Sparkles size={15} style={{ color: 'var(--nyar-gold)' }} />
-                  Rolig statistik hittills
+                  Statistik hittills
                 </span>
                 <span className="nyar-status-panel-meta">
                   {summary.totalPointsAwarded} p utdelade

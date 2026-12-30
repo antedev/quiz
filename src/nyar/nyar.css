@@ -1723,3 +1723,19 @@
   border: 1px solid rgba(16, 232, 155, 0.4);
   margin-left: 0.4rem;
 }
+
+.nyar-status-legend {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.25rem 0.4rem 0;
+  font-size: 0.78rem;
+  color: var(--nyar-text-muted);
+}
+
+.nyar-status-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+}
