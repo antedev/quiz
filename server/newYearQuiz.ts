@@ -523,7 +523,7 @@ const MATCH_PAIR_POOL: readonly MatchPairItem[] = [
     id: 'frank-miller',
     name: 'Frank Miller',
     lifespan: '1957–2026',
-    imageUrl: `${WIKI_THUMB_BASE}9/99/FrankMillerSanDiego_crop.jpg/500px-FrankMillerSanDiego_crop.jpg${WIKI_THUMB_QS}`,
+    imageUrl: `${WIKI_THUMB_BASE}e/e7/Frank_Miller_on_stage_3_-_Singapore_Comic_Con_2026_-_04_Dec_-_RSKY_%28cropped%29.jpg/500px-Frank_Miller_on_stage_3_-_Singapore_Comic_Con_2026_-_04_Dec_-_RSKY_%28cropped%29.jpg${WIKI_THUMB_QS}`,
     workLabel: 'Sin City',
   },
   {
