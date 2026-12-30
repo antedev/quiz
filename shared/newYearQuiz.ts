@@ -298,7 +298,7 @@ export interface SubmitPortraitAnswerRequest {
 /* --- Para ihop (Porträtt <-> Verk) --- */
 
 export const MATCH_POINTS_PER_PAIR = 2;
-export const MATCH_FULL_SWEEP_BONUS = 2;
+export const MATCH_FULL_SWEEP_BONUS = 0;
 
 export interface MatchPairItem {
   id: string;
@@ -389,7 +389,7 @@ export function scoreMatchMapping(
   }
   const correctCount = correctPairIds.length;
   const fullSweep = pairIds.length > 0 && correctCount === pairIds.length;
-  const points = correctCount * MATCH_POINTS_PER_PAIR + (fullSweep ? MATCH_FULL_SWEEP_BONUS : 0);
+  const points = correctCount * MATCH_POINTS_PER_PAIR;
   return { correctPairIds, correctCount, fullSweep, points };
 }
 

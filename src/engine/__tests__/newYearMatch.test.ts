@@ -3,13 +3,13 @@ import { scoreMatchMapping } from '../../../shared/newYearQuiz.ts';
 import { NewYearQuizManager } from '../../../server/newYearQuiz.ts';
 
 describe('Nyårsquiz – Para ihop (Ansikte ↔ Verk)', () => {
-  it('ger 2p per rätt par och +2p full-pott-bonus när alla par stämmer', () => {
+  it('ger 2p per rätt par utan extra full-pott-bonus', () => {
     const ids = ['a', 'b', 'c', 'd'];
     expect(scoreMatchMapping({ a: 'a', b: 'b', c: 'c', d: 'd' }, ids)).toEqual({
       correctPairIds: ['a', 'b', 'c', 'd'],
       correctCount: 4,
       fullSweep: true,
-      points: 10,
+      points: 8,
     });
     expect(scoreMatchMapping({ a: 'a', b: 'c', c: 'b', d: 'd' }, ids)).toEqual({
       correctPairIds: ['a', 'd'],
@@ -68,7 +68,7 @@ describe('Nyårsquiz – Para ihop (Ansikte ↔ Verk)', () => {
         })
       ).toThrow(/bara kopplas till ett porträtt/);
 
-      // Lag A sätter alla 4 rätt -> 4*2 + 2 = 10p
+      // Lag A sätter alla 4 rätt -> 4*2 = 8p
       manager.submitMatchAnswer(code, t1.teamToken, t1.team.id, {
         'robert-duvall': 'robert-duvall',
         'dolly-parton': 'dolly-parton',
@@ -87,12 +87,12 @@ describe('Nyårsquiz – Para ihop (Ansikte ↔ Verk)', () => {
       const revealed = manager.adminAction(code, auth, { type: 'reveal_match_round' });
       expect(revealed.activeMatchRound?.status).toBe('revealed');
       expect(revealed.activeMatchRound?.solutionPairs).toHaveLength(4);
-      expect(revealed.teams.find((t) => t.id === t1.team.id)?.score).toBe(10);
+      expect(revealed.teams.find((t) => t.id === t1.team.id)?.score).toBe(8);
       expect(revealed.teams.find((t) => t.id === t2.team.id)?.score).toBe(4);
 
       // Spela upp reveal igen får inte dubbelräkna
       const replayed = manager.adminAction(code, auth, { type: 'reveal_match_round' });
-      expect(replayed.teams.find((t) => t.id === t1.team.id)?.score).toBe(10);
+      expect(replayed.teams.find((t) => t.id === t1.team.id)?.score).toBe(8);
     } finally {
       manager.dispose();
     }

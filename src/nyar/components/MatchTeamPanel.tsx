@@ -252,11 +252,11 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ code, round, ses
               <div>
                 <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>
                   {myResult.fullSweep
-                    ? '★ Full pott! (+2 p bonus)'
+                    ? '★ Full pott!'
                     : `${myResult.correctCount} av ${myResult.totalPairs} rätt par!`}
                 </div>
                 <div style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>
-                  2 p per rätt par{myResult.fullSweep ? ' + 2 p fullpott' : ''}
+                  2 p per rätt par
                 </div>
               </div>
               <span className="nyar-pill nyar-pill--gold" style={{ fontSize: '1rem' }}>

@@ -93,7 +93,7 @@ describe('Nyårsquiz – Statusskärm, rundhistorik & statistik', () => {
       expect(summary2.progression.roundNumbers).toEqual([0, 1, 2]);
       expect(summary2.progression.series.find((s) => s.teamId === t3.team.id)?.points).toEqual([0, 6, 12]);
 
-      // Runda 3: Para ihop -> Lag 2 gör full pott (+10p)
+      // Runda 3: Para ihop -> Lag 2 gör full pott (+8p)
       manager.adminAction(code, auth, { type: 'start_match_round', setId: 'match-set-1' });
       manager.adminAction(code, auth, { type: 'begin_match_answering' });
       manager.submitMatchAnswer(code, t2.teamToken, t2.team.id, {
@@ -107,7 +107,10 @@ describe('Nyårsquiz – Statusskärm, rundhistorik & statistik', () => {
       const afterR3 = manager.adminAction(code, auth, { type: 'show_standings' });
       expect(afterR3.activeMatchRound).toBeNull();
       expect(afterR3.roundHistory).toHaveLength(3);
-      expect(afterR3.roundHistory[2]?.outcomes.find((o) => o.teamId === t2.team.id)?.fullSweep).toBe(true);
+      expect(afterR3.roundHistory[2]?.outcomes.find((o) => o.teamId === t2.team.id)).toMatchObject({
+        fullSweep: true,
+        points: 8,
+      });
 
       // Reset rensar även rundhistoriken
       const resetSnap = manager.adminAction(code, auth, { type: 'reset', keepTeams: true });

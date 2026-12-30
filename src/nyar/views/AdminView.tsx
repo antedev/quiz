@@ -384,7 +384,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem' }}>
           <h2 style={{ margin: 0, fontSize: '1.15rem', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
             <Link2 size={18} style={{ color: 'var(--nyar-gold)' }} />
-            Para ihop (Ansikte ↔ Verk · 2p/par + 2p full pott)
+            Para ihop (Ansikte ↔ Verk · 2p/par)
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '0.82rem', color: 'var(--nyar-text-muted)' }}>Timer:</span>

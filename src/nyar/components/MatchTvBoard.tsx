@@ -76,7 +76,7 @@ export const MatchTvBoard: React.FC<MatchTvBoardProps> = ({ round, teams }) => {
               , så <strong style={{ color: '#fbbf24' }}>{distractorCount} är villospår</strong>
             </>
           ) : null}
-          . Varje rätt svar ger <strong style={{ color: '#10e89b' }}>2 p</strong> (och +2 p bonus vid full pott).
+          . Varje rätt svar ger <strong style={{ color: '#10e89b' }}>2 p</strong>.
         </p>
         <div style={{ fontSize: '1.05rem', color: 'var(--nyar-gold-soft)', fontWeight: 700, marginTop: '0.4rem' }}>
           Gör er redo på mobilen — snart drar vi igång!
@@ -89,7 +89,7 @@ export const MatchTvBoard: React.FC<MatchTvBoardProps> = ({ round, teams }) => {
     <div className="nyar-card nyar-card--hero nyar-tv-board">
       <div className="nyar-tv-board-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
-          <span className="nyar-tv-eyebrow">PARA IHOP · 2 P/PAR (+2 P FULL POTT)</span>
+          <span className="nyar-tv-eyebrow">PARA IHOP · 2 P/PAR</span>
           {round.status === 'locked' && (
             <span className="nyar-tv-status-text">Svaren är låsta</span>
           )}
