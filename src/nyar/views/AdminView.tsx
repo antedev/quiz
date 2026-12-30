@@ -254,21 +254,36 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
               <div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--nyar-gold-soft)', fontWeight: 700, textTransform: 'uppercase' }}>
                   Aktiv matchningsrunda ·{' '}
-                  {snapshot.activeMatchRound.status === 'answering'
-                    ? 'Svar öppna'
-                    : snapshot.activeMatchRound.status === 'locked'
-                      ? 'Låst'
-                      : 'Avslöjad'}
+                  {snapshot.activeMatchRound.status === 'intro'
+                    ? 'Intro visas (redo att starta)'
+                    : snapshot.activeMatchRound.status === 'answering'
+                      ? 'Svar öppna'
+                      : snapshot.activeMatchRound.status === 'locked'
+                        ? 'Låst'
+                        : 'Avslöjad'}
                 </div>
                 <div style={{ fontWeight: 700, fontSize: '1.05rem', marginTop: '0.2rem' }}>
                   {snapshot.activeMatchRound.title}
                 </div>
                 <div style={{ fontSize: '0.85rem', color: 'var(--nyar-text-muted)', marginTop: '0.2rem' }}>
-                  {snapshot.activeMatchRound.answeredTeamIds.length} / {snapshot.teams.length} lag har skickat in
+                  {snapshot.activeMatchRound.status === 'intro'
+                    ? 'Läs upp reglerna — klicka sedan Starta för att visa bilderna och dra igång timern.'
+                    : `${snapshot.activeMatchRound.answeredTeamIds.length} / ${snapshot.teams.length} lag har skickat in`}
                 </div>
               </div>
 
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {snapshot.activeMatchRound.status === 'intro' && (
+                  <button
+                    type="button"
+                    className="nyar-btn nyar-btn--primary"
+                    disabled={busy}
+                    onClick={() => runAction({ type: 'begin_match_answering' })}
+                  >
+                    <Play size={15} />
+                    Starta runda (visa bilder & timer)
+                  </button>
+                )}
                 {snapshot.activeMatchRound.status === 'answering' && (
                   <button
                     type="button"
@@ -280,7 +295,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                     Lås svar
                   </button>
                 )}
-                {snapshot.activeMatchRound.status !== 'revealed' ? (
+                {snapshot.activeMatchRound.status !== 'intro' && snapshot.activeMatchRound.status !== 'revealed' ? (
                   <button
                     type="button"
                     className="nyar-btn nyar-btn--primary"
@@ -290,7 +305,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                     <Eye size={15} />
                     Avslöja på TV & ge poäng
                   </button>
-                ) : (
+                ) : snapshot.activeMatchRound.status === 'revealed' ? (
                   <button
                     type="button"
                     className="nyar-btn"
@@ -300,7 +315,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ code, onNavigate }) => {
                     <RotateCcw size={15} />
                     Spela upp reveal igen
                   </button>
-                )}
+                ) : null}
                 <button
                   type="button"
                   className="nyar-btn nyar-btn--ghost"

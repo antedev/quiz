@@ -130,6 +130,7 @@ interface StoredMatchRound {
   distractors: MatchPublicWork[];
   workOrder: string[];
   status: NewYearMatchStatus;
+  timeLimitSec: number | null;
   startedAt: number;
   endsAt: number | null;
   revealNonce: number;
@@ -522,7 +523,7 @@ const MATCH_PAIR_POOL: readonly MatchPairItem[] = [
     id: 'frank-miller',
     name: 'Frank Miller',
     lifespan: '1957–2026',
-    imageUrl: `${WIKI_THUMB_BASE}7/71/Frank_Miller_-_Lucca_Comics_%26_Games_2016.jpg/500px-Frank_Miller_-_Lucca_Comics_%26_Games_2016.jpg${WIKI_THUMB_QS}`,
+    imageUrl: `${WIKI_THUMB_BASE}9/99/FrankMillerSanDiego_crop.jpg/500px-FrankMillerSanDiego_crop.jpg${WIKI_THUMB_QS}`,
     workLabel: 'Sin City',
   },
   {
@@ -1031,6 +1032,7 @@ export class NewYearQuizManager {
     if (!round) return null;
 
     const revealed = round.status === 'revealed';
+    const isIntro = round.status === 'intro';
     const workById = new Map<string, MatchPublicWork>();
     for (const p of round.pairs) {
       workById.set(p.id, { workId: p.id, workLabel: p.workLabel });
@@ -1048,10 +1050,14 @@ export class NewYearQuizManager {
       endsAt: round.endsAt,
       revealNonce: round.revealNonce,
       revealAnswerAt: round.revealAnswerAt ?? null,
-      portraits: round.pairs.map((p) => ({ id: p.id, imageUrl: p.imageUrl })),
-      works: round.workOrder
-        .map((id) => workById.get(id))
-        .filter((w): w is MatchPublicWork => Boolean(w)),
+      pairCount: round.pairs.length,
+      workCount: round.pairs.length + (round.distractors?.length ?? 0),
+      portraits: isIntro ? [] : round.pairs.map((p) => ({ id: p.id, imageUrl: p.imageUrl })),
+      works: isIntro
+        ? []
+        : round.workOrder
+            .map((id) => workById.get(id))
+            .filter((w): w is MatchPublicWork => Boolean(w)),
       answeredTeamIds: Object.keys(round.submissions),
     };
 
@@ -1648,9 +1654,10 @@ export class NewYearQuizManager {
           pairs: set.pairs.map((p) => ({ ...p })),
           distractors,
           workOrder: shuffleWorkIds(allWorkIds),
-          status: 'answering',
+          status: 'intro',
+          timeLimitSec: limitSec,
           startedAt: now,
-          endsAt: limitSec ? now + limitSec * 1000 : null,
+          endsAt: null,
           revealNonce: 0,
           revealAnswerAt: null,
           submissions: {},
@@ -1658,6 +1665,18 @@ export class NewYearQuizManager {
           scored: false,
         };
         this.touchAndBroadcast(game);
+        return this.buildSnapshot(game, 'admin');
+      }
+      case 'begin_match_answering': {
+        const round = game.activeMatchRound;
+        if (!round) throw new NewYearHttpError(409, 'Ingen aktiv matchningsrunda');
+        if (round.status === 'intro') {
+          const now = this.now();
+          round.status = 'answering';
+          round.startedAt = now;
+          round.endsAt = round.timeLimitSec ? now + round.timeLimitSec * 1000 : null;
+          this.touchAndBroadcast(game);
+        }
         return this.buildSnapshot(game, 'admin');
       }
       case 'lock_match_round': {

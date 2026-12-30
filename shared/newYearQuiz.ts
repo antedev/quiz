@@ -319,7 +319,7 @@ export interface NewYearMatchSet {
   distractors?: MatchPublicWork[];
 }
 
-export type NewYearMatchStatus = 'answering' | 'locked' | 'revealed';
+export type NewYearMatchStatus = 'intro' | 'answering' | 'locked' | 'revealed';
 
 export interface MatchPublicPortrait {
   id: string;
@@ -359,6 +359,8 @@ export interface NewYearMatchRoundView {
   endsAt: number | null;
   revealNonce: number;
   revealAnswerAt: number | null;
+  pairCount: number;
+  workCount: number;
   portraits: MatchPublicPortrait[];
   /** Blandad ordning på verken så ordningen inte avslöjar facit. */
   works: MatchPublicWork[];
@@ -502,6 +504,7 @@ export type NewYearAdminAction =
   | { type: 'reveal_portrait_round' }
   | { type: 'close_portrait_round' }
   | { type: 'start_match_round'; setId: string; timeLimitSec?: number | null }
+  | { type: 'begin_match_answering' }
   | { type: 'lock_match_round' }
   | { type: 'reveal_match_round' }
   | { type: 'close_match_round' };

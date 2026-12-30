@@ -35,7 +35,6 @@ export const TeamView: React.FC<TeamViewProps> = ({ code, onNavigate }) => {
   const [color, setColor] = useState<string>(NEW_YEAR_TEAM_COLORS[0]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     setSession(loadTeamSession(code));
@@ -49,47 +48,10 @@ export const TeamView: React.FC<TeamViewProps> = ({ code, onNavigate }) => {
     }
   }, [snapshot?.code, snapshot?.title]);
 
-  const activeRound = snapshot?.activeConfidenceRound ?? null;
-  const activeMatch = snapshot?.activeMatchRound ?? null;
-  const pendingRevealAt =
-    activeRound?.status === 'revealed'
-      ? activeRound.revealAnswerAt
-      : activeMatch?.status === 'revealed'
-        ? activeMatch.revealAnswerAt
-        : null;
-  const pendingRevealNonce = activeRound?.revealNonce ?? activeMatch?.revealNonce ?? 0;
-
-  useEffect(() => {
-    if (!pendingRevealAt) return;
-    const remaining = pendingRevealAt - Date.now();
-    if (remaining <= 0) {
-      setNow(Date.now());
-      return;
-    }
-    setNow(Date.now());
-    const id = window.setTimeout(() => setNow(Date.now()), remaining + 50);
-    return () => window.clearTimeout(id);
-  }, [pendingRevealAt, pendingRevealNonce]);
-
   const myTeam = useMemo(() => {
     if (!session || !snapshot) return null;
     return snapshot.teams.find((t) => t.id === session.teamId) ?? null;
   }, [session, snapshot]);
-
-  // Dölj nya poäng i topp-badgen medan TV-animationen fortfarande rullar (inga spoilers!)
-  const displayedScore = useMemo(() => {
-    const rawScore = myTeam?.score ?? 0;
-    if (!session || !pendingRevealAt || now >= pendingRevealAt) return rawScore;
-    if (activeRound?.status === 'revealed') {
-      const pendingPts = activeRound.results?.find((r) => r.teamId === session.teamId)?.points ?? 0;
-      return Math.max(0, rawScore - pendingPts);
-    }
-    if (activeMatch?.status === 'revealed') {
-      const pendingPts = activeMatch.results?.find((r) => r.teamId === session.teamId)?.points ?? 0;
-      return Math.max(0, rawScore - pendingPts);
-    }
-    return rawScore;
-  }, [myTeam?.score, activeRound, activeMatch, pendingRevealAt, now, session]);
 
   // Om quizmaster rensat eller tagit bort laget, släpp gammal lokal session
   const sessionRemoved = Boolean(session && snapshot && !myTeam);
@@ -226,19 +188,6 @@ export const TeamView: React.FC<TeamViewProps> = ({ code, onNavigate }) => {
         <>
           {snapshot?.activeConfidenceRound || snapshot?.activePortraitRound || snapshot?.activeMatchRound ? (
             <>
-              <div className="nyar-team-strip">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
-                  <span className="nyar-team-swatch" style={{ background: myTeam?.color ?? session.color }} />
-                  <span style={{ fontWeight: 700, fontSize: '0.95rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {myTeam?.name ?? session.teamName}
-                  </span>
-                  <span className={`nyar-dot ${connected ? 'nyar-dot--online' : ''}`} />
-                </div>
-                <div className="nyar-pill nyar-pill--gold" style={{ padding: '0.2rem 0.65rem', fontSize: '0.85rem' }}>
-                  <Trophy size={13} />
-                  {displayedScore} p
-                </div>
-              </div>
               {snapshot.activeConfidenceRound && (
                 <ConfidenceTeamPanel
                   code={code}

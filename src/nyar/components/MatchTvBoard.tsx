@@ -48,6 +48,42 @@ export const MatchTvBoard: React.FC<MatchTvBoardProps> = ({ round, teams }) => {
 
   const answeredSet = useMemo(() => new Set(round.answeredTeamIds), [round.answeredTeamIds]);
   const remainingSec = round.endsAt ? Math.max(0, Math.ceil((round.endsAt - now) / 1000)) : null;
+  const distractorCount = Math.max(0, round.workCount - round.pairCount);
+
+  if (round.status === 'intro') {
+    return (
+      <div className="nyar-card nyar-card--hero nyar-tv-board" style={{ justifyContent: 'center', alignItems: 'center', textAlign: 'center', gap: '1.5rem' }}>
+        <div className="nyar-tv-eyebrow" style={{ fontSize: '0.95rem' }}>
+          PARA IHOP · 2026
+        </div>
+        <h2 style={{ margin: 0, fontSize: 'clamp(2rem, 4vw, 3.2rem)', color: '#ffffff', lineHeight: 1.18 }}>
+          {round.title}
+        </h2>
+        <p
+          style={{
+            margin: 0,
+            maxWidth: '760px',
+            fontSize: 'clamp(1.25rem, 2.2vw, 1.7rem)',
+            lineHeight: 1.55,
+            color: '#e2e8f0',
+          }}
+        >
+          Följande personer lämnade oss under 2026. Kan du para ihop rätt person med rätt verk? Det är{' '}
+          <strong style={{ color: '#fbbf24' }}>{round.pairCount} personer</strong> och{' '}
+          <strong style={{ color: '#fbbf24' }}>{round.workCount} olika verk</strong>
+          {distractorCount > 0 ? (
+            <>
+              , så <strong style={{ color: '#fbbf24' }}>{distractorCount} är villospår</strong>
+            </>
+          ) : null}
+          . Varje rätt svar ger <strong style={{ color: '#10e89b' }}>2 p</strong> (och +2 p bonus vid full pott).
+        </p>
+        <div style={{ fontSize: '1.05rem', color: 'var(--nyar-gold-soft)', fontWeight: 700, marginTop: '0.4rem' }}>
+          Gör er redo på mobilen — snart drar vi igång!
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="nyar-card nyar-card--hero nyar-tv-board">

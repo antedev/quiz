@@ -42,7 +42,19 @@ describe('Nyårsquiz – Para ihop (Ansikte ↔ Verk)', () => {
         timeLimitSec: 60,
       });
 
+      // Börjar i intro-läge: antal personer/verk syns, men bilder & alternativ döljs tills quizmaster startar
+      const screenIntro = manager.getSnapshot(code, 'screen');
+      expect(screenIntro.activeMatchRound?.status).toBe('intro');
+      expect(screenIntro.activeMatchRound?.pairCount).toBe(4);
+      expect(screenIntro.activeMatchRound?.workCount).toBe(6);
+      expect(screenIntro.activeMatchRound?.portraits).toHaveLength(0);
+      expect(screenIntro.activeMatchRound?.works).toHaveLength(0);
+
+      // Släpp igång rundan (bilder + timer)
+      manager.adminAction(code, auth, { type: 'begin_match_answering' });
+
       const screenBefore = manager.getSnapshot(code, 'screen');
+      expect(screenBefore.activeMatchRound?.status).toBe('answering');
       expect(screenBefore.activeMatchRound?.portraits).toHaveLength(4);
       // 4 riktiga verk + 2 fejkade villospår = 6 svarsalternativ!
       expect(screenBefore.activeMatchRound?.works).toHaveLength(6);

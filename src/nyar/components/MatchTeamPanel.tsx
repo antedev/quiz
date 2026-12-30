@@ -145,10 +145,48 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ code, round, ses
     }
   };
 
-  const distractorCount = Math.max(0, round.works.length - round.portraits.length);
+  const distractorCount = Math.max(0, round.workCount - round.pairCount);
+
+  const workLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const w of round.works) {
+      map.set(w.workId, w.workLabel);
+    }
+    for (const p of round.solutionPairs ?? []) {
+      map.set(p.id, p.workLabel);
+    }
+    return map;
+  }, [round.works, round.solutionPairs]);
+
+  if (round.status === 'intro') {
+    return (
+      <div className="nyar-card nyar-card--hero nyar-conf-mobile-card" style={{ gap: '0.85rem', padding: '1.25rem 1.05rem', textAlign: 'center' }}>
+        <div style={{ fontSize: '0.76rem', fontWeight: 800, letterSpacing: '0.09em', color: 'var(--nyar-gold)' }}>
+          PARA IHOP · 2026
+        </div>
+        <h2 className="nyar-conf-prompt" style={{ fontSize: '1.25rem' }}>
+          {round.title}
+        </h2>
+        <p style={{ margin: 0, fontSize: '0.96rem', lineHeight: 1.5, color: '#e2e8f0' }}>
+          Följande personer lämnade oss under 2026. Kan du para ihop rätt person med rätt verk? Det är{' '}
+          <strong style={{ color: '#fbbf24' }}>{round.pairCount} personer</strong> och{' '}
+          <strong style={{ color: '#fbbf24' }}>{round.workCount} olika verk</strong>
+          {distractorCount > 0 ? (
+            <>
+              , så <strong style={{ color: '#fbbf24' }}>{distractorCount} är villospår</strong>
+            </>
+          ) : null}
+          . Varje rätt svar ger <strong style={{ color: '#10e89b' }}>2 p</strong>.
+        </p>
+        <div style={{ fontSize: '0.84rem', color: 'var(--nyar-gold-soft)', fontWeight: 700, paddingTop: '0.2rem' }}>
+          Gör er redo — spelet startar strax!
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="nyar-card nyar-card--hero nyar-conf-mobile-card">
+    <div className="nyar-card nyar-card--hero nyar-conf-mobile-card nyar-match-mobile-card">
       <div className="nyar-conf-toprow">
         <h2 className="nyar-conf-prompt" style={{ fontSize: '1rem' }}>{round.title}</h2>
         {remainingSec !== null && round.status === 'answering' && (
@@ -234,6 +272,8 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ code, round, ses
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
             {(round.solutionPairs ?? []).map((pair) => {
               const hit = myResult?.correctPairIds.includes(pair.id);
+              const myWorkId = round.mySubmission?.mapping?.[pair.id];
+              const myWorkLabel = myWorkId ? workLabelById.get(myWorkId) : undefined;
               return (
                 <div
                   key={pair.id}
@@ -252,6 +292,11 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ code, round, ses
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{pair.name}</div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--nyar-gold-soft)' }}>{pair.workLabel}</div>
+                      {!hit && myWorkLabel && (
+                        <div style={{ fontSize: '0.72rem', color: '#fda4af' }}>
+                          Ert val: {myWorkLabel}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <span style={{ fontSize: '0.84rem', fontWeight: 800, color: hit ? '#10e89b' : '#94a3b8' }}>
@@ -353,7 +398,7 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({ code, round, ses
               className="nyar-btn nyar-btn--primary"
               type="submit"
               disabled={isLockedForTeam || submitting || pairedCount === 0}
-              style={{ width: '100%', padding: '0.78rem 1rem', fontSize: '0.96rem' }}
+              style={{ width: '100%', padding: '0.68rem 0.9rem', fontSize: '0.94rem' }}
             >
               {feedback && !submitting ? <Check size={16} /> : <Send size={16} />}
               {isLockedForTeam
