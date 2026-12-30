@@ -243,7 +243,7 @@ export const ConfidenceBigScreenPanel: React.FC<ConfidenceBigScreenPanelProps> =
       </header>
 
       <main style={{ flex: 1, maxWidth: '1320px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-        <h1 className="serif-font" style={{ margin: 0, fontSize: 'clamp(1.6rem, 3vw, 2.35rem)', lineHeight: 1.2, color: '#fff' }}>
+        <h1 style={{ margin: 0, fontSize: 'clamp(1.6rem, 3vw, 2.35rem)', fontWeight: 800, letterSpacing: '-0.015em', lineHeight: 1.22, color: '#fff' }}>
           {round.prompt}
         </h1>
 

@@ -54,7 +54,7 @@ export const IntroHostPanel: React.FC<IntroHostPanelProps> = ({
       </div>
 
       <div>
-        <h2 className="serif-font" style={{ margin: '0 0 6px', fontSize: '1.35rem', color: '#0f172a' }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
           {intro.title}
         </h2>
         {intro.body && (

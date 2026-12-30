@@ -74,7 +74,7 @@ export const LiveApp: React.FC<LiveAppProps> = ({
             boxShadow: '0 24px 60px rgba(0, 0, 0, 0.4)',
           }}
         >
-          <h1 className="serif-font" style={{ margin: '0 0 8px', fontSize: '1.45rem', color: '#0f172a' }}>
+          <h1 style={{ margin: '0 0 8px', fontSize: '1.45rem', fontWeight: 800, color: '#0f172a' }}>
             {isSv ? 'Ogiltig rumskod' : 'Invalid room code'}
           </h1>
           <p style={{ margin: '0 0 18px', fontSize: '0.9rem', color: '#475569', lineHeight: 1.45 }}>

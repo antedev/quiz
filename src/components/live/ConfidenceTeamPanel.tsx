@@ -232,7 +232,7 @@ export const ConfidenceTeamPanel: React.FC<ConfidenceTeamPanelProps> = ({
               <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#92400e' }}>
                 {isSv ? 'Rätt svar' : 'Correct answer'}
               </div>
-              <div className="serif-font" style={{ fontSize: '1.65rem', fontWeight: 900, color: '#0f172a' }}>
+              <div style={{ fontSize: '1.65rem', fontWeight: 900, color: '#0f172a' }}>
                 {round.answer !== undefined ? formatQuizNumber(round.answer, langKey) : '–'} {round.unit}
               </div>
               {round.explanation && (

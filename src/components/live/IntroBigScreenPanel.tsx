@@ -79,7 +79,6 @@ export const IntroBigScreenPanel: React.FC<IntroBigScreenPanelProps> = ({
           </span>
 
           <h1
-            className="serif-font"
             style={{
               margin: 0,
               fontSize: 'clamp(2.2rem, 4.8vw, 3.8rem)',

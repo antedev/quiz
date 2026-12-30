@@ -185,7 +185,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
     return (
       <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-primary)', padding: '20px' }}>
         <div style={{ maxWidth: '420px', background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '18px', padding: '24px', textAlign: 'center', boxShadow: 'var(--shadow-md)' }}>
-          <h1 className="serif-font" style={{ margin: '0 0 8px', fontSize: '1.3rem' }}>
+          <h1 style={{ margin: '0 0 8px', fontSize: '1.3rem', fontWeight: 800 }}>
             {isSv ? 'Saknar Quizmaster-nyckel' : 'Missing Host Token'}
           </h1>
           <p style={{ margin: '0 0 16px', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
@@ -209,7 +209,7 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
     return (
       <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-primary)', padding: '20px' }}>
         <div style={{ textAlign: 'center' }}>
-          <h1 className="serif-font">{isSv ? 'Rummet hittades inte' : 'Room not found'}</h1>
+          <h1 style={{ fontWeight: 800 }}>{isSv ? 'Rummet hittades inte' : 'Room not found'}</h1>
           <button
             type="button"
             onClick={() => onNavigate('/live/control')}

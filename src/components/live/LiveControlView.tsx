@@ -438,7 +438,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Tv size={18} style={{ color: 'var(--accent-gold-dark)' }} />
-            <h2 className="serif-font" style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
+            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
               {isSv ? 'Starta nytt Live-rum (Quizmaster)' : 'Host a New Live Room'}
             </h2>
           </div>

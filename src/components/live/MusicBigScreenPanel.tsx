@@ -195,7 +195,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                   ? isSv ? 'DEL 1 · INTRO & VERS' : 'PART 1 · INTRO & VERSE'
                   : isSv ? 'DEL 2 · REFRÄNG' : 'PART 2 · CHORUS'}
               </div>
-              <h1 className="serif-font" style={{ margin: '8px 0 6px', fontSize: '2.5rem', fontWeight: 900 }}>
+              <h1 style={{ margin: '8px 0 6px', fontSize: '2.5rem', fontWeight: 900 }}>
                 {isPart1
                   ? isSv ? `Låt ${trackIdx + 1} av ${total} · Intro` : `Track ${trackIdx + 1} of ${total} · Intro`
                   : isSv ? `Låt ${trackIdx + 1} av ${total} · Refräng` : `Track ${trackIdx + 1} of ${total} · Chorus`}
@@ -362,7 +362,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
             }}
           >
             <Lock size={54} style={{ color: '#fbbf24', marginBottom: '14px' }} />
-            <h1 className="serif-font" style={{ margin: '0 0 10px', fontSize: '2.4rem' }}>
+            <h1 style={{ margin: '0 0 10px', fontSize: '2.4rem', fontWeight: 900 }}>
               {isSv ? 'Alla svar är låsta!' : 'All Answers Locked!'}
             </h1>
             <p style={{ margin: 0, fontSize: '1.15rem', color: '#cbd5e1' }}>
@@ -410,7 +410,7 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
                 <Sparkles size={15} style={{ verticalAlign: '-2px', marginRight: '5px' }} />
                 {isSv ? 'RÄTT SVAR' : 'CORRECT ANSWER'}
               </div>
-              <h1 className="serif-font" style={{ margin: '8px 0 4px', fontSize: '2.8rem', fontWeight: 900 }}>
+              <h1 style={{ margin: '8px 0 4px', fontSize: '2.8rem', fontWeight: 900 }}>
                 {track.title}
               </h1>
               <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#e2e8f0' }}>{track.artist}</div>

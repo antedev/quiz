@@ -1176,7 +1176,7 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                 </span>
               </div>
 
-              <div className="serif-font" style={{ fontSize: '1.28rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.2 }}>
+              <div style={{ fontSize: '1.28rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.2 }}>
                 {pName}{' '}
                 <span style={{ fontFamily: 'inherit', fontSize: '0.9rem', fontWeight: 700, color: '#475569' }}>
                   ({currentPerson.birthDate.year}–{currentPerson.deathDate?.year ?? (isSv ? 'nu' : 'now')})

@@ -258,7 +258,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             }}
           >
             <div style={{ fontSize: '2.4rem', marginBottom: '8px' }}>🎵</div>
-            <h2 className="serif-font" style={{ margin: '0 0 8px', fontSize: '1.5rem' }}>
+            <h2 style={{ margin: '0 0 8px', fontSize: '1.5rem', fontWeight: 900 }}>
               {isSv ? 'Redo för Musikquiz!' : 'Ready for Music Quiz!'}
             </h2>
             <p style={{ margin: '0 0 14px', color: '#475569', fontSize: '0.94rem' }}>
@@ -636,7 +636,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             }}
           >
             <Lock size={34} style={{ color: '#64748b', marginBottom: '10px' }} />
-            <h2 className="serif-font" style={{ margin: '0 0 8px' }}>
+            <h2 style={{ margin: '0 0 8px', fontWeight: 800 }}>
               {isSv ? 'Svaren är låsta!' : 'Answers Locked!'}
             </h2>
             <p style={{ margin: '0 0 16px', color: '#475569', fontSize: '0.92rem' }}>
@@ -677,7 +677,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
           <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#a16207', textTransform: 'uppercase' }}>
             {isSv ? `FACIT · LÅT ${trackIdx + 1}/${total}` : `ANSWER · TRACK ${trackIdx + 1}/${total}`}
           </div>
-          <h2 className="serif-font" style={{ margin: '6px 0 4px', fontSize: '1.6rem' }}>
+          <h2 style={{ margin: '6px 0 4px', fontSize: '1.6rem', fontWeight: 900 }}>
             {track?.title ?? '—'}
           </h2>
           <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#475569' }}>{track?.artist ?? '—'}</div>

@@ -208,7 +208,7 @@ export const PortraitBigScreenPanel: React.FC<PortraitBigScreenPanelProps> = ({
               <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                 {round.memorialLabel ? `${round.memorialLabel} · ${round.lifespan}` : round.lifespan}
               </div>
-              <h2 className="serif-font" style={{ margin: '4px 0 0', fontSize: 'clamp(2rem, 3.6vw, 2.9rem)', color: '#fff' }}>
+              <h2 style={{ margin: '4px 0 0', fontSize: 'clamp(2rem, 3.6vw, 2.9rem)', fontWeight: 900, color: '#fff' }}>
                 {round.answerName}
               </h2>
               {round.summary && (
@@ -219,7 +219,7 @@ export const PortraitBigScreenPanel: React.FC<PortraitBigScreenPanelProps> = ({
             </div>
           ) : (
             <div>
-              <h2 className="serif-font" style={{ margin: 0, fontSize: 'clamp(1.7rem, 3vw, 2.4rem)', color: '#fff' }}>
+              <h2 style={{ margin: 0, fontSize: 'clamp(1.7rem, 3vw, 2.4rem)', fontWeight: 800, color: '#fff' }}>
                 {isSv ? 'Vem är personen på bilden?' : 'Who is the person in the photo?'}
               </h2>
               <p style={{ margin: '6px 0 0', color: '#93c5fd', fontSize: '1rem', fontWeight: 600 }}>

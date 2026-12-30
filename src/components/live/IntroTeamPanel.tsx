@@ -54,7 +54,7 @@ export const IntroTeamPanel: React.FC<IntroTeamPanelProps> = ({ intro, isSv }) =
           {intro.eyebrow || (isSv ? 'NÄSTA MOMENT' : 'UP NEXT')}
         </span>
 
-        <h1 className="serif-font" style={{ margin: 0, fontSize: '1.45rem', color: '#0f172a', lineHeight: 1.2 }}>
+        <h1 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800, color: '#0f172a', lineHeight: 1.2 }}>
           {intro.title}
         </h1>
 

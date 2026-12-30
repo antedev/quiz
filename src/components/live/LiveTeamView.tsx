@@ -419,7 +419,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
       return (
         <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-primary)', padding: '20px' }}>
           <div style={{ maxWidth: '400px', background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '18px', padding: '24px', textAlign: 'center', boxShadow: 'var(--shadow-md)' }}>
-            <h1 className="serif-font" style={{ margin: '0 0 8px', fontSize: '1.4rem' }}>
+            <h1 style={{ margin: '0 0 8px', fontSize: '1.4rem', fontWeight: 800 }}>
               {isSv ? 'Rummet hittades inte' : 'Room not found'}
             </h1>
             <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
@@ -702,7 +702,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
           textAlign: 'center',
         }}
       >
-        <h2 className="serif-font" style={{ margin: '0 0 8px', fontSize: '1.25rem', color: '#0f172a' }}>
+        <h2 style={{ margin: '0 0 8px', fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
           {isSv ? 'Vill du lämna spelet?' : 'Leave the game?'}
         </h2>
         <p style={{ margin: '0 0 18px', fontSize: '0.88rem', color: '#475569', lineHeight: 1.45 }}>
@@ -1145,7 +1145,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
         >
           {readyCountdownSeconds}
         </div>
-        <div className="serif-font" style={{ fontSize: '1.35rem', fontWeight: 800, color: '#e2e8f0' }}>
+        <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#e2e8f0' }}>
           {isSv ? 'Gör er redo!' : 'Get ready!'}
         </div>
       </div>
@@ -1168,7 +1168,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
       >
         <div style={{ textAlign: 'center', background: '#1e293b', padding: '28px 36px', borderRadius: '20px', border: '2px solid #fbbf24' }}>
           <Pause size={40} style={{ color: '#fbbf24', marginBottom: '8px' }} />
-          <div className="serif-font" style={{ fontSize: '1.6rem', fontWeight: 900 }}>
+          <div style={{ fontSize: '1.6rem', fontWeight: 900 }}>
             {isSv ? 'SPELET ÄR PAUSAT' : 'GAME PAUSED'}
           </div>
         </div>

@@ -225,7 +225,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <h2 className="serif-font" style={{ fontSize: isMobile ? '1.12rem' : '1.3rem', fontWeight: 900, margin: 0 }}>
+                <h2 style={{ fontSize: isMobile ? '1.12rem' : '1.3rem', fontWeight: 900, margin: 0 }}>
                   {activeProfile.name}
                 </h2>
                 <span

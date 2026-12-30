@@ -339,7 +339,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
     return (
       <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0f172a', color: '#fff', padding: '24px' }}>
         <div style={{ textAlign: 'center', maxWidth: '460px' }}>
-          <h1 className="serif-font" style={{ fontSize: '1.8rem', marginBottom: '10px' }}>
+          <h1 style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '10px' }}>
             {isSv ? 'Rummet hittades inte' : 'Room not found'}
           </h1>
           <p style={{ color: '#94a3b8' }}>
@@ -1150,7 +1150,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 >
                   {readyCountdownSeconds}
                 </div>
-                <div className="serif-font" style={{ fontSize: '1.65rem', fontWeight: 800, color: '#e2e8f0' }}>
+                <div style={{ fontSize: '1.65rem', fontWeight: 800, color: '#e2e8f0' }}>
                   {isSv ? 'Gör er redo — titta på kartan!' : 'Get ready — eyes on the map!'}
                 </div>
               </div>
@@ -1418,7 +1418,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 </div>
               )}
               <div style={{ minWidth: 0 }}>
-                <h2 className="serif-font" style={{ margin: 0, fontSize: '1.55rem', fontWeight: 900, color: '#fff', lineHeight: 1.15 }}>
+                <h2 style={{ margin: 0, fontSize: '1.55rem', fontWeight: 900, color: '#fff', lineHeight: 1.15 }}>
                   {pName}
                 </h2>
                 <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#fbbf24', marginTop: '3px' }}>

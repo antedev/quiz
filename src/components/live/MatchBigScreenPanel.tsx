@@ -104,7 +104,7 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
 
       <div style={{ maxWidth: '1320px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px', flex: 1 }}>
         <div>
-          <h1 className="serif-font" style={{ margin: 0, fontSize: 'clamp(1.7rem, 3vw, 2.3rem)' }}>{round.title}</h1>
+          <h1 style={{ margin: 0, fontSize: 'clamp(1.7rem, 3vw, 2.3rem)', fontWeight: 900, letterSpacing: '-0.02em' }}>{round.title}</h1>
           {round.subtitle && <p style={{ margin: '4px 0 0', color: '#93c5fd', fontSize: '1rem' }}>{round.subtitle}</p>}
         </div>
 
@@ -175,40 +175,86 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
             </div>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: pairs.length <= 4 ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
-            {pairs.map((p, idx) => {
-              const visible = idx < revealedCount;
-              return (
-                <div
-                  key={p.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '16px',
-                    padding: '14px',
-                    borderRadius: '16px',
-                    background: visible ? 'rgba(22, 163, 74, 0.16)' : 'rgba(255,255,255,0.04)',
-                    border: `1.5px solid ${visible ? '#4ade80' : 'rgba(255,255,255,0.1)'}`,
-                    opacity: visible ? 1 : 0.25,
-                    transform: visible ? 'translateY(0)' : 'translateY(6px)',
-                    transition: 'opacity 360ms ease, transform 360ms ease, background 360ms ease',
-                  }}
-                >
-                  <img
-                    src={p.imageUrl}
-                    alt={p.name}
-                    style={{ width: '74px', height: '94px', borderRadius: '12px', objectFit: 'cover', objectPosition: 'center 20%', flexShrink: 0 }}
-                  />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#fde68a' }}>{p.lifespan}</div>
-                    <div className="serif-font" style={{ fontSize: '1.35rem', fontWeight: 900, color: '#fff' }}>{p.name}</div>
-                    <div style={{ marginTop: '4px', fontSize: '1.05rem', fontWeight: 800, color: '#86efac' }}>
-                      → {visible ? p.workLabel : '???'}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: pairs.length <= 4 ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(290px, 1fr))', gap: '14px' }}>
+              {pairs.map((p, idx) => {
+                const visible = idx < revealedCount;
+                const hitTeams = results.filter((r) => r.correctPairIds.includes(p.id));
+                return (
+                  <div
+                    key={p.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '16px',
+                      padding: '14px',
+                      borderRadius: '16px',
+                      background: visible ? 'rgba(22, 163, 74, 0.16)' : 'rgba(255,255,255,0.04)',
+                      border: `1.5px solid ${visible ? '#4ade80' : 'rgba(255,255,255,0.1)'}`,
+                      opacity: visible ? 1 : 0.25,
+                      transform: visible ? 'translateY(0)' : 'translateY(6px)',
+                      transition: 'opacity 360ms ease, transform 360ms ease, background 360ms ease',
+                    }}
+                  >
+                    <img
+                      src={p.imageUrl}
+                      alt={visible ? p.name : `Porträtt ${idx + 1}`}
+                      style={{ width: '74px', height: '94px', borderRadius: '12px', objectFit: 'cover', objectPosition: 'center 20%', flexShrink: 0 }}
+                    />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#fde68a' }}>
+                        {visible ? p.lifespan : isSv ? `Par #${idx + 1}` : `Pair #${idx + 1}`}
+                      </div>
+                      <div style={{ fontSize: '1.22rem', fontWeight: 800, color: '#fff', lineHeight: 1.2 }}>
+                        {visible ? p.name : '???'}
+                      </div>
+                      <div style={{ fontSize: '0.96rem', fontWeight: 700, color: '#86efac' }}>
+                        → {visible ? p.workLabel : isSv ? 'Avslöjas...' : 'Revealing...'}
+                      </div>
+                      {visible && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '5px' }}>
+                          {hitTeams.length > 0 ? (
+                            hitTeams.map((t) => (
+                              <span
+                                key={t.teamId}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  padding: '2px 8px',
+                                  borderRadius: '999px',
+                                  fontSize: '0.75rem',
+                                  fontWeight: 700,
+                                  color: '#f8fafc',
+                                  border: `1px solid ${t.teamColor}`,
+                                  background: `${t.teamColor}28`,
+                                }}
+                              >
+                                <span style={{ width: '7px', height: '7px', borderRadius: '999px', background: t.teamColor, flexShrink: 0 }} />
+                                {t.teamName}
+                              </span>
+                            ))
+                          ) : (
+                            <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 600 }}>
+                              {isSv ? 'Inget lag satte detta par' : 'No team got this pair'}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
+
+            {showSummary && round.distractorLabels && round.distractorLabels.length > 0 && (
+              <div style={{ fontSize: '0.88rem', color: '#94a3b8' }}>
+                <strong style={{ color: '#cbd5e1' }}>
+                  {isSv ? 'Villospår som inte hörde till någon:' : 'Distractors:'}
+                </strong>{' '}
+                {round.distractorLabels.join(' · ')}
+              </div>
+            )}
           </div>
         )}
 

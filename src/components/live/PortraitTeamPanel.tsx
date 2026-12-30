@@ -306,7 +306,7 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
               <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#92400e' }}>
                 {round.memorialLabel ? `${round.memorialLabel} · ${round.lifespan}` : round.lifespan}
               </div>
-              <div className="serif-font" style={{ fontSize: '1.45rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
+              <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#0f172a', marginTop: '2px' }}>
                 {round.answerName}
               </div>
               {round.summary && (
