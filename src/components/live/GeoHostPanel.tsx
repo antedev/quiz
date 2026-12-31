@@ -212,6 +212,7 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
             ? `${person.birthDate.year}–${person.deathDate?.year ?? (isSv ? 'nu' : 'now')}`
             : '';
           const canSkipThis = allowSkip && (snapshot.phase !== 'lobby' || hostPersonIds.length > 1);
+          const isTestRound = Boolean(snapshot.hostTestRoundIndices?.includes(idx));
           return (
             <div
               key={`${pid}-${idx}`}
@@ -222,13 +223,13 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                 gap: '8px',
                 padding: '6px 10px',
                 borderRadius: '9px',
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
+                background: isTestRound ? '#fffbeb' : '#f8fafc',
+                border: `1px solid ${isTestRound ? '#f59e0b' : '#e2e8f0'}`,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--accent-blue)', width: '24px', flexShrink: 0 }}>
-                  #{idx + 1}
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: isTestRound ? '#b45309' : 'var(--accent-blue)', width: '24px', flexShrink: 0 }}>
+                  {isTestRound ? '🧪' : `#${idx + 1}`}
                 </span>
                 {person?.image?.thumb ? (
                   <img
@@ -252,26 +253,49 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                   )}
                 </div>
               </div>
-              {canSkipThis && (
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => void onAction({ action: 'skip_geo_round', roundIndex: idx })}
-                  style={{
-                    padding: '3px 9px',
-                    borderRadius: '6px',
-                    border: '1px solid #fca5a5',
-                    background: '#fef2f2',
-                    color: '#b91c1c',
-                    fontSize: '0.74rem',
-                    fontWeight: 800,
-                    cursor: actionBusy ? 'not-allowed' : 'pointer',
-                    flexShrink: 0,
-                  }}
-                >
-                  {isSv ? 'Hoppa över' : 'Skip'}
-                </button>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                {allowSkip && (
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => void onAction({ action: 'toggle_test_round', roundIndex: idx })}
+                    title={isSv ? 'Växla testfråga (0 p)' : 'Toggle test round (0 pts)'}
+                    style={{
+                      padding: '3px 7px',
+                      borderRadius: '6px',
+                      border: `1px solid ${isTestRound ? '#f59e0b' : '#cbd5e1'}`,
+                      background: isTestRound ? '#fef3c7' : '#fff',
+                      color: isTestRound ? '#92400e' : '#64748b',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: actionBusy ? 'not-allowed' : 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    🧪
+                  </button>
+                )}
+                {canSkipThis && (
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => void onAction({ action: 'skip_geo_round', roundIndex: idx })}
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: '6px',
+                      border: '1px solid #fca5a5',
+                      background: '#fef2f2',
+                      color: '#b91c1c',
+                      fontSize: '0.74rem',
+                      fontWeight: 800,
+                      cursor: actionBusy ? 'not-allowed' : 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {isSv ? 'Hoppa över' : 'Skip'}
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}
@@ -537,8 +561,8 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                                     }
                                     style={{ width: '15px', height: '15px', accentColor: '#7c3aed', flexShrink: 0, cursor: 'pointer' }}
                                   />
-                                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#7c3aed', width: '20px', flexShrink: 0 }}>
-                                    #{idx + 1}
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: tr.enabled && tr.isTest ? '#b45309' : '#7c3aed', width: '20px', flexShrink: 0 }}>
+                                    {tr.enabled && tr.isTest ? '🧪' : `#${idx + 1}`}
                                   </span>
                                   <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {tr.title}{' '}
@@ -546,6 +570,32 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                                   </span>
                                 </label>
                                 <div style={{ display: 'flex', gap: '2px', flexShrink: 0 }}>
+                                  <button
+                                    type="button"
+                                    disabled={!tr.enabled}
+                                    onClick={() =>
+                                      setHalftimeTracks((prev) =>
+                                        prev
+                                          ? prev.map((x, i) =>
+                                              i === idx ? { ...x, isTest: x.isTest ? undefined : true } : x
+                                            )
+                                          : prev
+                                      )
+                                    }
+                                    title={isSv ? 'Markera som testlåt (0 riktiga poäng)' : 'Mark as test track (0 real points)'}
+                                    style={{
+                                      padding: '2px 5px',
+                                      borderRadius: '5px',
+                                      border: `1px solid ${tr.isTest && tr.enabled ? '#f59e0b' : '#e2e8f0'}`,
+                                      background: tr.isTest && tr.enabled ? '#fef3c7' : '#fff',
+                                      color: tr.isTest && tr.enabled ? '#92400e' : '#64748b',
+                                      fontSize: '0.68rem',
+                                      fontWeight: 800,
+                                      cursor: tr.enabled ? 'pointer' : 'default',
+                                    }}
+                                  >
+                                    🧪
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={idx === 0}

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Clock, Lock, X } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 import { PORTRAIT_STEPS, getPortraitStepPoints } from '../../../shared/partyMechanics.ts';
 import { PixelatedPortrait } from './PixelatedPortrait.tsx';
 
@@ -80,10 +81,13 @@ export const PortraitBigScreenPanel: React.FC<PortraitBigScreenPanelProps> = ({
             }}
           >
             🖼️ {isSv ? 'VEM ÄR DET?' : 'WHO IS IT?'}
-            {snapshot.totalQuestions
-              ? ` · ${snapshot.questionNumber}/${snapshot.totalQuestions}`
-              : ''}
+            {snapshot.currentRoundIsTest
+              ? isSv ? ' · 🧪 TESTFRÅGA (0 P)' : ' · 🧪 TEST (0 PTS)'
+              : snapshot.totalQuestions
+                ? ` · ${snapshot.questionNumber}/${snapshot.totalQuestions}`
+                : ''}
           </span>
+          {snapshot.currentRoundIsTest && <TestQuestionBanner variant="tv" isSv={isSv} />}
 
           {round.status === 'active' && remainingSec !== null && (
             <span

@@ -243,6 +243,8 @@ interface StoredRoom {
   revision?: number;
   personIds: string[];
   livingPersonIds: string[];
+  /** Standalone geo round indices marked as practice/test rounds (0 real points). */
+  testRoundIndices?: number[];
   roundDurationSeconds: number;
   phase: LivePhase;
   roundIndex: number;
@@ -684,6 +686,7 @@ export class LiveRoomManager {
         ...(spotifyUrl ? { spotifyUrl } : {}),
         ...(acceptedTitles && acceptedTitles.length > 0 ? { acceptedTitles } : {}),
         ...(acceptedArtists && acceptedArtists.length > 0 ? { acceptedArtists } : {}),
+        ...(raw.isTest === true ? { isTest: true } : {}),
       });
     }
     return tracks;
@@ -691,6 +694,17 @@ export class LiveRoomManager {
 
   private isUnifiedRoom(room: StoredRoom): boolean {
     return Array.isArray(room.items) && room.items.length > 0;
+  }
+
+  private isRoundTest(room: StoredRoom, index: number): boolean {
+    if (this.isUnifiedRoom(room)) {
+      const it = room.items?.[index];
+      return Boolean(it && it.kind !== 'intro' && it.isTest === true);
+    }
+    if ((room.mode ?? 'geo') === 'music') {
+      return Boolean(room.musicTracks?.[index]?.isTest === true);
+    }
+    return Boolean(room.testRoundIndices?.includes(index));
   }
 
   private getCurrentItem(room: StoredRoom): LiveQuizItem | null {
@@ -752,7 +766,7 @@ export class LiveRoomManager {
     for (const idx of room.completedOrder ?? []) {
       if (seen.has(idx) || skipped.has(idx)) continue;
       const it = items[idx];
-      if (!it || it.kind === 'intro') continue;
+      if (!it || it.kind === 'intro' || it.isTest) continue;
       seen.add(idx);
       out.push(idx);
     }
@@ -762,7 +776,7 @@ export class LiveRoomManager {
       !skipped.has(room.roundIndex)
     ) {
       const cur = items[room.roundIndex];
-      if (cur && cur.kind !== 'intro') {
+      if (cur && cur.kind !== 'intro' && !cur.isTest) {
         out.push(room.roundIndex);
       }
     }
@@ -859,7 +873,7 @@ export class LiveRoomManager {
       const items = room.items ?? [];
       for (let i = 0; i < items.length; i++) {
         const item = items[i]!;
-        if (item.kind === 'intro') continue;
+        if (item.kind === 'intro' || item.isTest) continue;
         if (item.kind === 'geo') {
           const rec = team.rounds[i];
           if (rec?.status === 'solved') {
@@ -925,6 +939,7 @@ export class LiveRoomManager {
         const idx = Number(idxStr);
         if (idx > mIdx) continue;
         if (idx === mIdx && !includeCurrent) continue;
+        if (this.isRoundTest(room, idx)) continue;
         const ans = roundMap[team.id];
         if (!ans) continue;
         totalScore += ans.totalScore;
@@ -942,6 +957,7 @@ export class LiveRoomManager {
       const idx = Number(idxStr);
       // Räkna inte med pågående ronds resultat förrän ronden avslutats för rankingen, men när laget redan löst är det slutgiltigt
       if (idx > room.roundIndex) continue;
+      if (this.isRoundTest(room, idx)) continue;
       if (rec.status === 'solved') {
         totalScore += rec.roundScore;
         solvedCount += 1;
@@ -1008,6 +1024,7 @@ export class LiveRoomManager {
     let mode: LiveMode = body.mode === 'music' ? 'music' : 'geo';
     let personIds: string[] = [];
     let livingPersonIds: string[] = [];
+    let testRoundIndices: number[] | undefined;
     let musicTracks: MusicTrack[] | undefined;
     let queuedMusicTracks: MusicTrack[] | undefined;
     let validatedItems: LiveQuizItem[] | undefined;
@@ -1054,7 +1071,19 @@ export class LiveRoomManager {
       if (personIds.length < MIN_LIVE_ROUNDS) {
         throw new LiveHttpError(400, `At least ${MIN_LIVE_ROUNDS} person is required`);
       }
-      if (personIds.length > MAX_LIVE_ROUNDS) {
+      if (Array.isArray(body.testRoundIndices) && body.testRoundIndices.length > 0) {
+        const cleaned = Array.from(
+          new Set(
+            body.testRoundIndices.filter(
+              (n): n is number =>
+                typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < personIds.length
+            )
+          )
+        ).sort((a, b) => a - b);
+        if (cleaned.length > 0) testRoundIndices = cleaned;
+      }
+      const maxAllowed = testRoundIndices && testRoundIndices.length > 0 ? MAX_LIVE_ROUNDS + testRoundIndices.length : MAX_LIVE_ROUNDS;
+      if (personIds.length > maxAllowed) {
         throw new LiveHttpError(400, `At most ${MAX_LIVE_ROUNDS} persons are allowed`);
       }
 
@@ -1116,6 +1145,7 @@ export class LiveRoomManager {
       revision: 0,
       personIds,
       livingPersonIds,
+      ...(testRoundIndices ? { testRoundIndices } : {}),
       roundDurationSeconds,
       phase: 'lobby',
       roundIndex: 0,
@@ -1152,10 +1182,10 @@ export class LiveRoomManager {
     this.persist(room);
 
     const totalRounds = validatedItems
-      ? validatedItems.filter((it) => it.kind !== 'intro').length
+      ? validatedItems.filter((it) => it.kind !== 'intro' && !it.isTest).length
       : mode === 'music'
-        ? (musicTracks?.length ?? 0)
-        : room.personIds.length;
+        ? (musicTracks?.filter((tr) => !tr.isTest).length ?? 0)
+        : room.personIds.filter((_, idx) => !testRoundIndices?.includes(idx)).length;
 
     return {
       code: room.code,
@@ -1172,16 +1202,22 @@ export class LiveRoomManager {
     const room = this.rooms.get(code);
     if (!room) return null;
     const totalRounds = this.isUnifiedRoom(room)
-      ? (room.items?.filter((it) => it.kind !== 'intro').length ?? 0)
+      ? (room.items?.filter((it) => it.kind !== 'intro' && !it.isTest).length ?? 0)
       : (room.mode ?? 'geo') === 'music'
-        ? (room.musicTracks?.length ?? 0)
-        : room.personIds.length;
+        ? (room.musicTracks?.filter((tr) => !tr.isTest).length ?? 0)
+        : room.personIds.filter((_, idx) => !room.testRoundIndices?.includes(idx)).length;
+    const totalTestQuestions = this.isUnifiedRoom(room)
+      ? (room.items?.filter((it) => it.kind !== 'intro' && it.isTest).length ?? 0)
+      : (room.mode ?? 'geo') === 'music'
+        ? (room.musicTracks?.filter((tr) => tr.isTest).length ?? 0)
+        : (room.testRoundIndices?.length ?? 0);
     return {
       code: room.code,
       name: room.name,
       mode: room.mode ?? 'geo',
       phase: room.phase,
       totalRounds,
+      ...(totalTestQuestions > 0 ? { totalTestQuestions } : {}),
       roundDurationSeconds: room.roundDurationSeconds,
       teams: room.teams.map((t) => ({ id: t.id, name: t.name, color: t.color })),
     };
@@ -1548,14 +1584,16 @@ export class LiveRoomManager {
   }
 
   private beginMusicRound(room: StoredRoom, nextIndex: number, nowMs: number): void {
-    if (nextIndex === 0 && !room.carryOverScores) {
-      for (const team of room.teams) {
-        team.prevRank = null;
-      }
-    } else {
-      const ranked = this.computeRankedTeams(room);
-      for (const entry of ranked) {
-        entry.team.prevRank = entry.rank;
+    if (!this.isRoundTest(room, nextIndex)) {
+      if (nextIndex === 0 && !room.carryOverScores) {
+        for (const team of room.teams) {
+          team.prevRank = null;
+        }
+      } else {
+        const ranked = this.computeRankedTeams(room);
+        for (const entry of ranked) {
+          entry.team.prevRank = entry.rank;
+        }
       }
     }
 
@@ -1784,8 +1822,8 @@ export class LiveRoomManager {
       throw new LiveHttpError(404, 'Playlist item not found');
     }
 
-    // Spara ranking som prevRank innan en ny poängfråga startar
-    if (item.kind !== 'intro') {
+    // Spara ranking som prevRank innan en ny poängfråga startar (hoppa över testfrågor)
+    if (item.kind !== 'intro' && !item.isTest) {
       const ranked = this.computeRankedTeams(room);
       const anyScore = ranked.some((r) => r.totalScore > 0);
       if (anyScore) {
@@ -3045,6 +3083,12 @@ export class LiveRoomManager {
         if (removedId) {
           room.livingPersonIds = room.livingPersonIds.filter((id) => id !== removedId);
         }
+        if (room.testRoundIndices && room.testRoundIndices.length > 0) {
+          const nextTest = room.testRoundIndices
+            .filter((idx) => idx !== targetIdx)
+            .map((idx) => (idx > targetIdx ? idx - 1 : idx));
+          room.testRoundIndices = nextTest.length > 0 ? nextTest : undefined;
+        }
         for (const team of room.teams) {
           const reindexed: Record<number, TeamRoundRecord> = {};
           for (const [k, v] of Object.entries(team.rounds)) {
@@ -3134,6 +3178,10 @@ export class LiveRoomManager {
         room.personIds.length = keepCount;
         const keptSet = new Set(room.personIds);
         room.livingPersonIds = room.livingPersonIds.filter((id) => keptSet.has(id));
+        if (room.testRoundIndices && room.testRoundIndices.length > 0) {
+          const nextTest = room.testRoundIndices.filter((idx) => idx < keepCount);
+          room.testRoundIndices = nextTest.length > 0 ? nextTest : undefined;
+        }
         for (const team of room.teams) {
           for (const k of Object.keys(team.rounds)) {
             if (Number(k) >= keepCount) delete team.rounds[Number(k)];
@@ -3146,6 +3194,82 @@ export class LiveRoomManager {
         room.pausedAt = null;
         room.remainingMsAtPause = null;
         room.autoEndAt = null;
+        this.persist(room);
+        this.broadcast(room);
+        break;
+      }
+
+      case 'toggle_test_round': {
+        if (this.isUnifiedRoom(room)) {
+          const items = room.items ?? [];
+          const targetIdx = typeof body.itemIndex === 'number' ? body.itemIndex : room.roundIndex;
+          if (!Number.isInteger(targetIdx) || targetIdx < 0 || targetIdx >= items.length) {
+            throw new LiveHttpError(400, 'Invalid itemIndex');
+          }
+          const item = items[targetIdx]!;
+          if (item.kind === 'intro') {
+            throw new LiveHttpError(400, 'Cannot mark an intro slide as a test question');
+          }
+          if (room.completedOrder?.includes(targetIdx)) {
+            throw new LiveHttpError(409, 'Cannot toggle test mode on a completed question');
+          }
+          if (item.isTest) {
+            delete item.isTest;
+          } else {
+            item.isTest = true;
+          }
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
+
+        if ((room.mode ?? 'geo') === 'music') {
+          const tracks = room.musicTracks ?? [];
+          const mIdx = room.musicRoundIndex ?? 0;
+          const targetIdx = typeof body.trackIndex === 'number' ? body.trackIndex : mIdx;
+          if (!Number.isInteger(targetIdx) || targetIdx < 0 || targetIdx >= tracks.length) {
+            throw new LiveHttpError(400, 'Invalid trackIndex');
+          }
+          const isCompleted =
+            room.phase === 'finished' ||
+            (room.phase !== 'lobby' &&
+              (targetIdx < mIdx ||
+                (targetIdx === mIdx && (room.phase === 'reveal' || room.phase === 'leaderboard'))));
+          if (isCompleted) {
+            throw new LiveHttpError(409, 'Cannot toggle test mode on a completed track');
+          }
+          const tr = tracks[targetIdx]!;
+          if (tr.isTest) {
+            delete tr.isTest;
+          } else {
+            tr.isTest = true;
+          }
+          this.persist(room);
+          this.broadcast(room);
+          break;
+        }
+
+        const targetIdx = typeof body.roundIndex === 'number' ? body.roundIndex : room.roundIndex;
+        if (!Number.isInteger(targetIdx) || targetIdx < 0 || targetIdx >= room.personIds.length) {
+          throw new LiveHttpError(400, 'Invalid roundIndex');
+        }
+        const isCompleted =
+          room.phase === 'finished' ||
+          (room.phase !== 'lobby' &&
+            (targetIdx < room.roundIndex ||
+              (targetIdx === room.roundIndex &&
+                (room.phase === 'reveal' || room.phase === 'leaderboard'))));
+        if (isCompleted) {
+          throw new LiveHttpError(409, 'Cannot toggle test mode on a completed round');
+        }
+        const current = new Set(room.testRoundIndices ?? []);
+        if (current.has(targetIdx)) {
+          current.delete(targetIdx);
+        } else {
+          current.add(targetIdx);
+        }
+        const next = Array.from(current).sort((a, b) => a - b);
+        room.testRoundIndices = next.length > 0 ? next : undefined;
         this.persist(room);
         this.broadcast(room);
         break;
@@ -3234,15 +3358,17 @@ export class LiveRoomManager {
   }
 
   private beginRound(room: StoredRoom, nextIndex: number, nowMs: number): void {
-    // Spara nuvarande ranking som prevRank innan ronden börjar
-    if (nextIndex === 0) {
-      for (const team of room.teams) {
-        team.prevRank = null;
-      }
-    } else {
-      const ranked = this.computeRankedTeams(room);
-      for (const entry of ranked) {
-        entry.team.prevRank = entry.rank;
+    // Spara nuvarande ranking som prevRank innan ronden börjar (hoppa över testrundor)
+    if (!this.isRoundTest(room, nextIndex)) {
+      if (nextIndex === 0) {
+        for (const team of room.teams) {
+          team.prevRank = null;
+        }
+      } else {
+        const ranked = this.computeRankedTeams(room);
+        for (const entry of ranked) {
+          entry.team.prevRank = entry.rank;
+        }
       }
     }
 
@@ -3301,17 +3427,29 @@ export class LiveRoomManager {
 
     const skippedSet = new Set(room.skippedItemIndices ?? []);
     const completedQuestionIndices = isUnified ? this.getCompletedQuestionIndices(room) : [];
+    const currentRoundIsTest =
+      room.phase !== 'lobby' && this.isRoundTest(room, effectiveRoundIndex);
     const totalQuestions = isUnified
-      ? (room.items?.filter((it, idx) => it.kind !== 'intro' && !skippedSet.has(idx)).length ?? 0)
-      : effectiveTotalRounds;
+      ? (room.items?.filter((it, idx) => it.kind !== 'intro' && !it.isTest && !skippedSet.has(idx)).length ?? 0)
+      : mode === 'music'
+        ? tracks.filter((tr) => !tr.isTest).length
+        : room.personIds.filter((_, idx) => !room.testRoundIndices?.includes(idx)).length;
+    const totalTestQuestions = isUnified
+      ? (room.items?.filter((it, idx) => it.kind !== 'intro' && it.isTest && !skippedSet.has(idx)).length ?? 0)
+      : mode === 'music'
+        ? tracks.filter((tr) => tr.isTest).length
+        : (room.testRoundIndices?.length ?? 0);
     let questionNumber = 0;
     if (isUnified && room.phase !== 'lobby') {
       const items = room.items ?? [];
       for (let i = 0; i <= Math.min(room.roundIndex, items.length - 1); i++) {
-        if (items[i]!.kind !== 'intro' && !skippedSet.has(i)) questionNumber++;
+        const it = items[i]!;
+        if (it.kind !== 'intro' && !it.isTest && !skippedSet.has(i)) questionNumber++;
       }
     } else if (room.phase !== 'lobby') {
-      questionNumber = effectiveRoundIndex + 1;
+      for (let i = 0; i <= effectiveRoundIndex; i++) {
+        if (!this.isRoundTest(room, i)) questionNumber++;
+      }
     }
     const hasMoreQuestions = isUnified
       ? room.phase !== 'finished' && this.hasRemainingUnplayedQuestions(room)
@@ -3399,6 +3537,7 @@ export class LiveRoomManager {
           }
         } else {
           for (let i = 0; i < completedCount; i++) {
+            if (this.isRoundTest(room, i)) continue;
             if (mode === 'music') {
               const mr = room.musicRounds?.[i]?.[team.id];
               const artistGrade: MusicFieldGrade = mr?.artistGrade ?? 'wrong';
@@ -3479,7 +3618,7 @@ export class LiveRoomManager {
       }
 
       let lastRoundFields: Partial<LiveTeamPublic> = {};
-      if (showLastRound) {
+      if (showLastRound && !currentRoundIsTest) {
         if (isUnified) {
           const lastIdx =
             currentItem && currentItem.kind !== 'intro'
@@ -3596,6 +3735,8 @@ export class LiveRoomManager {
       autoEndAt: room.autoEndAt,
       currentPersonId,
       currentPersonIsLiving,
+      ...(currentRoundIsTest ? { currentRoundIsTest: true } : {}),
+      ...(totalTestQuestions > 0 ? { totalTestQuestions } : {}),
       ...(isUnified
         ? {
             currentItemId: currentItem?.id ?? null,
@@ -3631,6 +3772,7 @@ export class LiveRoomManager {
           label: getQuizItemLabel(it),
           ...(it.kind === 'intro' ? { sublabel: it.introFor } : {}),
           played: playedSet.has(idx),
+          ...(it.kind !== 'intro' && it.isTest ? { isTest: true } : {}),
         }));
       }
 
@@ -3856,6 +3998,9 @@ export class LiveRoomManager {
     if (role === 'host') {
       if (!isUnified && mode === 'geo') {
         snapshot.hostPersonIds = [...room.personIds];
+        if (room.testRoundIndices && room.testRoundIndices.length > 0) {
+          snapshot.hostTestRoundIndices = [...room.testRoundIndices];
+        }
         if (room.queuedMusicTracks && room.queuedMusicTracks.length > 0) {
           snapshot.hostQueuedMusicTracks = [...room.queuedMusicTracks];
         }
@@ -3893,7 +4038,7 @@ export class LiveRoomManager {
         const playedSet = new Set(room.playedItemIndices ?? []);
         for (let i = 0; i < items.length; i++) {
           const it = items[i]!;
-          if (it.kind !== 'geo' || !playedSet.has(i) || skippedSet.has(i)) continue;
+          if (it.kind !== 'geo' || it.isTest || !playedSet.has(i) || skippedSet.has(i)) continue;
           const r = selfTeam.rounds[i];
           if (!r) continue;
           if (i === room.roundIndex && room.phase === 'question' && r.status === 'thinking') continue;
@@ -3910,6 +4055,7 @@ export class LiveRoomManager {
       } else {
         const maxRound = room.phase === 'lobby' ? -1 : room.roundIndex;
         for (let i = 0; i <= maxRound; i++) {
+          if (this.isRoundTest(room, i)) continue;
           const r = selfTeam.rounds[i];
           const pid = room.personIds[i];
           if (!r || !pid) continue;
@@ -3961,6 +4107,7 @@ export class LiveRoomManager {
         const publicTrack: MusicTrackPublic = {
           id: track.id,
           index: mIdx,
+          ...(track.isTest ? { isTest: true } : {}),
           ...(revealTrack
             ? {
                 title: track.title,
@@ -3989,6 +4136,7 @@ export class LiveRoomManager {
           ...(tr.note ? { note: tr.note } : {}),
           ...(tr.imageUrl ? { imageUrl: tr.imageUrl } : {}),
           ...(tr.spotifyUrl ? { spotifyUrl: tr.spotifyUrl } : {}),
+          ...(tr.isTest ? { isTest: true } : {}),
         }));
       }
 
@@ -4215,7 +4363,9 @@ export class LiveRoomManager {
     } else if (showSummaryStats && mode === 'music') {
       const musicRoundHistory: MusicRoundHistorySummary[] = tracks
         .slice(0, completedCount)
-        .map((track, idx) => {
+        .map((track, idx) => ({ track, idx }))
+        .filter(({ track }) => !track.isTest)
+        .map(({ track, idx }) => {
           let solvedBothCount = 0;
           let solvedAnyCount = 0;
           let topTeamName: string | undefined;
@@ -4256,7 +4406,9 @@ export class LiveRoomManager {
       let fastestSolve: LiveHighlightStats['fastestSolve'];
       const roundHistory: LiveRoundHistorySummary[] = room.personIds
         .slice(0, completedCount)
-        .map((pid, idx) => {
+        .map((pid, idx) => ({ pid, idx }))
+        .filter(({ idx }) => !this.isRoundTest(room, idx))
+        .map(({ pid, idx }) => {
           let solvedCount = 0;
           let fastestTeamName: string | undefined;
           let fastestTeamColor: string | undefined;

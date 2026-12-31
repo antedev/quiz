@@ -31,6 +31,7 @@ import { ConfidenceHostPanel } from './ConfidenceHostPanel.tsx';
 import { PortraitHostPanel } from './PortraitHostPanel.tsx';
 import { MatchHostPanel } from './MatchHostPanel.tsx';
 import { TrueFalseHostPanel } from './TrueFalseHostPanel.tsx';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 import { getQuizItemKindLabel } from '../../../shared/quizPack.ts';
 
 interface LiveHostViewProps {
@@ -268,6 +269,8 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                   ? isSv ? 'Avslutad' : 'Finished'
                   : snapshot.phase === 'intro'
                   ? isSv ? 'Startsida' : 'Intro'
+                  : snapshot.currentRoundIsTest
+                  ? isSv ? '🧪 Testfråga (0 p)' : '🧪 Test question (0 pts)'
                   : `${snapshot.mode === 'music' ? (isSv ? 'Låt' : 'Track') : (isSv ? 'Fråga' : 'Round')} ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`}
               </div>
             </div>
@@ -382,6 +385,11 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
           </section>
         )}
 
+        {/* Testfråga-markering */}
+        {snapshot.currentRoundIsTest && snapshot.phase !== 'lobby' && snapshot.phase !== 'finished' && (
+          <TestQuestionBanner variant="host" isSv={isSv} />
+        )}
+
         {/* Primära styrkontroller */}
         {snapshot.phase === 'lobby' && snapshot.hostPlaylist && snapshot.hostPlaylist.length > 0 ? (
           <section style={{ background: '#fff', border: '1.5px solid var(--border-color)', borderRadius: '18px', padding: '20px', boxShadow: 'var(--shadow-sm)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -389,7 +397,11 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
               <div>
                 <h2 className="serif-font" style={{ margin: 0, fontSize: '1.25rem' }}>{snapshot.name}</h2>
                 <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  {snapshot.totalQuestions ?? snapshot.totalRounds} {isSv ? 'frågor i batteriet' : 'questions in pack'} · {snapshot.teams.length} {isSv ? 'lag anslutna' : 'teams joined'}
+                  {snapshot.totalQuestions ?? snapshot.totalRounds} {isSv ? 'frågor i batteriet' : 'questions in pack'}
+                  {snapshot.totalTestQuestions && snapshot.totalTestQuestions > 0
+                    ? ` + ${snapshot.totalTestQuestions} ${isSv ? 'testfråga' : 'test'}`
+                    : ''}{' '}
+                  · {snapshot.teams.length} {isSv ? 'lag anslutna' : 'teams joined'}
                 </div>
               </div>
               <button
@@ -539,19 +551,53 @@ export const LiveHostView: React.FC<LiveHostViewProps> = ({
                         gap: '8px',
                         padding: '7px 10px',
                         borderRadius: '10px',
-                        background: isCurrent ? '#eff6ff' : entry.kind === 'intro' ? '#f8fafc' : '#fff',
-                        border: `1px solid ${isCurrent ? '#60a5fa' : '#e2e8f0'}`,
+                        background: isCurrent
+                          ? '#eff6ff'
+                          : entry.isTest
+                            ? '#fffbeb'
+                            : entry.kind === 'intro'
+                              ? '#f8fafc'
+                              : '#fff',
+                        border: `1px solid ${isCurrent ? '#60a5fa' : entry.isTest ? '#f59e0b' : '#e2e8f0'}`,
                       }}
                     >
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {entry.played ? '✓ ' : ''}
-                          {label}
+                        <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          {entry.isTest && (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: '#fef3c7', border: '1px solid #f59e0b', color: '#92400e', flexShrink: 0 }}>
+                              🧪 {isSv ? 'Test' : 'Test'}
+                            </span>
+                          )}
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {entry.played ? '✓ ' : ''}
+                            {label}
+                          </span>
                         </div>
                         <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>
                           {getQuizItemKindLabel(entry.kind, lang)}
                         </div>
                       </div>
+                      {entry.kind !== 'intro' && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => runAction({ action: 'toggle_test_round', itemIndex: entry.index })}
+                          title={isSv ? 'Växla testfråga (0 p)' : 'Toggle test question (0 pts)'}
+                          style={{
+                            padding: '5px 8px',
+                            borderRadius: '8px',
+                            border: `1px solid ${entry.isTest ? '#f59e0b' : '#cbd5e1'}`,
+                            background: entry.isTest ? '#fef3c7' : '#fff',
+                            color: entry.isTest ? '#92400e' : '#64748b',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          🧪
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={actionBusy}

@@ -27,6 +27,7 @@ import { ConfidenceBigScreenPanel } from './ConfidenceBigScreenPanel.tsx';
 import { PortraitBigScreenPanel } from './PortraitBigScreenPanel.tsx';
 import { MatchBigScreenPanel } from './MatchBigScreenPanel.tsx';
 import { TrueFalseBigScreenPanel } from './TrueFalseBigScreenPanel.tsx';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 
 interface LiveBigScreenViewProps {
   code: string;
@@ -649,19 +650,34 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             <div style={{ display: 'flex', gap: '12px', fontSize: '0.88rem', fontWeight: 700, color: '#475569', flexWrap: 'wrap', justifyContent: 'center' }}>
               {snapshot.mode === 'music' ? (
                 <>
-                  <span>🎵 {snapshot.totalRounds} {isSv ? 'låtar' : 'tracks'}</span>
+                  <span>
+                    🎵 {snapshot.totalQuestions ?? snapshot.totalRounds} {isSv ? 'låtar' : 'tracks'}
+                    {(snapshot.totalTestQuestions ?? 0) > 0
+                      ? ` + ${snapshot.totalTestQuestions} ${isSv ? 'testlåt' : 'test'}`
+                      : ''}
+                  </span>
                   <span>·</span>
                   <span>⚡ {isSv ? 'Intro + Refräng' : 'Intro + Chorus'}</span>
                 </>
               ) : isMixed ? (
                 <>
-                  <span>📚 {snapshot.totalQuestions ?? snapshot.totalRounds} {isSv ? 'frågor' : 'questions'}</span>
+                  <span>
+                    📚 {snapshot.totalQuestions ?? snapshot.totalRounds} {isSv ? 'frågor' : 'questions'}
+                    {(snapshot.totalTestQuestions ?? 0) > 0
+                      ? ` + ${snapshot.totalTestQuestions} ${isSv ? 'testfråga' : 'test'}`
+                      : ''}
+                  </span>
                   <span>·</span>
                   <span>📱 {isSv ? 'En mobil per lag' : 'One phone per team'}</span>
                 </>
               ) : (
                 <>
-                  <span>🧭 {snapshot.totalRounds} {isSv ? 'frågor' : 'rounds'}</span>
+                  <span>
+                    🧭 {snapshot.totalQuestions ?? snapshot.totalRounds} {isSv ? 'frågor' : 'rounds'}
+                    {(snapshot.totalTestQuestions ?? 0) > 0
+                      ? ` + ${snapshot.totalTestQuestions} ${isSv ? 'testfråga' : 'test'}`
+                      : ''}
+                  </span>
                   <span>·</span>
                   <span>⏱️ {formatTime(snapshot.roundDurationSeconds)}</span>
                   <span>·</span>
@@ -1045,12 +1061,15 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             zIndex: 1000,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <div style={{ padding: '7px 14px', borderRadius: '10px', background: 'rgba(255,255,255,0.1)', fontWeight: 800, fontSize: '1.08rem' }}>
-              {isSv
-                ? `Fråga ${snapshot.questionNumber ?? snapshot.roundIndex + 1} / ${snapshot.totalQuestions ?? snapshot.totalRounds}`
-                : `Round ${snapshot.questionNumber ?? snapshot.roundIndex + 1} / ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+            <div style={{ padding: '7px 14px', borderRadius: '10px', background: snapshot.currentRoundIsTest ? 'rgba(245,158,11,0.22)' : 'rgba(255,255,255,0.1)', border: snapshot.currentRoundIsTest ? '1.5px solid #fbbf24' : 'none', fontWeight: 800, fontSize: '1.08rem', color: snapshot.currentRoundIsTest ? '#fef3c7' : '#fff' }}>
+              {snapshot.currentRoundIsTest
+                ? isSv ? '🧪 TESTFRÅGA (0 P)' : '🧪 TEST (0 PTS)'
+                : isSv
+                  ? `Fråga ${snapshot.questionNumber ?? snapshot.roundIndex + 1} / ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                  : `Round ${snapshot.questionNumber ?? snapshot.roundIndex + 1} / ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
             </div>
+            {snapshot.currentRoundIsTest && <TestQuestionBanner variant="tv" isSv={isSv} />}
             <div style={{ fontSize: '0.96rem', color: '#cbd5e1', fontWeight: 700 }}>
               {snapshot.name} · <span style={{ fontFamily: 'monospace', color: '#fbbf24' }}>{snapshot.code}</span>
             </div>
@@ -1220,9 +1239,11 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                 }}
               >
                 <div style={{ fontSize: '1rem', fontWeight: 900, color: '#fbbf24', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
-                  {isSv
-                    ? `FRÅGA ${snapshot.questionNumber || snapshot.roundIndex + 1} AV ${snapshot.totalQuestions ?? snapshot.totalRounds}`
-                    : `ROUND ${snapshot.questionNumber || snapshot.roundIndex + 1} OF ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
+                  {snapshot.currentRoundIsTest
+                    ? isSv ? '🧪 TESTFRÅGA (0 P)' : '🧪 TEST QUESTION (0 PTS)'
+                    : isSv
+                      ? `FRÅGA ${snapshot.questionNumber || snapshot.roundIndex + 1} AV ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                      : `ROUND ${snapshot.questionNumber || snapshot.roundIndex + 1} OF ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
                 </div>
                 <div
                   key={readyCountdownSeconds}
@@ -1425,12 +1446,15 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             zIndex: 1000,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <span style={{ padding: '5px 12px', borderRadius: '9px', background: '#c59b27', color: '#fff', fontWeight: 900, fontSize: '0.92rem' }}>
-              {isSv
-                ? `FACIT · Fråga ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`
-                : `ANSWER · Round ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`}
+              {snapshot.currentRoundIsTest
+                ? isSv ? 'FACIT · 🧪 TESTFRÅGA (0 P)' : 'ANSWER · 🧪 TEST (0 PTS)'
+                : isSv
+                  ? `FACIT · Fråga ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`
+                  : `ANSWER · Round ${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`}
             </span>
+            {snapshot.currentRoundIsTest && <TestQuestionBanner variant="tv" isSv={isSv} />}
             <span style={{ color: '#cbd5e1', fontWeight: 700 }}>{snapshot.name}</span>
           </div>
           {utilityBar}
@@ -1627,7 +1651,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   // ---------------------------------------------------------------------------
   const isFinished = snapshot.phase === 'finished';
   const topScore = Math.max(1, snapshot.teams[0]?.totalScore ?? 1);
-  const qNum = snapshot.questionNumber || (snapshot.roundIndex + 1);
+  const qNum = snapshot.questionNumber ?? 0;
   const qTot = snapshot.totalQuestions ?? snapshot.totalRounds;
 
   return (
@@ -1649,7 +1673,9 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
             <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
               {isFinished
                 ? isSv ? 'SLUTRESULTAT' : 'FINAL STANDINGS'
-                : snapshot.mode === 'mixed'
+                : qNum === 0
+                  ? isSv ? 'STÄLLNING EFTER TESTFRÅGA' : 'STANDINGS AFTER TEST QUESTION'
+                  : snapshot.mode === 'mixed'
                   ? isSv
                     ? `STÄLLNING EFTER FRÅGA ${qNum} AV ${qTot}`
                     : `STANDINGS AFTER QUESTION ${qNum} OF ${qTot}`
@@ -1894,7 +1920,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                         ? `${t.musicHitsCount ?? 0}/${t.musicRoundOutcomes.length * 2}`
                         : snapshot.unifiedRoundHistory
                           ? `${t.solvedCount}/${isFinished ? (snapshot.totalQuestions ?? snapshot.unifiedRoundHistory.length) : snapshot.unifiedRoundHistory.length}`
-                          : `${t.solvedCount}/${isFinished ? snapshot.totalRounds : snapshot.roundIndex + 1}`}
+                          : `${t.solvedCount}/${isFinished ? (snapshot.totalQuestions ?? snapshot.totalRounds) : (snapshot.roundHistory?.length ?? qNum)}`}
                     </span>
                     <span style={{ fontSize: '1.4rem', fontWeight: 900, minWidth: '84px', textAlign: 'right' }}>
                       {t.totalScore} p
@@ -2053,11 +2079,11 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                   🎵 {isSv ? 'Låtar hittills' : 'Songs So Far'}
                 </span>
                 <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#94a3b8' }}>
-                  {snapshot.musicRoundHistory.length}/{snapshot.totalRounds}
+                  {snapshot.musicRoundHistory.length}/{snapshot.totalQuestions ?? snapshot.totalRounds}
                 </span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '460px', overflowY: 'auto' }}>
-                {snapshot.musicRoundHistory.map((m) => (
+                {snapshot.musicRoundHistory.map((m, histIdx) => (
                   <div
                     key={m.roundIndex}
                     style={{
@@ -2089,7 +2115,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                       )}
                       <div style={{ minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fbbf24' }}>#{m.roundIndex + 1}</span>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#fbbf24' }}>#{histIdx + 1}</span>
                           <span style={{ fontWeight: 800, fontSize: '0.94rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {m.title}
                           </span>
@@ -2339,7 +2365,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
                   {isSv ? 'Upptäckta hittills' : 'Discovered So Far'}
                 </span>
                 <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#94a3b8' }}>
-                  {snapshot.roundHistory.length}/{snapshot.totalRounds}
+                  {snapshot.roundHistory.length}/{snapshot.totalQuestions ?? snapshot.totalRounds}
                 </span>
               </div>
 

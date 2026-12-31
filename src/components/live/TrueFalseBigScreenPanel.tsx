@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Clock, Lock, Pause, Quote, X } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 import { getTrueFalseRevealTimings } from '../../../shared/partyMechanics.ts';
 
 interface TrueFalseBigScreenPanelProps {
@@ -270,8 +271,13 @@ export const TrueFalseBigScreenPanel: React.FC<TrueFalseBigScreenPanelProps> = (
             }}
           >
             ⚖️ {isSv ? 'SANT ELLER FALSKT' : 'TRUE OR FALSE'} · {round.points} P
-            {snapshot.totalQuestions ? ` · ${snapshot.questionNumber}/${snapshot.totalQuestions}` : ''}
+            {snapshot.currentRoundIsTest
+              ? isSv ? ' · 🧪 TESTFRÅGA (0 P)' : ' · 🧪 TEST (0 PTS)'
+              : snapshot.totalQuestions
+                ? ` · ${snapshot.questionNumber}/${snapshot.totalQuestions}`
+                : ''}
           </span>
+          {snapshot.currentRoundIsTest && <TestQuestionBanner variant="tv" isSv={isSv} />}
 
           {round.status === 'answering' && remainingSec !== null && (
             <span

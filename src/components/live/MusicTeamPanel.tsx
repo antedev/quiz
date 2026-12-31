@@ -11,6 +11,7 @@ import {
 } from '../../../shared/musicQuiz.ts';
 import { formatLiveActionError, sendTeamMusicAnswer } from '../../engine/liveClient.ts';
 import { useLiveCountdown } from '../../hooks/useLiveRoom.ts';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 
 function formatCountdown(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -178,6 +179,7 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
   };
 
   const topBar = (
+    <>
     <header
       style={{
         background: '#0f172a',
@@ -237,6 +239,15 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
         </button>
       </div>
     </header>
+    {snapshot.currentRoundIsTest &&
+      snapshot.phase !== 'lobby' &&
+      snapshot.phase !== 'leaderboard' &&
+      snapshot.phase !== 'finished' && (
+        <div style={{ padding: '6px 10px', background: '#0f172a', flexShrink: 0 }}>
+          <TestQuestionBanner variant="mobile" isSv={isSv} />
+        </div>
+      )}
+    </>
   );
 
   // LOBBY
@@ -437,8 +448,16 @@ export const MusicTeamPanel: React.FC<MusicTeamPanelProps> = ({
             <div style={{ fontSize: '0.78rem', fontWeight: 800, color: isPart1 ? '#6d28d9' : '#1d4ed8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               <Music size={14} style={{ verticalAlign: '-2px', marginRight: '5px' }} />
               {isPart1
-                ? isSv ? `Låt ${trackIdx + 1}/${total} · Intro / Vers` : `Track ${trackIdx + 1}/${total} · Intro`
-                : isSv ? `Låt ${trackIdx + 1}/${total} · Refräng` : `Track ${trackIdx + 1}/${total} · Chorus`}
+                ? snapshot.currentRoundIsTest
+                  ? isSv ? '🧪 Testlåt (0 p) · Intro / Vers' : '🧪 Test track (0 pts) · Intro'
+                  : isSv
+                    ? `Låt ${snapshot.questionNumber || trackIdx + 1}/${snapshot.totalQuestions ?? total} · Intro / Vers`
+                    : `Track ${snapshot.questionNumber || trackIdx + 1}/${snapshot.totalQuestions ?? total} · Intro`
+                : snapshot.currentRoundIsTest
+                  ? isSv ? '🧪 Testlåt (0 p) · Refräng' : '🧪 Test track (0 pts) · Chorus'
+                  : isSv
+                    ? `Låt ${snapshot.questionNumber || trackIdx + 1}/${snapshot.totalQuestions ?? total} · Refräng`
+                    : `Track ${snapshot.questionNumber || trackIdx + 1}/${snapshot.totalQuestions ?? total} · Chorus`}
             </div>
             <p style={{ margin: '6px 0 0', fontSize: '0.86rem', color: '#334155' }}>
               {isPart1

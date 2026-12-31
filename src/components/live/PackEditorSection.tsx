@@ -22,6 +22,7 @@ import {
   type TrueFalseStyle,
 } from '../../../shared/partyMechanics.ts';
 import {
+  createSampleTestItem,
   getQuizItemKindLabel,
   getQuizItemLabel,
   insertSectionIntros,
@@ -543,6 +544,50 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
         ))}
       </div>
 
+      {/* Snabb-knappar för färdiga testfrågor (0 p) */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '5px',
+          alignItems: 'center',
+          padding: '7px 10px',
+          borderRadius: '10px',
+          background: '#fffbeb',
+          border: '1px solid #fcd34d',
+        }}
+      >
+        <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#92400e', marginRight: '2px' }}>
+          🧪 {isSv ? 'Lägg till färdig testfråga (0 p):' : 'Add sample test question (0 pts):'}
+        </span>
+        {(['true_false', 'confidence', 'portrait', 'match', 'music', 'geo'] as Array<Exclude<LiveItemKind, 'intro'>>).map(
+          (kind) => (
+            <button
+              key={`test-${kind}`}
+              type="button"
+              onClick={() => {
+                const fallbackId = allPeople[0]?.id ?? 'Q937';
+                const sample = createSampleTestItem(kind, lang, fallbackId);
+                setItems((prev) => [sample, ...prev]);
+                setExpandedId(sample.id);
+              }}
+              style={{
+                padding: '4px 8px',
+                borderRadius: '7px',
+                border: '1px solid #f59e0b',
+                background: '#fff',
+                color: '#92400e',
+                fontWeight: 700,
+                fontSize: '0.72rem',
+                cursor: 'pointer',
+              }}
+            >
+              + {KIND_ICONS[kind]} {getQuizItemKindLabel(kind, lang)}
+            </button>
+          )
+        )}
+      </div>
+
       {/* Spellista */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '440px', overflowY: 'auto', paddingRight: '4px' }}>
         {items.length === 0 ? (
@@ -562,14 +607,15 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                   })()
                 : getQuizItemLabel(item) || (isSv ? '(namnlös)' : '(untitled)');
 
+            const isTestItem = item.kind !== 'intro' && Boolean(item.isTest);
             return (
               <div
                 key={item.id}
                 style={{
                   flexShrink: 0,
                   borderRadius: '10px',
-                  border: `1.5px solid ${item.kind === 'intro' ? '#93c5fd' : '#cbd5e1'}`,
-                  background: item.kind === 'intro' ? '#eff6ff' : '#fff',
+                  border: `1.5px solid ${item.kind === 'intro' ? '#93c5fd' : isTestItem ? '#f59e0b' : '#cbd5e1'}`,
+                  background: item.kind === 'intro' ? '#eff6ff' : isTestItem ? '#fffbeb' : '#fff',
                   overflow: 'hidden',
                 }}
               >
@@ -583,8 +629,13 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                     }}
                     style={{ flex: 1, minWidth: 0, textAlign: 'left', border: 'none', background: 'none', padding: 0, cursor: 'pointer' }}
                   >
-                    <div style={{ fontWeight: 800, fontSize: '0.84rem', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {label}
+                    <div style={{ fontWeight: 800, fontSize: '0.84rem', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      {isTestItem && (
+                        <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 6px', borderRadius: '999px', background: '#fef3c7', border: '1px solid #f59e0b', color: '#92400e', flexShrink: 0 }}>
+                          🧪 {isSv ? 'Testfråga (0 p)' : 'Test (0 pts)'}
+                        </span>
+                      )}
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
                     </div>
                     <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>
                       {getQuizItemKindLabel(item.kind, lang)}
@@ -594,6 +645,34 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                         : ''}
                     </div>
                   </button>
+
+                  {item.kind !== 'intro' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (item.isTest) {
+                          const { isTest: _omit, ...rest } = item;
+                          updateItem(idx, rest as LiveQuizItem);
+                        } else {
+                          updateItem(idx, { ...item, isTest: true } as LiveQuizItem);
+                        }
+                      }}
+                      title={isSv ? 'Markera som testfråga (0 riktiga poäng)' : 'Mark as test question (0 real points)'}
+                      style={{
+                        border: `1px solid ${isTestItem ? '#f59e0b' : '#cbd5e1'}`,
+                        background: isTestItem ? '#fef3c7' : '#fff',
+                        color: isTestItem ? '#92400e' : '#64748b',
+                        borderRadius: '7px',
+                        padding: '3px 7px',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      🧪 {isSv ? 'Test' : 'Test'}
+                    </button>
+                  )}
 
                   <button type="button" disabled={idx === 0} onClick={() => moveItem(idx, -1)} style={{ border: '1px solid #e2e8f0', background: '#fff', borderRadius: '6px', padding: '3px', cursor: idx === 0 ? 'default' : 'pointer' }}>
                     <ArrowUp size={13} />

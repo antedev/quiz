@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Clock } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 import { MATCH_POINTS_PER_PAIR } from '../../../shared/partyMechanics.ts';
 
 interface MatchBigScreenPanelProps {
@@ -78,8 +79,13 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
             }}
           >
             🔗 {isSv ? `PARA IHOP · ${MATCH_POINTS_PER_PAIR} P/PAR` : `MATCH UP · ${MATCH_POINTS_PER_PAIR} PTS/PAIR`}
-            {snapshot.totalQuestions ? ` · ${snapshot.questionNumber}/${snapshot.totalQuestions}` : ''}
+            {snapshot.currentRoundIsTest
+              ? isSv ? ' · 🧪 TESTFRÅGA (0 P)' : ' · 🧪 TEST (0 PTS)'
+              : snapshot.totalQuestions
+                ? ` · ${snapshot.questionNumber}/${snapshot.totalQuestions}`
+                : ''}
           </span>
+          {snapshot.currentRoundIsTest && <TestQuestionBanner variant="tv" isSv={isSv} />}
           {round.status === 'answering' && remainingSec !== null && (
             <span
               style={{

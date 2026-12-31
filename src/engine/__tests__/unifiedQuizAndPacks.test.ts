@@ -761,3 +761,178 @@ describe('Question Pack API (/api/packs) & concurrent multi-room isolation', () 
     }
   });
 });
+
+describe('Testfråga (0-point practice rounds)', () => {
+  it('excludes isTest items from totalScore, solvedCount, roundOutcomes, and history in unified packs', () => {
+    const store = new QuizStore(':memory:');
+    const manager = new LiveRoomManager(store, { now: () => 1_700_000_000_000 });
+    try {
+      const room = manager.createRoom({
+        name: 'Testfråga Mix',
+        items: [
+          { id: 'tf-test', kind: 'true_false', statement: 'En vecka har 7 dagar.', answer: true, points: 10, isTest: true },
+          { id: 'tf-real', kind: 'true_false', statement: 'Sveriges huvudstad är Stockholm.', answer: true, points: 10 },
+        ],
+      });
+      expect(room.totalRounds).toBe(1);
+      const team = manager.joinTeam(room.code, 'Övningslag');
+
+      // Start item 0 (test question)
+      const activeTest = manager.hostAction(room.code, room.hostToken, { action: 'start' });
+      expect(activeTest.currentRoundIsTest).toBe(true);
+      expect(activeTest.questionNumber).toBe(0);
+      expect(activeTest.totalQuestions).toBe(1);
+      expect(activeTest.totalTestQuestions).toBe(1);
+
+      manager.submitTrueFalseAnswer(room.code, team.teamToken, true);
+      const revealedTest = manager.hostAction(room.code, room.hostToken, { action: 'reveal_true_false_round' });
+      // Example points shown in round result, 0 real points in standings
+      expect(revealedTest.activeTrueFalseRound?.results?.[0]?.points).toBe(10);
+      expect(revealedTest.teams[0]?.totalScore).toBe(0);
+      expect(revealedTest.teams[0]?.solvedCount).toBe(0);
+
+      const lbAfterTest = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+      expect(lbAfterTest.unifiedRoundHistory).toHaveLength(0);
+      expect(lbAfterTest.teams[0]?.roundOutcomes).toEqual([]);
+      expect(lbAfterTest.teams[0]?.lastRoundScore).toBeUndefined();
+
+      // toggle_test_round rejects completed question (item 0), succeeds on unplayed (item 1)
+      expect(() =>
+        manager.hostAction(room.code, room.hostToken, { action: 'toggle_test_round', itemIndex: 0 })
+      ).toThrow();
+      const toggled = manager.hostAction(room.code, room.hostToken, { action: 'toggle_test_round', itemIndex: 1 });
+      expect(toggled.hostPlaylist?.[1]?.isTest).toBe(true);
+      const untoggled = manager.hostAction(room.code, room.hostToken, { action: 'toggle_test_round', itemIndex: 1 });
+      expect(untoggled.hostPlaylist?.[1]?.isTest).toBeUndefined();
+
+      // Real question #1 scores normally
+      const activeReal = manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+      expect(activeReal.currentRoundIsTest).toBeUndefined();
+      expect(activeReal.questionNumber).toBe(1);
+      expect(activeReal.totalQuestions).toBe(1);
+
+      manager.submitTrueFalseAnswer(room.code, team.teamToken, true);
+      const revealedReal = manager.hostAction(room.code, room.hostToken, { action: 'reveal_true_false_round' });
+      expect(revealedReal.teams[0]?.totalScore).toBe(10);
+      expect(revealedReal.teams[0]?.solvedCount).toBe(1);
+
+      const finalLb = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+      expect(finalLb.phase).toBe('finished');
+      expect(finalLb.unifiedRoundHistory).toHaveLength(1);
+      expect(finalLb.unifiedRoundHistory?.[0]?.itemId).toBe('tf-real');
+      expect(finalLb.teams[0]?.roundOutcomes).toEqual(['solved']);
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
+
+  it('excludes testRoundIndices from standalone geo scoring and history, and supports toggle_test_round', () => {
+    const store = new QuizStore(':memory:');
+    const manager = new LiveRoomManager(store, { now: () => 1_700_000_000_000, geoReadyCountdownMs: 0 });
+    try {
+      const room = manager.createRoom({
+        name: 'Geo Testfråga',
+        personIds: ['Q937', 'Q42'],
+        testRoundIndices: [0],
+      });
+      expect(room.totalRounds).toBe(1);
+      const team = manager.joinTeam(room.code, 'Kartlag');
+
+      // Round 0 is test
+      const r0 = manager.hostAction(room.code, room.hostToken, { action: 'start' });
+      expect(r0.currentRoundIsTest).toBe(true);
+      expect(r0.questionNumber).toBe(0);
+      expect(r0.totalQuestions).toBe(1);
+      expect(r0.totalTestQuestions).toBe(1);
+      expect(r0.hostTestRoundIndices).toEqual([0]);
+
+      manager.submitGuess(room.code, team.teamToken, 'Q937');
+      const reveal0 = manager.hostAction(room.code, room.hostToken, { action: 'end_round' });
+      expect(reveal0.teams[0]?.totalScore).toBe(0);
+      expect(reveal0.teams[0]?.solvedCount).toBe(0);
+      expect(reveal0.teams[0]?.lastRoundScore).toBeUndefined();
+
+      const lb0 = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+      expect(lb0.roundHistory).toHaveLength(0);
+      expect(lb0.teams[0]?.roundOutcomes).toEqual([]);
+
+      // Toggle round 1 on & off
+      const toggled = manager.hostAction(room.code, room.hostToken, { action: 'toggle_test_round', roundIndex: 1 });
+      expect(toggled.hostTestRoundIndices).toEqual([0, 1]);
+      const untoggled = manager.hostAction(room.code, room.hostToken, { action: 'toggle_test_round', roundIndex: 1 });
+      expect(untoggled.hostTestRoundIndices).toEqual([0]);
+
+      // Round 1 is real question 1/1
+      const r1 = manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+      expect(r1.currentRoundIsTest).toBeUndefined();
+      expect(r1.questionNumber).toBe(1);
+      expect(r1.totalQuestions).toBe(1);
+
+      manager.submitGuess(room.code, team.teamToken, 'Q42');
+      const reveal1 = manager.hostAction(room.code, room.hostToken, { action: 'end_round' });
+      expect(reveal1.teams[0]?.totalScore).toBeGreaterThan(0);
+      expect(reveal1.teams[0]?.solvedCount).toBe(1);
+
+      const finalLb = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+      expect(finalLb.roundHistory).toHaveLength(1);
+      expect(finalLb.roundHistory?.[0]?.personId).toBe('Q42');
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
+
+  it('excludes isTest tracks from standalone music scoring and history', () => {
+    const store = new QuizStore(':memory:');
+    const manager = new LiveRoomManager(store, { now: () => 1_700_000_000_000 });
+    try {
+      const room = manager.createRoom({
+        name: 'Musik Testlåt',
+        mode: 'music',
+        musicTracks: [
+          { id: 't-test', title: 'Testlåt', artist: 'Testartist', isTest: true },
+          { id: 't-real', title: 'Riktig låt', artist: 'Riktig artist' },
+        ],
+      });
+      expect(room.totalRounds).toBe(1);
+      const team = manager.joinTeam(room.code, 'Musiklag');
+
+      // Track 0 is test
+      const t0 = manager.hostAction(room.code, room.hostToken, { action: 'start' });
+      expect(t0.currentRoundIsTest).toBe(true);
+      expect(t0.questionNumber).toBe(0);
+      expect(t0.totalQuestions).toBe(1);
+      expect(t0.totalTestQuestions).toBe(1);
+
+      manager.submitMusicAnswer(room.code, team.teamToken, { artist: 'Testartist', title: 'Testlåt' });
+      manager.hostAction(room.code, room.hostToken, { action: 'lock_music_round' });
+      const reveal0 = manager.hostAction(room.code, room.hostToken, { action: 'reveal_music_round' });
+      expect(reveal0.teams[0]?.totalScore).toBe(0);
+      expect(reveal0.teams[0]?.solvedCount).toBe(0);
+      expect(reveal0.musicGradingTeams?.[0]?.totalScore).toBeGreaterThan(0);
+
+      const lb0 = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+      expect(lb0.musicRoundHistory).toHaveLength(0);
+
+      // Track 1 is real
+      const t1 = manager.hostAction(room.code, room.hostToken, { action: 'next_round' });
+      expect(t1.currentRoundIsTest).toBeUndefined();
+      expect(t1.questionNumber).toBe(1);
+      expect(t1.totalQuestions).toBe(1);
+
+      manager.submitMusicAnswer(room.code, team.teamToken, { artist: 'Riktig artist', title: 'Riktig låt' });
+      manager.hostAction(room.code, room.hostToken, { action: 'lock_music_round' });
+      const reveal1 = manager.hostAction(room.code, room.hostToken, { action: 'reveal_music_round' });
+      expect(reveal1.teams[0]?.totalScore).toBeGreaterThan(0);
+      expect(reveal1.teams[0]?.solvedCount).toBe(1);
+
+      const finalLb = manager.hostAction(room.code, room.hostToken, { action: 'show_leaderboard' });
+      expect(finalLb.musicRoundHistory).toHaveLength(1);
+      expect(finalLb.musicRoundHistory?.[0]?.trackId).toBe('t-real');
+    } finally {
+      manager.dispose();
+      store.close();
+    }
+  });
+});

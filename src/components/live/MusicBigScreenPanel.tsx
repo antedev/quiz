@@ -1,6 +1,7 @@
 import React from 'react';
 import { Clock, ExternalLink, Lock, Music, Sparkles, Trophy } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 import { MUSIC_COUNTDOWN_SECONDS, resolveSpotifyTrackUrl } from '../../../shared/musicQuiz.ts';
 import { useLiveCountdown } from '../../hooks/useLiveRoom.ts';
 
@@ -67,8 +68,8 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
         gap: '24px',
       }}
     >
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <span
             style={{
               padding: '6px 14px',
@@ -83,8 +84,13 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
             }}
           >
             <Music size={17} />
-            {isSv ? `MUSIKQUIZ · LÅT ${trackIdx + 1}/${total}` : `MUSIC QUIZ · TRACK ${trackIdx + 1}/${total}`}
+            {snapshot.currentRoundIsTest
+              ? isSv ? 'MUSIKQUIZ · 🧪 TESTLÅT (0 P)' : 'MUSIC QUIZ · 🧪 TEST TRACK (0 PTS)'
+              : isSv
+                ? `MUSIKQUIZ · LÅT ${snapshot.questionNumber || trackIdx + 1}/${snapshot.totalQuestions ?? total}`
+                : `MUSIC QUIZ · TRACK ${snapshot.questionNumber || trackIdx + 1}/${snapshot.totalQuestions ?? total}`}
           </span>
+          {snapshot.currentRoundIsTest && <TestQuestionBanner variant="tv" isSv={isSv} />}
           <span style={{ color: '#cbd5e1', fontWeight: 700, fontSize: '1rem' }}>{snapshot.name}</span>
         </div>
         {utilityBar}

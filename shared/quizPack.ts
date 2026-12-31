@@ -35,6 +35,7 @@ export interface GeoQuizItem {
   personId: string;
   isLiving?: boolean;
   roundDurationSeconds?: number;
+  isTest?: boolean;
 }
 
 export interface MusicQuizItem extends MusicTrack {
@@ -51,6 +52,7 @@ export interface ConfidenceQuizItem {
   explanation?: string;
   allowNegative?: boolean;
   timeLimitSec?: number | null;
+  isTest?: boolean;
 }
 
 export interface PortraitQuizItem {
@@ -65,6 +67,7 @@ export interface PortraitQuizItem {
   clues: [string, string, string];
   summary: string;
   stepDurationSec?: number | null;
+  isTest?: boolean;
 }
 
 export interface MatchQuizItem {
@@ -75,6 +78,7 @@ export interface MatchQuizItem {
   pairs: MatchPairItem[];
   distractors?: MatchPublicWork[];
   timeLimitSec?: number | null;
+  isTest?: boolean;
 }
 
 export interface TrueFalseQuizItem {
@@ -87,6 +91,7 @@ export interface TrueFalseQuizItem {
   explanation?: string;
   points?: number;
   timeLimitSec?: number | null;
+  isTest?: boolean;
 }
 
 export type LiveQuizItem =
@@ -117,6 +122,7 @@ export interface QuizPackSummary {
   description: string;
   source: 'builtin' | 'custom';
   totalQuestions: number;
+  testQuestions?: number;
   countsByKind: Partial<Record<LiveItemKind, number>>;
   updatedAt: string;
 }
@@ -215,9 +221,13 @@ export function getQuizItemKindLabel(kind: LiveItemKind, lang: 'sv' | 'en' = 'sv
 export function summarizeQuizPack(pack: QuizPack): QuizPackSummary {
   const countsByKind: Partial<Record<LiveItemKind, number>> = {};
   let totalQuestions = 0;
+  let testQuestions = 0;
   for (const item of pack.items) {
     countsByKind[item.kind] = (countsByKind[item.kind] ?? 0) + 1;
-    if (item.kind !== 'intro') totalQuestions += 1;
+    if (item.kind !== 'intro') {
+      if (item.isTest) testQuestions += 1;
+      else totalQuestions += 1;
+    }
   }
   return {
     id: pack.id,
@@ -226,6 +236,7 @@ export function summarizeQuizPack(pack: QuizPack): QuizPackSummary {
     description: pack.description,
     source: pack.source,
     totalQuestions,
+    ...(testQuestions > 0 ? { testQuestions } : {}),
     countsByKind,
     updatedAt: pack.updatedAt,
   };
@@ -375,6 +386,7 @@ export function validateQuizItems(
         personId,
         ...(raw.isLiving === true ? { isLiving: true } : {}),
         ...(typeof roundDurationSeconds === 'number' ? { roundDurationSeconds } : {}),
+        ...(raw.isTest === true ? { isTest: true } : {}),
       });
       continue;
     }
@@ -413,6 +425,7 @@ export function validateQuizItems(
         ...(spotifyUrl ? { spotifyUrl } : {}),
         ...(acceptedTitles && acceptedTitles.length > 0 ? { acceptedTitles } : {}),
         ...(acceptedArtists && acceptedArtists.length > 0 ? { acceptedArtists } : {}),
+        ...(raw.isTest === true ? { isTest: true } : {}),
       });
       continue;
     }
@@ -436,6 +449,7 @@ export function validateQuizItems(
         ...(explanation ? { explanation } : {}),
         ...(raw.allowNegative === true ? { allowNegative: true } : {}),
         ...(timeLimitSec !== undefined ? { timeLimitSec } : {}),
+        ...(raw.isTest === true ? { isTest: true } : {}),
       });
       continue;
     }
@@ -480,6 +494,7 @@ export function validateQuizItems(
         clues,
         summary,
         ...(stepDurationSec !== undefined ? { stepDurationSec } : {}),
+        ...(raw.isTest === true ? { isTest: true } : {}),
       });
       continue;
     }
@@ -548,6 +563,7 @@ export function validateQuizItems(
         pairs,
         ...(distractors.length > 0 ? { distractors } : {}),
         ...(timeLimitSec !== undefined ? { timeLimitSec } : {}),
+        ...(raw.isTest === true ? { isTest: true } : {}),
       });
       continue;
     }
@@ -584,6 +600,7 @@ export function validateQuizItems(
         ...(explanation ? { explanation } : {}),
         ...(points !== undefined ? { points } : {}),
         ...(timeLimitSec !== undefined ? { timeLimitSec } : {}),
+        ...(raw.isTest === true ? { isTest: true } : {}),
       });
       continue;
     }
@@ -642,4 +659,136 @@ export function validateQuizPackPayload(
       items: itemsRes.value,
     },
   };
+}
+
+/**
+ * Skapar en färdig övnings-/testfråga (isTest: true) för valfri frågetyp.
+ * Ger 0 riktiga poäng men fungerar exakt som en vanlig runda för att visa mekaniken.
+ */
+export function createSampleTestItem(
+  kind: Exclude<LiveItemKind, 'intro'>,
+  lang: 'sv' | 'en' = 'sv',
+  fallbackGeoPersonId = 'Q937'
+): Exclude<LiveQuizItem, IntroQuizItem> {
+  const isSv = lang === 'sv';
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const id = `test-${kind}-${suffix}`;
+
+  switch (kind) {
+    case 'true_false':
+      return {
+        id,
+        kind: 'true_false',
+        isTest: true,
+        style: 'statement',
+        attribution: isSv ? 'Testfråga · Fakta' : 'Test question · Fact',
+        statement: isSv
+          ? 'En vecka har sju dagar.'
+          : 'A week has seven days.',
+        answer: true,
+        explanation: isSv
+          ? 'Självklart sant! Nu vet ni hur Sant eller falskt fungerar — nästa fråga gäller på riktigt.'
+          : 'Of course it is true! Now you know how True or False works — the next question counts for real.',
+        points: 10,
+        timeLimitSec: 20,
+      };
+    case 'confidence':
+      return {
+        id,
+        kind: 'confidence',
+        isTest: true,
+        prompt: isSv
+          ? 'TESTFRÅGA: Hur många månader har ett år?'
+          : 'TEST QUESTION: How many months are in a year?',
+        unit: isSv ? 'månader' : 'months',
+        answer: 12,
+        hint: isSv ? 'Öva på att skriva ett tal först och sedan justera intervallet.' : 'Practice entering a number first, then adjusting the interval.',
+        explanation: isSv
+          ? 'Ett år har 12 månader. Testfrågan ger inga riktiga poäng.'
+          : 'A year has 12 months. This test question awards no real points.',
+        timeLimitSec: 45,
+      };
+    case 'portrait':
+      return {
+        id,
+        kind: 'portrait',
+        isTest: true,
+        personId: 'Q214309',
+        name: 'Sam Neill',
+        aliases: ['Neill', 'Sir Sam Neill'],
+        lifespan: '1947–',
+        imageUrl:
+          'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Sir_Sam_Neill_2022.jpg/500px-Sir_Sam_Neill_2022.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+        clues: isSv
+          ? [
+              'Testfråga: Prova att söka efter ett namn i rutan och tryck Enter',
+              'Skådespelare född 1947, växte upp i Nya Zeeland',
+              'Mest känd som Dr. Alan Grant i "Jurassic Park" (Sam Neill)',
+            ]
+          : [
+              'Test question: Try searching for a name and pressing Enter',
+              'Actor born in 1947, raised in New Zealand',
+              'Best known as Dr. Alan Grant in "Jurassic Park" (Sam Neill)',
+            ],
+        summary: isSv
+          ? 'Testfråga avklarad! Bara ert sista svar räknas när ni gissar på riktigt.'
+          : 'Test question complete! Only your final guess counts in the real game.',
+        stepDurationSec: DEFAULT_PORTRAIT_STEP_SECONDS,
+      };
+    case 'match':
+      return {
+        id,
+        kind: 'match',
+        isTest: true,
+        title: isSv ? 'Testfråga: Para ihop' : 'Test question: Match Up',
+        subtitle: isSv
+          ? 'Övningsrunda — 2 ansikten, 3 verk (ett är villospår).'
+          : 'Practice round — 2 faces, 3 works (one is a distractor).',
+        timeLimitSec: 60,
+        pairs: [
+          {
+            id: 'test-dolly',
+            name: 'Dolly Parton',
+            lifespan: '1946–',
+            imageUrl:
+              'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+            workLabel: 'Jolene',
+          },
+          {
+            id: 'test-bonnie',
+            name: 'Bonnie Tyler',
+            lifespan: '1951–',
+            imageUrl:
+              'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg/500px-2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+            workLabel: 'Total Eclipse of the Heart',
+          },
+        ],
+        distractors: [{ workId: 'test-fake-1', workLabel: 'I Will Survive' }],
+      };
+    case 'music':
+      return {
+        id,
+        kind: 'music',
+        isTest: true,
+        title: 'Fångad av en stormvind',
+        artist: 'Carola',
+        part1File: '1A.mp3',
+        part2File: '1B.mp3',
+        imageUrl: '/music/artists/carola.jpg',
+        spotifyUrl: 'https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE',
+        acceptedArtists: ['Carola Häggkvist'],
+        acceptedTitles: ['Stormvind'],
+        note: isSv
+          ? 'Testlåt för att prova intro, refräng och inlåsning — ger 0 riktiga poäng.'
+          : 'Test song to practice intro, chorus and locking in — awards 0 real points.',
+      };
+    case 'geo':
+      return {
+        id,
+        kind: 'geo',
+        isTest: true,
+        personId: fallbackGeoPersonId,
+        roundDurationSeconds: 120,
+      };
+  }
 }

@@ -273,6 +273,7 @@ export interface LiveHostPlaylistEntry {
   label: string;
   sublabel?: string;
   played: boolean;
+  isTest?: boolean;
 }
 
 export interface LiveUnifiedRoundHistoryEntry {
@@ -325,8 +326,11 @@ export interface LiveRoomSnapshot {
   /** Active item metadata for unified playlist / mixed rooms. */
   currentItemId?: string | null;
   currentItemKind?: LiveItemKind | null;
+  /** True when the active round is a practice/test round (0 real points). */
+  currentRoundIsTest?: boolean;
   questionNumber?: number;
   totalQuestions?: number;
+  totalTestQuestions?: number;
   hasMoreQuestions?: boolean;
   playedItemIds?: string[];
   announcement?: LiveAnnouncement | null;
@@ -353,6 +357,8 @@ export interface LiveRoomSnapshot {
   highlights?: LiveHighlightStats;
   /** Full ordered person IDs in the room (populated ONLY for role === 'host' in geo mode). */
   hostPersonIds?: string[];
+  /** Standalone geo round indices marked as practice/test rounds (populated ONLY for role === 'host'). */
+  hostTestRoundIndices?: number[];
   /** Pre-selected Music Quiz tracks queued for after Geo finishes (populated ONLY for role === 'host' in geo mode). */
   hostQueuedMusicTracks?: MusicTrack[];
   /** Active quiz mode for this room ('geo' = Livslinjen, 'music' = Musikquiz). */
@@ -375,6 +381,7 @@ export interface LiveRoomPublicInfo {
   mode?: LiveMode;
   phase: LivePhase;
   totalRounds: number;
+  totalTestQuestions?: number;
   roundDurationSeconds: number;
   teams: Array<{ id: string; name: string; color: string }>;
 }
@@ -389,6 +396,8 @@ export interface CreateLiveRoomRequest {
   welcomeText?: string;
   personIds?: string[];
   livingPersonIds?: string[];
+  /** Standalone geo round indices marked as practice/test rounds (0 real points). */
+  testRoundIndices?: number[];
   roundDurationSeconds?: number;
   musicTracks?: MusicTrack[];
   /** Optional pre-selected Music Quiz tracks to use when switching from Geo to Music. */
@@ -400,6 +409,7 @@ export interface CreateLiveRoomResponse {
   hostToken: string;
   name: string;
   totalRounds: number;
+  totalTestQuestions?: number;
   roundDurationSeconds: number;
 }
 
@@ -447,7 +457,8 @@ export interface HostActionRequest {
     | 'skip_geo_round'
     | 'finish_geo_quiz'
     | 'set_music_phase'
-    | 'switch_to_music';
+    | 'switch_to_music'
+    | 'toggle_test_round';
   itemIndex?: number;
   itemId?: string;
   teamId?: string;

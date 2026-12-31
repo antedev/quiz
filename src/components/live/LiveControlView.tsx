@@ -138,6 +138,20 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   const matchingPeople = useMemo(() => filterPlayablePeople(allPeople, filters), [allPeople, filters]);
   const [previewPeople, setPreviewPeople] = useState<Person[]>([]);
   const [showGeoPreview, setShowGeoPreview] = useState(false);
+  const [includeGeoTest, setIncludeGeoTest] = useState(false);
+  const [geoTestPerson, setGeoTestPerson] = useState<Person | null>(null);
+
+  const pickGeoTestPerson = (excludeIds: Set<string>, currentId?: string): Person | null => {
+    const preferred = allPeople.filter(
+      (p) =>
+        !excludeIds.has(p.id) &&
+        p.id !== currentId &&
+        (p.tier === 'easy' || p.tier === 'standard')
+    );
+    const pool = preferred.length > 0 ? preferred : allPeople.filter((p) => !excludeIds.has(p.id) && p.id !== currentId);
+    if (pool.length === 0) return null;
+    return pool[Math.floor(Math.random() * pool.length)] ?? null;
+  };
 
   useEffect(() => {
     setPreviewPeople(samplePeople(matchingPeople, roundCount));
@@ -298,8 +312,24 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
         previewPeople.length > 0 ? previewPeople : samplePeople(matchingPeople, roundCount);
     }
 
-    const personIds = selectedPeople.map((p) => p.id);
-    const livingPersonIds = selectedPeople.filter((p) => !p.deathDate).map((p) => p.id);
+    let personIds = selectedPeople.map((p) => p.id);
+    let livingPersonIds = selectedPeople.filter((p) => !p.deathDate).map((p) => p.id);
+    let testRoundIndices: number[] | undefined;
+
+    if (includeGeoTest) {
+      const selectedIdSet = new Set(personIds);
+      const testPerson =
+        geoTestPerson && !selectedIdSet.has(geoTestPerson.id)
+          ? geoTestPerson
+          : pickGeoTestPerson(selectedIdSet);
+      if (testPerson) {
+        personIds = [testPerson.id, ...personIds];
+        if (!testPerson.deathDate) {
+          livingPersonIds = [testPerson.id, ...livingPersonIds];
+        }
+        testRoundIndices = [0];
+      }
+    }
 
     let queuedMusicTracks: MusicTrack[] | undefined;
     if (queueMusicAfterGeo) {
@@ -323,6 +353,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
         name: roomName.trim() || placeholderName,
         personIds,
         livingPersonIds,
+        ...(testRoundIndices ? { testRoundIndices } : {}),
         roundDurationSeconds: roundSeconds,
         ...(queuedMusicTracks ? { queuedMusicTracks } : {}),
       });
@@ -724,7 +755,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                 {(() => {
                   let selectedSeq = 0;
                   return musicTracks.map((tr, idx) => {
-                    if (tr.enabled) selectedSeq++;
+                    const isTestTrack = Boolean(tr.enabled && tr.isTest);
+                    if (tr.enabled && !tr.isTest) selectedSeq++;
                     const u1 = resolveMusicAudioUrl(tr.part1File);
                     const u2 = resolveMusicAudioUrl(tr.part2File);
                     const miss1 = Boolean(u1 && missingAudioUrls[u1]);
@@ -739,15 +771,23 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                           display: 'flex',
                           alignItems: 'center',
                           gap: '8px',
-                          background: !tr.enabled ? '#f1f5f9' : miss1 || miss2 ? '#fffbeb' : '#ffffff',
+                          background: !tr.enabled
+                            ? '#f1f5f9'
+                            : isTestTrack
+                              ? '#fffbeb'
+                              : miss1 || miss2
+                                ? '#fffbeb'
+                                : '#ffffff',
                           opacity: tr.enabled ? 1 : 0.65,
                           padding: '7px 10px',
                           borderRadius: '10px',
                           border: !tr.enabled
                             ? '1px solid #e2e8f0'
-                            : miss1 || miss2
-                              ? '1px solid #f59e0b'
-                              : '1px solid #cbd5e1',
+                            : isTestTrack
+                              ? '1.5px solid #f59e0b'
+                              : miss1 || miss2
+                                ? '1px solid #f59e0b'
+                                : '1px solid #cbd5e1',
                         }}
                       >
                         <input
@@ -761,8 +801,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                           style={{ width: '16px', height: '16px', accentColor: '#7c3aed', cursor: 'pointer', flexShrink: 0 }}
                         />
 
-                        <span style={{ width: '24px', fontWeight: 800, fontSize: '0.76rem', color: tr.enabled ? '#5b21b6' : '#94a3b8', textAlign: 'center', flexShrink: 0 }}>
-                          {tr.enabled ? `#${selectedSeq}` : '—'}
+                        <span style={{ width: '24px', fontWeight: 800, fontSize: '0.76rem', color: !tr.enabled ? '#94a3b8' : isTestTrack ? '#b45309' : '#5b21b6', textAlign: 'center', flexShrink: 0 }}>
+                          {!tr.enabled ? '—' : isTestTrack ? '🧪' : `#${selectedSeq}`}
                         </span>
 
                         {tr.imageUrl ? (
@@ -902,6 +942,31 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                             style={{ border: '1px solid #e2e8f0', background: '#fff', color: idx === musicTracks.length - 1 ? '#cbd5e1' : '#475569', borderRadius: '6px', padding: '3px', cursor: idx === musicTracks.length - 1 ? 'default' : 'pointer', display: 'inline-flex' }}
                           >
                             <ArrowDown size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!tr.enabled}
+                            onClick={() =>
+                              setMusicTracks((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx ? { ...x, isTest: x.isTest ? undefined : true } : x
+                                )
+                              )
+                            }
+                            title={isSv ? 'Markera som testlåt (0 riktiga poäng)' : 'Mark as test track (0 real points)'}
+                            style={{
+                              border: `1px solid ${tr.isTest && tr.enabled ? '#f59e0b' : '#e2e8f0'}`,
+                              background: tr.isTest && tr.enabled ? '#fef3c7' : '#fff',
+                              color: tr.isTest && tr.enabled ? '#92400e' : '#64748b',
+                              borderRadius: '6px',
+                              padding: '3px 6px',
+                              fontSize: '0.7rem',
+                              fontWeight: 800,
+                              cursor: tr.enabled ? 'pointer' : 'default',
+                              flexShrink: 0,
+                            }}
+                          >
+                            🧪
                           </button>
                           <button
                             type="button"
@@ -1354,6 +1419,87 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
             </div>
           )}
 
+          {/* Testfråga för Livslinjen */}
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: '12px',
+              background: '#fffbeb',
+              border: `1.5px solid ${includeGeoTest ? '#f59e0b' : '#fde68a'}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                cursor: 'pointer',
+                fontSize: '0.84rem',
+                fontWeight: 800,
+                color: '#92400e',
+                flex: 1,
+                minWidth: '200px',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={includeGeoTest}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setIncludeGeoTest(checked);
+                  if (checked && !geoTestPerson) {
+                    const excludeIds = new Set(
+                      (source === 'custom' && loadedQuiz ? loadedQuiz.personIds : previewPeople.map((p) => p.id))
+                    );
+                    setGeoTestPerson(pickGeoTestPerson(excludeIds));
+                  }
+                }}
+                style={{ width: '16px', height: '16px', accentColor: '#d97706', cursor: 'pointer' }}
+              />
+              <span>
+                🧪{' '}
+                {isSv
+                  ? 'Inled med en testfråga (övningsrunda utan poäng)'
+                  : 'Start with a test question (practice round, 0 points)'}
+              </span>
+            </label>
+            {includeGeoTest && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                {geoTestPerson && (
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#78350f' }}>
+                    {loc(geoTestPerson.name, lang)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const excludeIds = new Set(
+                      (source === 'custom' && loadedQuiz ? loadedQuiz.personIds : previewPeople.map((p) => p.id))
+                    );
+                    setGeoTestPerson(pickGeoTestPerson(excludeIds, geoTestPerson?.id));
+                  }}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: '7px',
+                    border: '1px solid #f59e0b',
+                    background: '#fff',
+                    color: '#92400e',
+                    fontWeight: 800,
+                    fontSize: '0.74rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isSv ? 'Byt' : 'Swap'}
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Valfritt: förvälj låtar till ett sammanhängande Musikquiz efter Livslinjen */}
           <div style={{ padding: '12px', borderRadius: '12px', background: '#f5f3ff', border: '1px solid #ddd6fe', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
@@ -1481,8 +1627,8 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                                   }
                                   style={{ width: '15px', height: '15px', accentColor: '#7c3aed', flexShrink: 0, cursor: 'pointer' }}
                                 />
-                                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#7c3aed', width: '22px', flexShrink: 0 }}>
-                                  #{idx + 1}
+                                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: tr.enabled && tr.isTest ? '#b45309' : '#7c3aed', width: '22px', flexShrink: 0 }}>
+                                  {tr.enabled && tr.isTest ? '🧪' : `#${idx + 1}`}
                                 </span>
                                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                   {tr.title}{' '}
@@ -1495,6 +1641,30 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                                 </span>
                               </label>
                               <div style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  disabled={!tr.enabled}
+                                  onClick={() =>
+                                    setMusicTracks((prev) =>
+                                      prev.map((x, i) =>
+                                        i === idx ? { ...x, isTest: x.isTest ? undefined : true } : x
+                                      )
+                                    )
+                                  }
+                                  title={isSv ? 'Markera som testlåt (0 riktiga poäng)' : 'Mark as test track (0 real points)'}
+                                  style={{
+                                    padding: '3px 6px',
+                                    borderRadius: '6px',
+                                    border: `1px solid ${tr.isTest && tr.enabled ? '#f59e0b' : '#e2e8f0'}`,
+                                    background: tr.isTest && tr.enabled ? '#fef3c7' : '#fff',
+                                    color: tr.isTest && tr.enabled ? '#92400e' : '#64748b',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 800,
+                                    cursor: tr.enabled ? 'pointer' : 'default',
+                                  }}
+                                >
+                                  🧪
+                                </button>
                                 <button
                                   type="button"
                                   disabled={idx === 0}

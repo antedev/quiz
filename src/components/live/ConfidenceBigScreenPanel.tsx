@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Clock, Lock } from 'lucide-react';
 import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 import {
   CONFIDENCE_EXACT_BONUS,
   CONFIDENCE_MARGIN_TIERS,
@@ -215,8 +216,13 @@ export const ConfidenceBigScreenPanel: React.FC<ConfidenceBigScreenPanelProps> =
             }}
           >
             🎯 {isSv ? 'INTERVALLGISSNING' : 'CONFIDENCE'} · {round.unit.toUpperCase()}
-            {snapshot.totalQuestions ? ` · ${snapshot.questionNumber}/${snapshot.totalQuestions}` : ''}
+            {snapshot.currentRoundIsTest
+              ? isSv ? ' · 🧪 TESTFRÅGA (0 P)' : ' · 🧪 TEST (0 PTS)'
+              : snapshot.totalQuestions
+                ? ` · ${snapshot.questionNumber}/${snapshot.totalQuestions}`
+                : ''}
           </span>
+          {snapshot.currentRoundIsTest && <TestQuestionBanner variant="tv" isSv={isSv} />}
           {round.status === 'answering' && remainingSec !== null && (
             <span
               style={{

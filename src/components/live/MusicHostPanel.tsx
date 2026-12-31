@@ -502,7 +502,11 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
             <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
               {snapshot.phase === 'lobby'
                 ? isSv ? `MUSIKQUIZ · ${total} LÅTAR REDO` : `MUSIC QUIZ · ${total} TRACKS READY`
-                : isSv ? `LÅT ${trackIdx + 1} AV ${total}` : `TRACK ${trackIdx + 1} OF ${total}`}
+                : snapshot.currentRoundIsTest
+                  ? isSv ? '🧪 TESTLÅT (0 P)' : '🧪 TEST TRACK (0 PTS)'
+                  : isSv
+                    ? `LÅT ${snapshot.questionNumber || trackIdx + 1} AV ${snapshot.totalQuestions ?? total}`
+                    : `TRACK ${snapshot.questionNumber || trackIdx + 1} OF ${snapshot.totalQuestions ?? total}`}
             </div>
             {track ? (
               <div style={{ fontSize: '1.22rem', fontWeight: 900, color: '#0f172a', marginTop: '1px' }}>
@@ -1478,7 +1482,9 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                         {isSv ? 'Inga fler låtar i kön efter denna.' : 'No more tracks in queue after this one.'}
                       </div>
                     ) : (
-                      queueTracks.map((tr) => (
+                      queueTracks.map((tr) => {
+                        const isTestTrack = Boolean(tr.isTest);
+                        return (
                         <div
                           key={tr.id + tr.index}
                           style={{
@@ -1488,13 +1494,13 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                             gap: '8px',
                             padding: '6px 10px',
                             borderRadius: '9px',
-                            background: '#f8fafc',
-                            border: '1px solid #e2e8f0',
+                            background: isTestTrack ? '#fffbeb' : '#f8fafc',
+                            border: `1px solid ${isTestTrack ? '#f59e0b' : '#e2e8f0'}`,
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-                            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#7c3aed', width: '24px', flexShrink: 0 }}>
-                              #{tr.index + 1}
+                            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: isTestTrack ? '#b45309' : '#7c3aed', width: '24px', flexShrink: 0 }}>
+                              {isTestTrack ? '🧪' : `#${tr.index + 1}`}
                             </span>
                             {tr.imageUrl && (
                               <img
@@ -1514,26 +1520,48 @@ export const MusicHostPanel: React.FC<MusicHostPanelProps> = ({
                               {tr.title} <span style={{ color: '#64748b', fontWeight: 600 }}>— {tr.artist}</span>
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            disabled={actionBusy}
-                            onClick={() => void onAction({ action: 'skip_music_track', trackIndex: tr.index })}
-                            style={{
-                              padding: '3px 9px',
-                              borderRadius: '6px',
-                              border: '1px solid #fca5a5',
-                              background: '#fef2f2',
-                              color: '#b91c1c',
-                              fontSize: '0.74rem',
-                              fontWeight: 800,
-                              cursor: actionBusy ? 'not-allowed' : 'pointer',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {isSv ? 'Hoppa över' : 'Skip'}
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => void onAction({ action: 'toggle_test_round', trackIndex: tr.index })}
+                              title={isSv ? 'Växla testlåt (0 p)' : 'Toggle test track (0 pts)'}
+                              style={{
+                                padding: '3px 7px',
+                                borderRadius: '6px',
+                                border: `1px solid ${isTestTrack ? '#f59e0b' : '#cbd5e1'}`,
+                                background: isTestTrack ? '#fef3c7' : '#fff',
+                                color: isTestTrack ? '#92400e' : '#64748b',
+                                fontSize: '0.72rem',
+                                fontWeight: 800,
+                                cursor: actionBusy ? 'not-allowed' : 'pointer',
+                                flexShrink: 0,
+                              }}
+                            >
+                              🧪
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => void onAction({ action: 'skip_music_track', trackIndex: tr.index })}
+                              style={{
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                border: '1px solid #fca5a5',
+                                background: '#fef2f2',
+                                color: '#b91c1c',
+                                fontSize: '0.74rem',
+                                fontWeight: 800,
+                                cursor: actionBusy ? 'not-allowed' : 'pointer',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {isSv ? 'Hoppa över' : 'Skip'}
+                            </button>
+                          </div>
                         </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 )}

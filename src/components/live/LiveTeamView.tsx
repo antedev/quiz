@@ -60,6 +60,7 @@ import {
   MobileGuessOverlay,
 } from '../geoguesser/GuessPanel.tsx';
 import { ResultCard } from '../geoguesser/ResultCard.tsx';
+import { TestQuestionBanner } from './TestQuestionBanner.tsx';
 import { MusicTeamPanel } from './MusicTeamPanel.tsx';
 import { IntroTeamPanel } from './IntroTeamPanel.tsx';
 import { ConfidenceTeamPanel } from './ConfidenceTeamPanel.tsx';
@@ -466,6 +467,9 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
                   : publicInfo.mode === 'mixed'
                     ? `📚 ${publicInfo.totalRounds} ${isSv ? 'frågor' : 'questions'}`
                     : `${publicInfo.totalRounds} ${isSv ? 'frågor' : 'rounds'} · ${publicInfo.roundDurationSeconds}s / ${isSv ? 'fråga' : 'round'}`}
+                {(publicInfo.totalTestQuestions ?? 0) > 0
+                  ? ` + ${publicInfo.totalTestQuestions} test`
+                  : ''}
               </div>
             </div>
 
@@ -816,6 +820,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
 
   // Persistent team header
   const teamHeader = (
+    <>
     <header
       style={{
         background: '#0f172a',
@@ -891,6 +896,15 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
         </button>
       </div>
     </header>
+    {snapshot.currentRoundIsTest &&
+      snapshot.phase !== 'lobby' &&
+      snapshot.phase !== 'leaderboard' &&
+      snapshot.phase !== 'finished' && (
+        <div style={{ padding: '6px 10px', background: '#0f172a', flexShrink: 0, zIndex: 1099 }}>
+          <TestQuestionBanner variant="mobile" isSv={isSv} />
+        </div>
+      )}
+    </>
   );
 
   // ---------------------------------------------------------------------------
@@ -1174,9 +1188,11 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
         }}
       >
         <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#fbbf24', letterSpacing: '0.12em', textTransform: 'uppercase' }}>
-          {isSv
-            ? `FRÅGA ${snapshot.questionNumber || snapshot.roundIndex + 1} AV ${snapshot.totalQuestions ?? snapshot.totalRounds}`
-            : `ROUND ${snapshot.questionNumber || snapshot.roundIndex + 1} OF ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
+          {snapshot.currentRoundIsTest
+            ? isSv ? '🧪 TESTFRÅGA (0 P)' : '🧪 TEST (0 PTS)'
+            : isSv
+              ? `FRÅGA ${snapshot.questionNumber || snapshot.roundIndex + 1} AV ${snapshot.totalQuestions ?? snapshot.totalRounds}`
+              : `ROUND ${snapshot.questionNumber || snapshot.roundIndex + 1} OF ${snapshot.totalQuestions ?? snapshot.totalRounds}`}
         </div>
         <div
           key={readyCountdownSeconds}
@@ -1312,7 +1328,9 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
                     flexShrink: 0,
                   }}
                 >
-                  F{snapshot.questionNumber || snapshot.roundIndex + 1}/{snapshot.totalQuestions ?? snapshot.totalRounds}
+                  {snapshot.currentRoundIsTest
+                    ? isSv ? '🧪 TEST' : '🧪 TEST'
+                    : `F${snapshot.questionNumber || snapshot.roundIndex + 1}/${snapshot.totalQuestions ?? snapshot.totalRounds}`}
                 </span>
               </div>
             </div>

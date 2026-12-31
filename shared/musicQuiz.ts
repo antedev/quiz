@@ -18,6 +18,8 @@ export interface MusicTrack {
   spotifyUrl?: string;
   acceptedTitles?: string[];
   acceptedArtists?: string[];
+  /** Markerar låten som en övnings-/testlåt som inte ger riktiga poäng. */
+  isTest?: boolean;
 }
 
 export type MusicFieldGrade = 'part1' | 'part2' | 'wrong';
@@ -58,6 +60,7 @@ export interface MusicTrackPublic {
   note?: string;
   imageUrl?: string;
   spotifyUrl?: string;
+  isTest?: boolean;
 }
 
 export interface MusicTeamStatusPublic {
