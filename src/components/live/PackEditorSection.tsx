@@ -41,6 +41,7 @@ import {
   type SavedPackRef,
 } from '../../engine/liveClient.ts';
 import { createPersonSearchIndex, searchPeopleForgiving } from '../../engine/fuzzySearch.ts';
+import { useDragReorder } from '../../hooks/useDragReorder.tsx';
 
 interface PackEditorSectionProps {
   allPeople: Person[];
@@ -306,6 +307,19 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
       return copy;
     });
   };
+
+  const packDrag = useDragReorder({
+    items,
+    onReorder: setItems,
+    getLabel: (item) => {
+      if (item.kind === 'geo') {
+        const p = peopleById.get(item.personId);
+        return p ? loc(p.name, lang) : item.personId;
+      }
+      return getQuizItemLabel(item) || (isSv ? '(namnlös)' : '(untitled)');
+    },
+    isSv,
+  });
 
   const inputStyle: React.CSSProperties = {
     width: '100%',
@@ -589,7 +603,10 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
       </div>
 
       {/* Spellista */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '440px', overflowY: 'auto', paddingRight: '4px' }}>
+      <div
+        ref={packDrag.setContainerEl}
+        style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '440px', overflowY: 'auto', paddingRight: '4px' }}
+      >
         {items.length === 0 ? (
           <div style={{ padding: '18px', textAlign: 'center', borderRadius: '12px', border: '1.5px dashed #cbd5e1', color: '#64748b', fontSize: '0.86rem' }}>
             {isSv
@@ -611,15 +628,18 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
             return (
               <div
                 key={item.id}
+                data-reorder-idx={idx}
                 style={{
                   flexShrink: 0,
                   borderRadius: '10px',
                   border: `1.5px solid ${item.kind === 'intro' ? '#93c5fd' : isTestItem ? '#f59e0b' : '#cbd5e1'}`,
                   background: item.kind === 'intro' ? '#eff6ff' : isTestItem ? '#fffbeb' : '#fff',
                   overflow: 'hidden',
+                  ...packDrag.getRowStyle(idx, items.length),
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px' }}>
+                  {packDrag.renderHandle(idx)}
                   <span style={{ fontSize: '0.86rem' }}>{KIND_ICONS[item.kind]}</span>
                   <button
                     type="button"
@@ -1137,6 +1157,7 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
           })
         )}
       </div>
+      {packDrag.dragOverlay}
 
       {errorMsg && (
         <div style={{ padding: '8px 12px', borderRadius: '9px', background: '#fef2f2', color: '#991b1b', fontSize: '0.82rem', fontWeight: 700 }}>

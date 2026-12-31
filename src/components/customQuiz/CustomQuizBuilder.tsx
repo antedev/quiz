@@ -33,6 +33,7 @@ import {
 } from '../../engine/customQuiz.ts';
 import { QuizLeaderboard } from './QuizLeaderboard.tsx';
 import { ModalShell } from '../common/ModalShell.tsx';
+import { useDragReorder } from '../../hooks/useDragReorder.tsx';
 import { useIsMobile } from '../../hooks/useMediaQuery.ts';
 
 interface CustomQuizBuilderProps {
@@ -133,6 +134,13 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
       return next;
     });
   };
+
+  const selectedDrag = useDragReorder({
+    items: selected,
+    onReorder: setSelected,
+    getLabel: (p) => loc(p.name, lang),
+    isSv,
+  });
 
   const resetForm = () => {
     setQuizName('');
@@ -525,11 +533,29 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                   {isSv ? 'Inga personer valda ännu. Sök ovan eller tryck på "Slumpa".' : 'No people picked yet. Search above or press "Random".'}
                 </div>
               ) : (
-                <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                <>
+                <ol
+                  ref={selectedDrag.setContainerEl}
+                  style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '5px' }}
+                >
                   {selected.map((p, idx) => {
                     const badge = TIER_BADGE[p.tier];
                     return (
-                      <li key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 8px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #eef2f7' }}>
+                      <li
+                        key={p.id}
+                        data-reorder-idx={idx}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '6px 8px',
+                          borderRadius: '10px',
+                          background: '#f8fafc',
+                          border: '1px solid #eef2f7',
+                          ...selectedDrag.getRowStyle(idx, selected.length),
+                        }}
+                      >
+                        {selectedDrag.renderHandle(idx)}
                         <span style={{ width: '20px', textAlign: 'right', fontWeight: 800, fontSize: '0.8rem', color: 'var(--text-muted)' }}>{idx + 1}.</span>
                         <PersonThumb person={p} lang={lang} size={32} />
                         <span style={{ flex: 1, minWidth: 0 }}>
@@ -553,6 +579,8 @@ export const CustomQuizBuilder: React.FC<CustomQuizBuilderProps> = ({ isOpen, on
                     );
                   })}
                 </ol>
+                {selectedDrag.dragOverlay}
+                </>
               )}
             </>
           )}

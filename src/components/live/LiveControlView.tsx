@@ -21,6 +21,7 @@ import {
   Tv,
 } from 'lucide-react';
 import { loc, type Lang, type Person, type Tier } from '../../types/person.ts';
+import { useDragReorder } from '../../hooks/useDragReorder.tsx';
 import { resolveMusicAudioUrl, type MusicTrack } from '../../../shared/musicQuiz.ts';
 import {
   ALLOWED_ROUND_SECONDS,
@@ -156,6 +157,27 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
     if (pool.length === 0) return null;
     return pool[Math.floor(Math.random() * pool.length)] ?? null;
   };
+
+  const musicDrag = useDragReorder({
+    items: musicTracks,
+    onReorder: setMusicTracks,
+    getLabel: (tr) => `${tr.title || (isSv ? '(ny låt)' : '(new track)')} — ${tr.artist || ''}`.trim(),
+    isSv,
+  });
+
+  const queuedMusicDrag = useDragReorder({
+    items: musicTracks,
+    onReorder: setMusicTracks,
+    getLabel: (tr) => `${tr.title || (isSv ? '(ny låt)' : '(new track)')} — ${tr.artist || ''}`.trim(),
+    isSv,
+  });
+
+  const geoPreviewDrag = useDragReorder({
+    items: previewPeople,
+    onReorder: setPreviewPeople,
+    getLabel: (p) => loc(p.name, lang, p.id),
+    isSv,
+  });
 
   useEffect(() => {
     setPreviewPeople(samplePeople(matchingPeople, roundCount));
@@ -755,7 +777,10 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                   </div>
                 );
               })()}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '360px', overflowY: 'auto' }}>
+              <div
+                ref={musicDrag.setContainerEl}
+                style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '360px', overflowY: 'auto' }}
+              >
                 {(() => {
                   let selectedSeq = 0;
                   return musicTracks.map((tr, idx) => {
@@ -771,6 +796,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                     return (
                       <div
                         key={tr.id + idx}
+                        data-reorder-idx={idx}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -792,8 +818,10 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                               : miss1 || miss2
                                 ? '1px solid #f59e0b'
                                 : '1px solid #cbd5e1',
+                          ...musicDrag.getRowStyle(idx, musicTracks.length),
                         }}
                       >
+                        {musicDrag.renderHandle(idx)}
                         <input
                           type="checkbox"
                           checked={tr.enabled}
@@ -1252,7 +1280,10 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
               </div>
 
               {showGeoPreview && previewPeople.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '240px', overflowY: 'auto', paddingTop: '4px' }}>
+                <div
+                  ref={geoPreviewDrag.setContainerEl}
+                  style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '240px', overflowY: 'auto', paddingTop: '4px' }}
+                >
                   {previewPeople.map((p, idx) => {
                     const pName = loc(p.name, lang, p.id);
                     const tierLabel =
@@ -1268,6 +1299,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                     return (
                       <div
                         key={p.id}
+                        data-reorder-idx={idx}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -1277,9 +1309,11 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                           border: '1px solid #cbd5e1',
                           borderRadius: '9px',
                           padding: '5px 8px',
+                          ...geoPreviewDrag.getRowStyle(idx, previewPeople.length),
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                          {geoPreviewDrag.renderHandle(idx)}
                           <span style={{ width: '22px', fontSize: '0.74rem', fontWeight: 800, color: 'var(--accent-blue)', textAlign: 'center', flexShrink: 0 }}>
                             #{idx + 1}
                           </span>
@@ -1600,7 +1634,10 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                         </button>
                       </div>
 
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '240px', overflowY: 'auto' }}>
+                      <div
+                        ref={queuedMusicDrag.setContainerEl}
+                        style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '240px', overflowY: 'auto' }}
+                      >
                         {musicTracks.map((tr, idx) => {
                           const u1 = resolveMusicAudioUrl(tr.part1File);
                           const u2 = resolveMusicAudioUrl(tr.part2File);
@@ -1608,6 +1645,7 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                           return (
                             <div
                               key={tr.id}
+                              data-reorder-idx={idx}
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
@@ -1618,8 +1656,10 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
                                 background: tr.enabled ? '#faf5ff' : '#f8fafc',
                                 border: `1px solid ${tr.enabled ? '#ddd6fe' : '#e2e8f0'}`,
                                 opacity: tr.enabled ? 1 : 0.65,
+                                ...queuedMusicDrag.getRowStyle(idx, musicTracks.length),
                               }}
                             >
+                              {queuedMusicDrag.renderHandle(idx)}
                               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, cursor: 'pointer' }}>
                                 <input
                                   type="checkbox"
@@ -1821,6 +1861,9 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
           </section>
         )}
       </main>
+      {musicDrag.dragOverlay}
+      {queuedMusicDrag.dragOverlay}
+      {geoPreviewDrag.dragOverlay}
     </div>
   );
 };

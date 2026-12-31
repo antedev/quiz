@@ -20,6 +20,7 @@ import {
   type LiveQuizItem,
 } from '../../../shared/quizPack.ts';
 import { QuizStore } from '../../../server/db.ts';
+import { reorderListByInsertIndex } from '../../hooks/useDragReorder.tsx';
 import { createApiHandler } from '../../../server/index.ts';
 import { LiveRoomManager } from '../../../server/liveRooms.ts';
 
@@ -982,5 +983,27 @@ describe('Testfråga (0-point practice rounds)', () => {
 
     const validated = validateQuizItems([tf, conf, portrait, match, music, geo]);
     expect(validated.ok).toBe(true);
+  });
+});
+
+describe('Drag-and-drop reorderListByInsertIndex', () => {
+  it('moves items down, up, to ends, and preserves order on no-op or invalid indices', () => {
+    const list = ['A', 'B', 'C', 'D', 'E'];
+    // Move A (0) to before D (insert 3) -> ['B', 'C', 'A', 'D', 'E']
+    expect(reorderListByInsertIndex(list, 0, 3)).toEqual(['B', 'C', 'A', 'D', 'E']);
+    // Move A (0) to end (insert 5) -> ['B', 'C', 'D', 'E', 'A']
+    expect(reorderListByInsertIndex(list, 0, 5)).toEqual(['B', 'C', 'D', 'E', 'A']);
+    // Move E (4) to start (insert 0) -> ['E', 'A', 'B', 'C', 'D']
+    expect(reorderListByInsertIndex(list, 4, 0)).toEqual(['E', 'A', 'B', 'C', 'D']);
+    // Move D (3) to before B (insert 1) -> ['A', 'D', 'B', 'C', 'E']
+    expect(reorderListByInsertIndex(list, 3, 1)).toEqual(['A', 'D', 'B', 'C', 'E']);
+    // No-op when dropping at own slot or immediately after own slot
+    expect(reorderListByInsertIndex(list, 2, 2)).toEqual(list);
+    expect(reorderListByInsertIndex(list, 2, 3)).toEqual(list);
+    // Invalid indices return unchanged copy
+    expect(reorderListByInsertIndex(list, -1, 2)).toEqual(list);
+    expect(reorderListByInsertIndex(list, 2, 99)).toEqual(list);
+    // Does not mutate original array
+    expect(list).toEqual(['A', 'B', 'C', 'D', 'E']);
   });
 });

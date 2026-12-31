@@ -29,6 +29,7 @@ import type { MusicTrack } from '../../../shared/musicQuiz.ts';
 import { fetchDefaultMusicTracks } from '../../engine/liveClient.ts';
 import { haversineKm } from '../../engine/guessFeedback.ts';
 import { useLiveCountdown } from '../../hooks/useLiveRoom.ts';
+import { useDragReorder } from '../../hooks/useDragReorder.tsx';
 
 type SelectableMusicTrack = MusicTrack & { enabled: boolean };
 
@@ -95,6 +96,13 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
   const [halftimeTracks, setHalftimeTracks] = useState<SelectableMusicTrack[] | null>(null);
   const [halftimeTracksLoading, setHalftimeTracksLoading] = useState(false);
   const [failedImgId, setFailedImgId] = useState<string | null>(null);
+
+  const halftimeDrag = useDragReorder({
+    items: halftimeTracks ?? [],
+    onReorder: (next) => setHalftimeTracks(next),
+    getLabel: (tr) => `${tr.title} — ${tr.artist}`,
+    isSv,
+  });
 
   useEffect(() => {
     if (!showMusicPicker || halftimeTracks !== null) return;
@@ -534,10 +542,14 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                               {isSv ? 'Slumpa' : 'Shuffle'}
                             </button>
                           </div>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '220px', overflowY: 'auto' }}>
+                          <div
+                            ref={halftimeDrag.setContainerEl}
+                            style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '220px', overflowY: 'auto' }}
+                          >
                             {halftimeTracks.map((tr, idx) => (
                               <div
                                 key={tr.id}
+                                data-reorder-idx={idx}
                                 style={{
                                   display: 'flex',
                                   alignItems: 'center',
@@ -548,8 +560,10 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
                                   background: tr.enabled ? '#faf5ff' : '#f8fafc',
                                   border: `1px solid ${tr.enabled ? '#ddd6fe' : '#e2e8f0'}`,
                                   opacity: tr.enabled ? 1 : 0.65,
+                                  ...halftimeDrag.getRowStyle(idx, halftimeTracks.length),
                                 }}
                               >
+                                {halftimeDrag.renderHandle(idx)}
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, cursor: 'pointer' }}>
                                   <input
                                     type="checkbox"
@@ -1275,6 +1289,7 @@ export const GeoHostPanel: React.FC<GeoHostPanelProps> = ({
           </section>
         );
       })()}
+      {halftimeDrag.dragOverlay}
     </div>
   );
 };
