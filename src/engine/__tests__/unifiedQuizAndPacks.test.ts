@@ -1220,7 +1220,7 @@ describe('getUrgentCountdownSeconds (final 10s red edge pulse)', () => {
     ).toBeNull();
   });
 
-  it('pulses portrait only on step 3, and handles music and geo (skips solved team)', () => {
+  it('pulses portrait on every step (1, 2, and 3), and handles music and geo (skips solved team)', () => {
     const now = 100_000;
     const portraitBase = {
       questionId: 'p1',
@@ -1233,9 +1233,12 @@ describe('getUrgentCountdownSeconds (final 10s red edge pulse)', () => {
       startedAt: 80_000,
       answeredTeams: [],
     };
-    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 1 } }), now)).toBeNull();
-    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 2 } }), now)).toBeNull();
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 1 } }), now)).toBe(5);
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 2 } }), now)).toBe(5);
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 1, stepEndsAt: now + 12_000 } }), now)).toBeNull();
     expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 3, stepEndsAt: now + 8_200 } }), now)).toBe(9);
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 2, status: 'locked' } }), now)).toBeNull();
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 2, pausedRemainingMs: 5_000 } }), now)).toBeNull();
 
     expect(getUrgentCountdownSeconds(baseSnap({ phase: 'music_part1', roundEndsAt: now + 6_000 }), now)).toBe(6);
     expect(getUrgentCountdownSeconds(baseSnap({ phase: 'question', roundEndsAt: now + 7_000 }), now)).toBe(7);

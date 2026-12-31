@@ -43,7 +43,6 @@ export function getUrgentCountdownSeconds(
       if (
         !r ||
         r.status !== 'active' ||
-        r.step !== 3 ||
         r.pausedRemainingMs != null ||
         r.stepEndsAt === null
       ) {
@@ -119,13 +118,18 @@ export const CountdownEdgePulse: React.FC<CountdownEdgePulseProps> = ({
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 200);
     return () => window.clearInterval(id);
-  }, [isActivePhase, snapshot?.phase, snapshot?.roundIndex]);
+  }, [isActivePhase, snapshot?.phase, snapshot?.roundIndex, snapshot?.activePortraitRound?.step]);
 
   const urgentSec = getUrgentCountdownSeconds(snapshot, nowMs + clockOffsetMs);
   if (urgentSec === null) return null;
 
   return (
     <div
+      key={
+        snapshot?.phase === 'portrait'
+          ? `portrait-${snapshot.activePortraitRound?.step}`
+          : snapshot?.phase
+      }
       aria-hidden="true"
       data-testid="urgent-edge-pulse"
       className="live-urgent-edge-pulse"
