@@ -59,16 +59,51 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
       ? Math.max(0, Math.ceil((round.endsAt - now) / 1000))
       : null;
 
+  const portraitCount = round.portraits.length;
+  const portraitGridCols =
+    portraitCount <= 2
+      ? 2
+      : portraitCount === 3
+        ? 3
+        : portraitCount === 4
+          ? 4
+          : portraitCount <= 6
+            ? 3
+            : portraitCount <= 8
+              ? 4
+              : 5;
+  const portraitGridMaxWidth =
+    portraitCount <= 2
+      ? '660px'
+      : portraitCount === 3
+        ? '960px'
+        : portraitCount === 4
+          ? '100%'
+          : portraitCount <= 6
+            ? 'min(100%, max(660px, calc((100dvh - 270px) * 1.12)))'
+            : portraitCount <= 8
+              ? 'min(100%, max(820px, calc((100dvh - 270px) * 1.48)))'
+              : 'min(100%, max(920px, calc((100dvh - 270px) * 1.84)))';
+
+  const revealGridCols =
+    pairs.length <= 4
+      ? 'repeat(2, minmax(0, 1fr))'
+      : pairs.length <= 6
+        ? 'repeat(3, minmax(0, 1fr))'
+        : 'repeat(4, minmax(0, 1fr))';
+  const revealImgWidth = pairs.length <= 4 ? '124px' : pairs.length <= 6 ? '112px' : '96px';
+  const revealImgHeight = pairs.length <= 4 ? '160px' : pairs.length <= 6 ? '146px' : '126px';
+
   return (
     <div
       style={{
         minHeight: '100dvh',
         background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #172554 100%)',
         color: '#fff',
-        padding: '24px 36px',
+        padding: '20px 32px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '18px',
+        gap: '14px',
       }}
     >
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', flexWrap: 'wrap' }}>
@@ -118,15 +153,23 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
         {utilityBar}
       </header>
 
-      <div style={{ maxWidth: '1320px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px', flex: 1 }}>
+      <div style={{ maxWidth: '1540px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '14px', flex: 1 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 'clamp(1.7rem, 3vw, 2.3rem)', fontWeight: 900, letterSpacing: '-0.02em' }}>{round.title}</h1>
           {round.subtitle && <p style={{ margin: '4px 0 0', color: '#93c5fd', fontSize: '1rem' }}>{round.subtitle}</p>}
         </div>
 
         {!isRevealed ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(260px, 0.7fr)', gap: '20px', alignItems: 'start' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(270px, 370px)', gap: '24px', alignItems: 'start' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${portraitGridCols}, minmax(0, 1fr))`,
+                gap: '14px',
+                maxWidth: portraitGridMaxWidth,
+                width: '100%',
+              }}
+            >
               {round.portraits.map((p, idx) => (
                 <div
                   key={p.id}
@@ -149,12 +192,14 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
                       position: 'absolute',
                       top: '8px',
                       left: '8px',
-                      width: '28px',
-                      height: '28px',
+                      width: '32px',
+                      height: '32px',
                       borderRadius: '999px',
                       background: '#2563eb',
                       color: '#fff',
                       fontWeight: 900,
+                      fontSize: '0.98rem',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -192,7 +237,7 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: pairs.length <= 4 ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(290px, 1fr))', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: revealGridCols, gap: '14px' }}>
               {pairs.map((p, idx) => {
                 const visible = idx < revealedCount;
                 const hitTeams = results.filter((r) => r.correctPairIds.includes(p.id));
@@ -203,8 +248,8 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: '16px',
-                      padding: '14px',
-                      borderRadius: '16px',
+                      padding: pairs.length >= 7 ? '13px' : '16px',
+                      borderRadius: '18px',
                       background: visible ? 'rgba(22, 163, 74, 0.16)' : 'rgba(255,255,255,0.04)',
                       border: `1.5px solid ${visible ? '#4ade80' : 'rgba(255,255,255,0.1)'}`,
                       opacity: visible ? 1 : 0.25,
@@ -215,7 +260,7 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
                     <img
                       src={p.imageUrl}
                       alt={visible ? p.name : `Porträtt ${idx + 1}`}
-                      style={{ width: '74px', height: '94px', borderRadius: '12px', objectFit: 'cover', objectPosition: 'center 20%', flexShrink: 0 }}
+                      style={{ width: revealImgWidth, height: revealImgHeight, borderRadius: '14px', objectFit: 'cover', objectPosition: 'center 20%', flexShrink: 0 }}
                     />
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0, flex: 1 }}>
                       <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#fde68a' }}>

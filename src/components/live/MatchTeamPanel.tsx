@@ -142,13 +142,13 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({
   };
 
   return (
-    <main style={{ flex: 1, padding: '14px', maxWidth: '560px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <main style={{ flex: 1, padding: '10px 8px', maxWidth: '640px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div
         style={{
           background: '#fff',
           border: '1.5px solid var(--border-color)',
           borderRadius: '18px',
-          padding: '14px',
+          padding: '12px 10px',
           boxShadow: 'var(--shadow-md)',
           display: 'flex',
           flexDirection: 'column',
@@ -237,9 +237,9 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({
               {isSv ? 'Tryck på ett ansikte och sedan ett verk för att para ihop dem.' : 'Tap a face, then tap a work to pair them.'}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', alignItems: 'start' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.28fr) minmax(0, 0.9fr)', gap: '8px', alignItems: 'start' }}>
               {/* Porträtt */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '7px' }}>
                 {round.portraits.map((p, idx) => {
                   const color = PAIR_BADGE_COLORS[idx % PAIR_BADGE_COLORS.length]!;
                   const isSel = selectedPortraitId === p.id;
@@ -254,9 +254,9 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({
                         position: 'relative',
                         padding: 0,
                         aspectRatio: '3 / 4',
-                        borderRadius: '10px',
+                        borderRadius: '11px',
                         overflow: 'hidden',
-                        border: `3px solid ${isSel ? '#0f172a' : pairedWorkId ? color : '#cbd5e1'}`,
+                        border: `2.5px solid ${isSel ? '#0f172a' : pairedWorkId ? color : '#cbd5e1'}`,
                         boxShadow: isSel ? '0 0 0 2px #fbbf24' : 'none',
                         background: '#0f172a',
                         cursor: isLockedForTeam ? 'default' : 'pointer',
@@ -308,7 +308,7 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '6px',
-                        padding: '8px 10px',
+                        padding: '8px 8px',
                         borderRadius: '10px',
                         textAlign: 'left',
                         fontSize: '0.82rem',
@@ -319,7 +319,7 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({
                         cursor: isLockedForTeam ? 'default' : 'pointer',
                       }}
                     >
-                      <span style={{ lineHeight: 1.2 }}>{w.workLabel}</span>
+                      <span style={{ lineHeight: 1.2, overflowWrap: 'anywhere' }}>{w.workLabel}</span>
                       {pairedIdx >= 0 && (
                         <span
                           style={{
