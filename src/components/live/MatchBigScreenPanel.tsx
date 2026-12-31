@@ -52,7 +52,12 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
   if (!round) return null;
 
   const isRevealed = round.status === 'revealed';
-  const remainingSec = round.endsAt ? Math.max(0, Math.ceil((round.endsAt - now) / 1000)) : null;
+  const isPaused = round.pausedRemainingMs !== null && round.pausedRemainingMs !== undefined;
+  const remainingSec = isPaused
+    ? Math.max(0, Math.ceil((round.pausedRemainingMs ?? 0) / 1000))
+    : round.endsAt
+      ? Math.max(0, Math.ceil((round.endsAt - now) / 1000))
+      : null;
 
   return (
     <div
@@ -94,14 +99,19 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
                 gap: '6px',
                 padding: '6px 14px',
                 borderRadius: '999px',
-                background: remainingSec <= 10 ? '#dc2626' : 'rgba(255,255,255,0.12)',
+                background: isPaused ? '#f59e0b' : remainingSec <= 10 ? '#dc2626' : 'rgba(255,255,255,0.12)',
+                color: isPaused ? '#0f172a' : '#fff',
                 fontFamily: 'ui-monospace, monospace',
                 fontWeight: 900,
                 fontSize: '1.05rem',
               }}
             >
               <Clock size={16} />
-              {remainingSec <= 0 ? (isSv ? 'Tiden ute!' : 'Time up!') : `${remainingSec} s`}
+              {isPaused
+                ? isSv ? `PAUS (${remainingSec} s)` : `PAUSED (${remainingSec} s)`
+                : remainingSec <= 0
+                  ? (isSv ? 'Tiden ute!' : 'Time up!')
+                  : `${remainingSec} s`}
             </span>
           )}
         </div>

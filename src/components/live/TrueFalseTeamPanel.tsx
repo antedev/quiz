@@ -129,8 +129,8 @@ export const TrueFalseTeamPanel: React.FC<TrueFalseTeamPanelProps> = ({
               style={{
                 padding: '3px 9px',
                 borderRadius: '8px',
-                background: isPaused ? '#fef3c7' : remainingSec <= 5 ? '#fef2f2' : '#0f172a',
-                color: isPaused ? '#92400e' : remainingSec <= 5 ? '#b91c1c' : '#fff',
+                background: isPaused ? '#fef3c7' : remainingSec <= 10 ? '#fef2f2' : '#0f172a',
+                color: isPaused ? '#92400e' : remainingSec <= 10 ? '#b91c1c' : '#fff',
                 fontFamily: 'ui-monospace, monospace',
                 fontWeight: 900,
                 fontSize: '0.82rem',

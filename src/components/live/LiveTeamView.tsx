@@ -61,6 +61,7 @@ import {
 } from '../geoguesser/GuessPanel.tsx';
 import { ResultCard } from '../geoguesser/ResultCard.tsx';
 import { TestQuestionBanner } from './TestQuestionBanner.tsx';
+import { CountdownEdgePulse } from './CountdownEdgePulse.tsx';
 import { MusicTeamPanel } from './MusicTeamPanel.tsx';
 import { IntroTeamPanel } from './IntroTeamPanel.tsx';
 import { ConfidenceTeamPanel } from './ConfidenceTeamPanel.tsx';
@@ -804,6 +805,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
   ) {
     return (
       <>
+        <CountdownEdgePulse snapshot={snapshot} clockOffsetMs={clockOffsetMs} />
         {leaveConfirmModal}
         <MusicTeamPanel
           snapshot={snapshot}
@@ -821,6 +823,7 @@ export const LiveTeamView: React.FC<LiveTeamViewProps> = ({
   // Persistent team header
   const teamHeader = (
     <>
+    <CountdownEdgePulse snapshot={snapshot} clockOffsetMs={clockOffsetMs} />
     <header
       style={{
         background: '#0f172a',

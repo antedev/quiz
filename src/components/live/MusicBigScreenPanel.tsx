@@ -96,11 +96,11 @@ export const MusicBigScreenPanel: React.FC<MusicBigScreenPanelProps> = ({
         {utilityBar}
       </header>
 
-      {/* Visuell kantpuls på storskärmen när nedräkning pågår */}
-      {(isPart1 || isPart2) && isCountdownActive && (
+      {/* Visuell gul förvarning på storskärmen när nedräkning pågår (> 10s kvar) */}
+      {(isPart1 || isPart2) && isCountdownActive && !isCountdownUrgent && (
         <div
           aria-hidden="true"
-          className={isCountdownUrgent ? 'music-screen-edge-red' : 'music-screen-edge-amber'}
+          className="music-screen-edge-amber"
           style={{
             position: 'fixed',
             inset: 0,

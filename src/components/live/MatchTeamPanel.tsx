@@ -72,8 +72,13 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({
 
   if (!round) return null;
 
-  const remainingSec = round.endsAt ? Math.max(0, Math.ceil((round.endsAt - now) / 1000)) : null;
-  const timerExpired = remainingSec !== null && remainingSec <= 0;
+  const isPaused = round.pausedRemainingMs !== null && round.pausedRemainingMs !== undefined;
+  const remainingSec = isPaused
+    ? Math.max(0, Math.ceil((round.pausedRemainingMs ?? 0) / 1000))
+    : round.endsAt
+      ? Math.max(0, Math.ceil((round.endsAt - now) / 1000))
+      : null;
+  const timerExpired = !isPaused && remainingSec !== null && remainingSec <= 0;
   const hasSubmitted = Boolean(round.mySubmission);
   const isLockedForTeam = round.status !== 'answering' || (timerExpired && hasSubmitted);
   const isWaitingForTv =
@@ -159,8 +164,8 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({
               style={{
                 padding: '3px 9px',
                 borderRadius: '8px',
-                background: remainingSec <= 10 ? '#fef2f2' : '#0f172a',
-                color: remainingSec <= 10 ? '#b91c1c' : '#fff',
+                background: isPaused ? '#fef3c7' : remainingSec <= 10 ? '#fef2f2' : '#0f172a',
+                color: isPaused ? '#92400e' : remainingSec <= 10 ? '#b91c1c' : '#fff',
                 fontFamily: 'ui-monospace, monospace',
                 fontWeight: 900,
                 fontSize: '0.82rem',
@@ -170,7 +175,11 @@ export const MatchTeamPanel: React.FC<MatchTeamPanelProps> = ({
               }}
             >
               <Clock size={12} />
-              {timerExpired ? (isSv ? 'Tiden ute!' : 'Time up!') : `${remainingSec} s`}
+              {isPaused
+                ? isSv ? `PAUS (${remainingSec}s)` : `PAUSED (${remainingSec}s)`
+                : timerExpired
+                  ? (isSv ? 'Tiden ute!' : 'Time up!')
+                  : `${remainingSec} s`}
             </span>
           )}
           {round.status === 'locked' && (

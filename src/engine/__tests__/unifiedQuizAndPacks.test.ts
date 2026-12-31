@@ -24,6 +24,8 @@ import {
 } from '../../../shared/quizPack.ts';
 import { QuizStore } from '../../../server/db.ts';
 import { reorderListByInsertIndex } from '../../hooks/useDragReorder.tsx';
+import { getUrgentCountdownSeconds } from '../../components/live/CountdownEdgePulse.tsx';
+import type { LiveRoomSnapshot } from '../../../shared/liveRoom.ts';
 import { createApiHandler } from '../../../server/index.ts';
 import { LiveRoomManager } from '../../../server/liveRooms.ts';
 
@@ -1086,5 +1088,185 @@ describe('Intro backgroundUrl validation & /api/media image uploads', () => {
       store.close();
       rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('getUrgentCountdownSeconds (final 10s red edge pulse)', () => {
+  const baseSnap = (overrides: Partial<LiveRoomSnapshot> = {}): LiveRoomSnapshot => ({
+    code: 'ABCD',
+    name: 'Test',
+    phase: 'lobby',
+    role: 'screen',
+    serverNow: 100_000,
+    roundIndex: 0,
+    totalRounds: 1,
+    roundDurationSeconds: 60,
+    roundStartedAt: 90_000,
+    roundEndsAt: null,
+    pausedAt: null,
+    remainingMs: 0,
+    autoEndAt: null,
+    currentPersonId: null,
+    currentPersonIsLiving: false,
+    teams: [],
+    ...overrides,
+  });
+
+  it('handles confidence, match, and true_false boundaries, expiry, and pause', () => {
+    const now = 100_000;
+    expect(
+      getUrgentCountdownSeconds(
+        baseSnap({
+          phase: 'confidence',
+          activeConfidenceRound: {
+            questionId: 'c1',
+            prompt: '?',
+            unit: 'st',
+            status: 'answering',
+            startedAt: 80_000,
+            endsAt: now + 10_500,
+            revealNonce: 0,
+            revealAnswerAt: null,
+            answeredTeamIds: [],
+          },
+        }),
+        now
+      )
+    ).toBeNull();
+    expect(
+      getUrgentCountdownSeconds(
+        baseSnap({
+          phase: 'match',
+          activeMatchRound: {
+            setId: 'm1',
+            title: 'M',
+            subtitle: '',
+            status: 'answering',
+            startedAt: 80_000,
+            endsAt: now + 9_500,
+            revealNonce: 0,
+            revealAnswerAt: null,
+            pairCount: 2,
+            workCount: 3,
+            portraits: [],
+            works: [],
+            answeredTeamIds: [],
+          },
+        }),
+        now
+      )
+    ).toBe(10);
+    expect(
+      getUrgentCountdownSeconds(
+        baseSnap({
+          phase: 'true_false',
+          activeTrueFalseRound: {
+            questionId: 'tf1',
+            statement: '?',
+            style: 'statement',
+            points: 10,
+            status: 'answering',
+            startedAt: 80_000,
+            endsAt: now + 500,
+            revealNonce: 0,
+            revealAnswerAt: null,
+            answeredTeamIds: [],
+          },
+        }),
+        now
+      )
+    ).toBe(1);
+    expect(
+      getUrgentCountdownSeconds(
+        baseSnap({
+          phase: 'true_false',
+          activeTrueFalseRound: {
+            questionId: 'tf1',
+            statement: '?',
+            style: 'statement',
+            points: 10,
+            status: 'answering',
+            startedAt: 80_000,
+            endsAt: now,
+            revealNonce: 0,
+            revealAnswerAt: null,
+            answeredTeamIds: [],
+          },
+        }),
+        now
+      )
+    ).toBeNull();
+    expect(
+      getUrgentCountdownSeconds(
+        baseSnap({
+          phase: 'true_false',
+          activeTrueFalseRound: {
+            questionId: 'tf1',
+            statement: '?',
+            style: 'statement',
+            points: 10,
+            status: 'answering',
+            startedAt: 80_000,
+            endsAt: now + 5_000,
+            pausedRemainingMs: 5_000,
+            revealNonce: 0,
+            revealAnswerAt: null,
+            answeredTeamIds: [],
+          },
+        }),
+        now
+      )
+    ).toBeNull();
+  });
+
+  it('pulses portrait only on step 3, and handles music and geo (skips solved team)', () => {
+    const now = 100_000;
+    const portraitBase = {
+      questionId: 'p1',
+      imageUrl: 'https://example.com/a.jpg',
+      status: 'active' as const,
+      stepDurationSec: 15,
+      stepEndsAt: now + 5_000,
+      pausedRemainingMs: null,
+      visibleClues: ['c1'],
+      startedAt: 80_000,
+      answeredTeams: [],
+    };
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 1 } }), now)).toBeNull();
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 2 } }), now)).toBeNull();
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'portrait', activePortraitRound: { ...portraitBase, step: 3, stepEndsAt: now + 8_200 } }), now)).toBe(9);
+
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'music_part1', roundEndsAt: now + 6_000 }), now)).toBe(6);
+    expect(getUrgentCountdownSeconds(baseSnap({ phase: 'question', roundEndsAt: now + 7_000 }), now)).toBe(7);
+    expect(
+      getUrgentCountdownSeconds(
+        baseSnap({
+          phase: 'question',
+          role: 'team',
+          roundEndsAt: now + 7_000,
+          selfTeam: {
+            id: 't1',
+            name: 'A',
+            color: '#fff',
+            pin: '1234',
+            totalScore: 20,
+            solvedCount: 1,
+            rank: 1,
+            prevRank: null,
+            currentRound: {
+              status: 'solved',
+              purchasedClues: [],
+              wrongGuessIds: [],
+              baseScore: 20,
+              timeBonus: 0,
+              roundScore: 20,
+              solveMs: 5000,
+            },
+            history: [],
+          },
+        }),
+        now
+      )
+    ).toBeNull();
   });
 });

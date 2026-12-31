@@ -28,6 +28,7 @@ import { PortraitBigScreenPanel } from './PortraitBigScreenPanel.tsx';
 import { MatchBigScreenPanel } from './MatchBigScreenPanel.tsx';
 import { TrueFalseBigScreenPanel } from './TrueFalseBigScreenPanel.tsx';
 import { TestQuestionBanner } from './TestQuestionBanner.tsx';
+import { CountdownEdgePulse } from './CountdownEdgePulse.tsx';
 
 interface LiveBigScreenViewProps {
   code: string;
@@ -480,6 +481,10 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
     </div>
   ) : null;
 
+  const urgentEdgePulse = (
+    <CountdownEdgePulse snapshot={snapshot} clockOffsetMs={clockOffsetMs} />
+  );
+
   // ---------------------------------------------------------------------------
   // UNIFIED PARTY PHASES: INTRO, INTERVALLGISSNING, VEM ÄR DET?, PARA IHOP
   // ---------------------------------------------------------------------------
@@ -499,6 +504,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   if (snapshot.phase === 'confidence' && snapshot.activeConfidenceRound) {
     return (
       <>
+        {urgentEdgePulse}
         {announcementBanner}
         <ConfidenceBigScreenPanel
           snapshot={snapshot}
@@ -512,6 +518,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   if (snapshot.phase === 'portrait' && snapshot.activePortraitRound) {
     return (
       <>
+        {urgentEdgePulse}
         {announcementBanner}
         <PortraitBigScreenPanel
           snapshot={snapshot}
@@ -525,6 +532,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   if (snapshot.phase === 'match' && snapshot.activeMatchRound) {
     return (
       <>
+        {urgentEdgePulse}
         {announcementBanner}
         <MatchBigScreenPanel
           snapshot={snapshot}
@@ -538,6 +546,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   if (snapshot.phase === 'true_false' && snapshot.activeTrueFalseRound) {
     return (
       <>
+        {urgentEdgePulse}
         {announcementBanner}
         <TrueFalseBigScreenPanel
           snapshot={snapshot}
@@ -1006,6 +1015,7 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
   ) {
     return (
       <>
+        {urgentEdgePulse}
         {announcementBanner}
         <MusicBigScreenPanel
           snapshot={snapshot}
@@ -1037,11 +1047,12 @@ export const LiveBigScreenView: React.FC<LiveBigScreenViewProps> = ({
 
     return (
       <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column', background: '#0f172a', overflow: 'hidden', position: 'relative' }}>
-        {/* Kantpuls sista 15 / 10 sekunder */}
-        {!isPaused && !isReadyCountdown && remainingSeconds > 0 && remainingSeconds <= 15 && (
+        {urgentEdgePulse}
+        {/* Gul förvarning 11–15 sekunder */}
+        {!isPaused && !isReadyCountdown && remainingSeconds > 10 && remainingSeconds <= 15 && (
           <div
             aria-hidden="true"
-            className={remainingSeconds <= 10 ? 'music-screen-edge-red' : 'music-screen-edge-amber'}
+            className="music-screen-edge-amber"
             style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 1050 }}
           />
         )}

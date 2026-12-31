@@ -287,7 +287,7 @@ export const TrueFalseBigScreenPanel: React.FC<TrueFalseBigScreenPanelProps> = (
                 gap: '6px',
                 padding: '6px 14px',
                 borderRadius: '999px',
-                background: isPaused ? '#f59e0b' : remainingSec <= 5 ? '#dc2626' : 'rgba(255,255,255,0.12)',
+                background: isPaused ? '#f59e0b' : remainingSec <= 10 ? '#dc2626' : 'rgba(255,255,255,0.12)',
                 color: isPaused ? '#0f172a' : '#fff',
                 fontFamily: 'ui-monospace, monospace',
                 fontWeight: 900,
