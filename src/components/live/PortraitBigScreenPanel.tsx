@@ -174,6 +174,7 @@ export const PortraitBigScreenPanel: React.FC<PortraitBigScreenPanelProps> = ({
           }}
         >
           <PixelatedPortrait
+            key={round.questionId}
             src={round.imageUrl}
             alt={isRevealed && round.answerName ? round.answerName : 'Hemligt porträtt'}
             stepConfig={stepConfig}

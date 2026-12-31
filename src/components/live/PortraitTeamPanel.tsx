@@ -229,6 +229,7 @@ export const PortraitTeamPanel: React.FC<PortraitTeamPanelProps> = ({
             }}
           >
             <PixelatedPortrait
+              key={round.questionId}
               src={round.imageUrl}
               alt={isRevealed && round.answerName ? round.answerName : 'Hemligt porträtt'}
               stepConfig={stepConfig}
