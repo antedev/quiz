@@ -152,7 +152,7 @@ export const ConfidenceBigScreenPanel: React.FC<ConfidenceBigScreenPanelProps> =
       );
     }
 
-    const afterGrowthMs = timings.firstGrowthMs + maxTierIndex * timings.growthStepMs + 850;
+    const afterGrowthMs = timings.firstGrowthMs + maxTierIndex * timings.growthStepMs + 500;
     if (round.status === 'guesses_revealed') {
       timers.push(window.setTimeout(() => setStage('paused_for_answer'), afterGrowthMs));
     } else {
@@ -352,7 +352,7 @@ export const ConfidenceBigScreenPanel: React.FC<ConfidenceBigScreenPanelProps> =
                         transformOrigin: 'top center',
                         background: 'linear-gradient(180deg, #ffffff 0%, #fbbf24 45%, #f59e0b 100%)',
                         boxShadow: '0 0 18px rgba(251,191,36,0.9)',
-                        transition: 'transform 650ms cubic-bezier(0.16, 1, 0.3, 1)',
+                        transition: 'transform 450ms cubic-bezier(0.16, 1, 0.3, 1)',
                         zIndex: 5,
                         pointerEvents: 'none',
                       }}
@@ -392,7 +392,7 @@ export const ConfidenceBigScreenPanel: React.FC<ConfidenceBigScreenPanelProps> =
                           style={{
                             opacity: dotVisible ? (showScoreState && r.hit === false ? 0.5 : 1) : 0,
                             transform: dotVisible ? 'translateY(0)' : 'translateY(8px)',
-                            transition: 'opacity 360ms ease, transform 360ms ease',
+                            transition: 'opacity 240ms ease, transform 240ms ease',
                           }}
                         >
                           {/* Lagrubrik (ligger ovanför spåret med subtil mörk bakgrund) */}
@@ -489,7 +489,7 @@ export const ConfidenceBigScreenPanel: React.FC<ConfidenceBigScreenPanelProps> =
                                   boxShadow: barActive ? `0 0 16px ${r.teamColor}aa` : 'none',
                                   border: barActive ? '2px solid rgba(255,255,255,0.85)' : 'none',
                                   opacity: barActive ? 0.92 : 0,
-                                  transition: 'left 800ms cubic-bezier(0.25, 0.1, 0.25, 1), width 800ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity 250ms ease',
+                                  transition: 'left 460ms cubic-bezier(0.25, 0.1, 0.25, 1), width 460ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity 200ms ease',
                                 }}
                               />
                             )}

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
   computeConfidenceInterval,
+  getConfidenceRevealTimings,
   getTrueFalseRevealTimings,
   isConfidenceHit,
   isPortraitGuessCorrect,
@@ -1238,35 +1239,43 @@ describe('getUrgentCountdownSeconds (final 10s red edge pulse)', () => {
 
     expect(getUrgentCountdownSeconds(baseSnap({ phase: 'music_part1', roundEndsAt: now + 6_000 }), now)).toBe(6);
     expect(getUrgentCountdownSeconds(baseSnap({ phase: 'question', roundEndsAt: now + 7_000 }), now)).toBe(7);
-    expect(
-      getUrgentCountdownSeconds(
-        baseSnap({
-          phase: 'question',
-          role: 'team',
-          roundEndsAt: now + 7_000,
-          selfTeam: {
-            id: 't1',
-            name: 'A',
-            color: '#fff',
-            pin: '1234',
-            totalScore: 20,
-            solvedCount: 1,
-            rank: 1,
-            prevRank: null,
-            currentRound: {
-              status: 'solved',
-              purchasedClues: [],
-              wrongGuessIds: [],
-              baseScore: 20,
-              timeBonus: 0,
-              roundScore: 20,
-              solveMs: 5000,
+      expect(
+        getUrgentCountdownSeconds(
+          baseSnap({
+            phase: 'question',
+            role: 'team',
+            roundEndsAt: now + 7_000,
+            selfTeam: {
+              id: 't1',
+              name: 'A',
+              color: '#fff',
+              pin: '1234',
+              totalScore: 20,
+              solvedCount: 1,
+              rank: 1,
+              prevRank: null,
+              currentRound: {
+                status: 'solved',
+                purchasedClues: [],
+                wrongGuessIds: [],
+                baseScore: 20,
+                timeBonus: 0,
+                roundScore: 20,
+                solveMs: 5000,
+              },
+              history: [],
             },
-            history: [],
-          },
-        }),
-        now
-      )
-    ).toBeNull();
+          }),
+          now
+        )
+      ).toBeNull();
+  });
+
+  it('uses brisk, ordered reveal timings for confidence number line', () => {
+    const t = getConfidenceRevealTimings(6, 6, false);
+    expect(t.firstDotMs).toBeLessThan(t.firstGrowthMs);
+    expect(t.firstGrowthMs).toBeLessThanOrEqual(t.answerLineMs);
+    expect(t.answerLineMs).toBeLessThan(t.scorePopMs);
+    expect(t.scorePopMs).toBeLessThan(7000);
   });
 });

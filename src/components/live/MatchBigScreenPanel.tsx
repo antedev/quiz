@@ -42,9 +42,9 @@ export const MatchBigScreenPanel: React.FC<MatchBigScreenPanelProps> = ({
     setRevealedCount(0);
     setShowSummary(false);
     for (let i = 0; i < pairs.length; i++) {
-      timers.push(window.setTimeout(() => setRevealedCount(i + 1), 450 + i * 1450));
+      timers.push(window.setTimeout(() => setRevealedCount(i + 1), 300 + i * 950));
     }
-    timers.push(window.setTimeout(() => setShowSummary(true), 450 + pairs.length * 1450 + 450));
+    timers.push(window.setTimeout(() => setShowSummary(true), 300 + pairs.length * 950 + 300));
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [round?.status, round?.revealNonce, pairs.length]);
 

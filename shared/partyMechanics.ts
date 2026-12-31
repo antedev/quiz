@@ -162,20 +162,20 @@ export function getConfidenceRevealTimings(
       dotStepMs: 0,
       firstGrowthMs: 0,
       growthStepMs: 0,
-      answerLineMs: 250,
-      scorePopMs: 1100,
+      answerLineMs: 180,
+      scorePopMs: 680,
     };
   }
   const count = Math.max(1, teamCount);
-  const firstDotMs = 350;
-  const dotStepMs = 420;
+  const firstDotMs = 220;
+  const dotStepMs = 240;
   const lastDotMs = firstDotMs + (count - 1) * dotStepMs;
-  const firstGrowthMs = lastDotMs + 950;
-  const growthStepMs = 950;
+  const firstGrowthMs = lastDotMs + 520;
+  const growthStepMs = 550;
   const tiers = Math.max(0, maxTierIndex);
   const growthEndMs = firstGrowthMs + tiers * growthStepMs;
-  const answerLineMs = growthEndMs + 1100;
-  const scorePopMs = answerLineMs + 850;
+  const answerLineMs = growthEndMs + 650;
+  const scorePopMs = answerLineMs + 520;
   return {
     firstDotMs,
     dotStepMs,
@@ -404,8 +404,8 @@ export function scoreMatchMapping(
 
 export function getMatchRevealDurationMs(pairCount: number): number {
   const count = Math.max(1, pairCount);
-  // 450 ms start + 1450 ms per par + 650 ms slutsummering
-  return 450 + count * 1450 + 650;
+  // 300 ms start + 950 ms per par + 450 ms slutsummering
+  return 300 + count * 950 + 450;
 }
 
 /* --- Sant eller falskt (Påstående / Citat · standard 10 p för rätt svar) --- */
