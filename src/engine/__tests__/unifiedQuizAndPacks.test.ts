@@ -12,6 +12,7 @@ import {
   buildDefaultIntro,
 } from '../../../shared/partyMechanics.ts';
 import {
+  createSampleTestItem,
   getQuizItemKindLabel,
   getQuizItemLabel,
   insertSectionIntros,
@@ -934,5 +935,22 @@ describe('Testfråga (0-point practice rounds)', () => {
       manager.dispose();
       store.close();
     }
+  });
+
+  it('provides a valid match sample test question with DiCaprio/Titanic, Freddie Mercury/Bohemian Rhapsody, and two distractors', () => {
+    const sample = createSampleTestItem('match', 'sv');
+    expect(sample.kind).toBe('match');
+    expect(sample.isTest).toBe(true);
+    if (sample.kind !== 'match') return;
+    expect(sample.pairs.map((p) => [p.name, p.workLabel])).toEqual([
+      ['Leonardo DiCaprio', 'Titanic'],
+      ['Freddie Mercury', 'Bohemian Rhapsody'],
+    ]);
+    expect(sample.distractors?.map((d) => d.workLabel)).toEqual([
+      'Terminator',
+      'All I Want for Christmas',
+    ]);
+    const validated = validateQuizItems([sample]);
+    expect(validated.ok).toBe(true);
   });
 });

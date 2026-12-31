@@ -742,28 +742,31 @@ export function createSampleTestItem(
         isTest: true,
         title: isSv ? 'Testfråga: Para ihop' : 'Test question: Match Up',
         subtitle: isSv
-          ? 'Övningsrunda — 2 ansikten, 3 verk (ett är villospår).'
-          : 'Practice round — 2 faces, 3 works (one is a distractor).',
+          ? 'Övningsrunda — 2 ansikten, 4 verk (två är villospår).'
+          : 'Practice round — 2 faces, 4 works (two are distractors).',
         timeLimitSec: 60,
         pairs: [
           {
-            id: 'test-dolly',
-            name: 'Dolly Parton',
-            lifespan: '1946–',
+            id: 'test-dicaprio',
+            name: 'Leonardo DiCaprio',
+            lifespan: '1974–',
             imageUrl:
-              'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg/500px-Dolly_Parton_accepting_Liseberg_Applause_Award_2010_portrait.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-            workLabel: 'Jolene',
+              'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Leonardo_DiCaprio_-_BFI_Southbank_3_%28crop%29.jpg/500px-Leonardo_DiCaprio_-_BFI_Southbank_3_%28crop%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+            workLabel: 'Titanic',
           },
           {
-            id: 'test-bonnie',
-            name: 'Bonnie Tyler',
-            lifespan: '1951–',
+            id: 'test-mercury',
+            name: 'Freddie Mercury',
+            lifespan: '1946–1991',
             imageUrl:
-              'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg/500px-2016_Bonnie_Tyler_-_by_2eight_-_DSC8647.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-            workLabel: 'Total Eclipse of the Heart',
+              'https://upload.wikimedia.org/wikipedia/commons/c/c3/Freddie_Mercury_at_Sheraton_Hotel_Buenos_Aires.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled',
+            workLabel: 'Bohemian Rhapsody',
           },
         ],
-        distractors: [{ workId: 'test-fake-1', workLabel: 'I Will Survive' }],
+        distractors: [
+          { workId: 'test-fake-terminator', workLabel: 'Terminator' },
+          { workId: 'test-fake-christmas', workLabel: 'All I Want for Christmas' },
+        ],
       };
     case 'music':
       return {
