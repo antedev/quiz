@@ -121,7 +121,7 @@ export const IntroBigScreenPanel: React.FC<IntroBigScreenPanelProps> = ({
         <div
           style={{
             width: '100%',
-            maxWidth: '940px',
+            maxWidth: hasBg ? 'min(820px, 56vw)' : '940px',
             background: hasBg
               ? 'linear-gradient(160deg, rgba(15, 20, 32, 0.74) 0%, rgba(9, 13, 24, 0.84) 100%)'
               : 'rgba(15, 23, 42, 0.72)',
@@ -131,7 +131,7 @@ export const IntroBigScreenPanel: React.FC<IntroBigScreenPanelProps> = ({
               ? '1.5px solid rgba(255, 255, 255, 0.24)'
               : '1.5px solid rgba(96, 165, 250, 0.35)',
             borderRadius: '28px',
-            padding: 'clamp(32px, 5vw, 56px)',
+            padding: hasBg ? 'clamp(28px, 3.5vw, 46px)' : 'clamp(32px, 5vw, 56px)',
             textAlign: 'center',
             boxShadow: hasBg
               ? '0 32px 88px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22)'
@@ -165,7 +165,7 @@ export const IntroBigScreenPanel: React.FC<IntroBigScreenPanelProps> = ({
           <h1
             style={{
               margin: 0,
-              fontSize: 'clamp(2.2rem, 4.8vw, 3.8rem)',
+              fontSize: hasBg ? 'clamp(2rem, 4.1vw, 3.3rem)' : 'clamp(2.2rem, 4.8vw, 3.8rem)',
               fontWeight: 900,
               lineHeight: 1.12,
               color: '#ffffff',
