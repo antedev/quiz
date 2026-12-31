@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
-export const DEFAULT_DOCUMENT_TITLE = 'Livslinjen – Historiskt GeoGuesser-quiz & Världsatlas';
-export const MUSIC_QUIZ_DOCUMENT_TITLE = 'Quiz by Andreas';
+export const DEFAULT_DOCUMENT_TITLE = 'Ante Quiz';
+export const MUSIC_QUIZ_DOCUMENT_TITLE = 'Ante Quiz';
 
 export function useMusicDocumentTitle(isMusic: boolean): void {
   useEffect(() => {
