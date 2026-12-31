@@ -27,6 +27,7 @@ export interface IntroQuizItem {
   title: string;
   body: string;
   bullets?: string[];
+  backgroundUrl?: string;
 }
 
 export interface GeoQuizItem {
@@ -353,6 +354,7 @@ export function validateQuizItems(
       if (!title) return { ok: false, error: `Intro item ${i + 1} requires a title` };
       const body = cleanMultiline(raw.body, 600);
       const eyebrow = cleanStr(raw.eyebrow, 60);
+      const backgroundUrl = cleanUrl(raw.backgroundUrl, 800) || undefined;
       const bullets = Array.isArray(raw.bullets)
         ? raw.bullets
             .filter((b): b is string => typeof b === 'string' && b.trim().length > 0)
@@ -367,6 +369,7 @@ export function validateQuizItems(
         title,
         body,
         ...(bullets && bullets.length > 0 ? { bullets } : {}),
+        ...(backgroundUrl ? { backgroundUrl } : {}),
       });
       continue;
     }

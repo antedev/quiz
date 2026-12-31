@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import type { HostActionRequest } from '../../../shared/liveRoom.ts';
 import type { IntroQuizItem } from '../../../shared/quizPack.ts';
@@ -16,6 +16,14 @@ export const IntroHostPanel: React.FC<IntroHostPanelProps> = ({
   actionBusy,
   onAction,
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [intro.backgroundUrl]);
+
+  const hasBg = Boolean(intro.backgroundUrl && !imgFailed);
+
   return (
     <section
       style={{
@@ -52,6 +60,49 @@ export const IntroHostPanel: React.FC<IntroHostPanelProps> = ({
           {isSv ? 'Visas på storskärmen just nu' : 'Currently showing on big screen'}
         </span>
       </div>
+
+      {hasBg && (
+        <div
+          style={{
+            position: 'relative',
+            height: '96px',
+            borderRadius: '12px',
+            overflow: 'hidden',
+            background: '#070b14',
+          }}
+        >
+          <img
+            src={intro.backgroundUrl}
+            alt=""
+            onError={() => setImgFailed(true)}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              objectPosition: 'center',
+              display: 'block',
+            }}
+          />
+          <span
+            style={{
+              position: 'absolute',
+              bottom: '8px',
+              left: '8px',
+              padding: '3px 9px',
+              borderRadius: '999px',
+              background: 'rgba(10, 14, 26, 0.72)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+              border: '1px solid rgba(255, 255, 255, 0.2)',
+              color: '#f8fafc',
+              fontSize: '0.7rem',
+              fontWeight: 800,
+            }}
+          >
+            🖼️ {isSv ? 'Bakgrundsbild aktiv' : 'Background image active'}
+          </span>
+        </div>
+      )}
 
       <div>
         <h2 style={{ margin: '0 0 6px', fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>

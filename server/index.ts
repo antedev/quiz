@@ -11,9 +11,10 @@
  * Miljövariabler: PORT (8787), DB_PATH (./server-data/quiz.sqlite), PEOPLE_JSON (./public/data/people.json)
  */
 
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { QuizStore } from './db.ts';
 import { LiveHttpError, LiveRoomManager } from './liveRooms.ts';
@@ -32,6 +33,52 @@ import { isValidPackId, validateQuizPackPayload } from '../shared/quizPack.ts';
 import { generateRandomPlayerName, generateRandomQuizName } from '../shared/randomName.ts';
 
 const MAX_BODY_BYTES = 256 * 1024;
+const MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+const MEDIA_FILENAME_RE = /^[a-f0-9]{24}\.(jpg|png|webp)$/;
+const MEDIA_MIME_BY_EXT: Record<string, string> = {
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+};
+
+function detectImageType(buf: Buffer): { ext: 'jpg' | 'png' | 'webp'; mime: string } | null {
+  if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { ext: 'jpg', mime: 'image/jpeg' };
+  }
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return { ext: 'png', mime: 'image/png' };
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { ext: 'webp', mime: 'image/webp' };
+  }
+  return null;
+}
+
+async function readBinaryBody(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > maxBytes) throw new HttpError(413, 'Image file too large (max 10 MB)');
+    chunks.push(chunk as Buffer);
+  }
+  if (size === 0) throw new HttpError(400, 'Empty file');
+  return Buffer.concat(chunks);
+}
 
 export interface ApiOptions {
   /** Person-ID -> svårighetsgrad. Om satt valideras att personerna finns och att poängen är rimliga. */
@@ -50,6 +97,8 @@ export interface ApiOptions {
   portraitStepMs?: number;
   /** Sökväg för inbyggda JSON-frågebatterier (default: ./data/packs). */
   packsDir?: string;
+  /** Sökväg för uppladdade bakgrundsbilder (default: ./server-data/media). */
+  mediaDir?: string;
 }
 
 export type ApiHandler = ((req: IncomingMessage, res: ServerResponse) => void) & {
@@ -152,6 +201,7 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
     packsDir: options.packsDir,
     knownPersonIds: knownIds,
   });
+  const mediaDir = options.mediaDir ?? resolve('server-data/media');
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -162,6 +212,53 @@ export function createApiHandler(store: QuizStore, options: ApiOptions = {}): Ap
 
     if (parts[1] === 'health' && parts.length === 2) {
       return sendJson(res, 200, { ok: true });
+    }
+
+    // Uppladdade högupplösta bilder: POST /api/media, GET/HEAD /api/media/:filename
+    if (parts[1] === 'media') {
+      if (parts.length === 2) {
+        if (method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        if (!allowWrite(clientIp(req))) throw new HttpError(429, 'Too many requests, try again later');
+        const buf = await readBinaryBody(req, MAX_MEDIA_BYTES);
+        const detected = detectImageType(buf);
+        if (!detected) {
+          throw new HttpError(415, 'Unsupported image format (use JPG, PNG, or WebP)');
+        }
+        const hash = createHash('sha256').update(buf).digest('hex').slice(0, 24);
+        const filename = `${hash}.${detected.ext}`;
+        mkdirSync(mediaDir, { recursive: true });
+        const filePath = join(mediaDir, filename);
+        if (!existsSync(filePath)) {
+          writeFileSync(filePath, buf);
+        }
+        return sendJson(res, 201, {
+          url: `/api/media/${filename}`,
+          size: buf.length,
+          mime: detected.mime,
+        });
+      }
+
+      if (parts.length === 3) {
+        if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
+        const filename = parts[2]!;
+        const match = MEDIA_FILENAME_RE.exec(filename);
+        if (!match) throw new HttpError(404, 'Not found');
+        const filePath = join(mediaDir, filename);
+        if (!existsSync(filePath)) throw new HttpError(404, 'Not found');
+        const data = readFileSync(filePath);
+        const mime = MEDIA_MIME_BY_EXT[match[1]!] ?? 'application/octet-stream';
+        res.writeHead(200, {
+          'Content-Type': mime,
+          'Content-Length': data.length,
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        if (method === 'HEAD') res.end();
+        else res.end(data);
+        return;
+      }
+
+      throw new HttpError(404, 'Not found');
     }
 
     // Frågebatterier (Quiz Packs): /api/packs...
@@ -432,6 +529,7 @@ if (isMain) {
   const apiHandler = createApiHandler(store, {
     personTiers,
     writesPerHour: Number(process.env.WRITES_PER_HOUR ?? 60),
+    mediaDir: resolve(dirname(dbPath), 'media'),
   });
   const server = createServer(apiHandler);
   server.listen(port, () => console.log(`[api] Listening on :${port} (db: ${dbPath})`));

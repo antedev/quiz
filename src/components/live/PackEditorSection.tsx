@@ -38,6 +38,7 @@ import {
   loadMyPacks,
   rememberMyPack,
   updateCustomQuizPack,
+  uploadQuizImage,
   type SavedPackRef,
 } from '../../engine/liveClient.ts';
 import { createPersonSearchIndex, searchPeopleForgiving } from '../../engine/fuzzySearch.ts';
@@ -143,6 +144,8 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
   const [extraNamesText, setExtraNamesText] = useState('');
   const [items, setItems] = useState<LiveQuizItem[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [uploadingIntroId, setUploadingIntroId] = useState<string | null>(null);
+  const [introUploadError, setIntroUploadError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -659,7 +662,7 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                     </div>
                     <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>
                       {getQuizItemKindLabel(item.kind, lang)}
-                      {item.kind === 'intro' ? ` · ${item.introFor}` : ''}
+                      {item.kind === 'intro' ? ` · ${item.introFor}${item.backgroundUrl ? ' · 🖼️' : ''}` : ''}
                       {item.kind === 'true_false'
                         ? ` · ${item.answer ? (isSv ? '✓ Sant' : '✓ True') : (isSv ? '✗ Falskt' : '✗ False')} · ${item.points ?? DEFAULT_TRUE_FALSE_POINTS} p${item.timeLimitSec === null ? (isSv ? ' · Ingen timer' : ' · No timer') : ` · ${item.timeLimitSec ?? DEFAULT_TRUE_FALSE_SECONDS} s`}`
                         : ''}
@@ -757,6 +760,157 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
                           placeholder="Regelpunkter (en per rad)"
                           style={inputStyle}
                         />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '8px', borderRadius: '9px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                          <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155' }}>
+                            🖼️ {isSv ? 'Bakgrundsbild (högupplöst, valfritt)' : 'Background image (high-res, optional)'}
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              value={item.backgroundUrl ?? ''}
+                              onChange={(e) => {
+                                setIntroUploadError(null);
+                                const val = e.target.value.trim();
+                                if (val) {
+                                  updateItem(idx, { ...item, backgroundUrl: val });
+                                } else {
+                                  const { backgroundUrl: _omit, ...rest } = item;
+                                  updateItem(idx, rest);
+                                }
+                              }}
+                              placeholder={isSv ? 'https://... eller ladda upp bild →' : 'https://... or upload image →'}
+                              style={{ ...inputStyle, flex: 1, minWidth: '180px' }}
+                            />
+                            <label
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '7px 10px',
+                                borderRadius: '8px',
+                                border: '1px solid #93c5fd',
+                                background: '#eff6ff',
+                                color: '#1e3a8a',
+                                fontWeight: 800,
+                                fontSize: '0.76rem',
+                                cursor: uploadingIntroId === item.id ? 'wait' : 'pointer',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <span>
+                                {uploadingIntroId === item.id
+                                  ? isSv ? 'Laddar upp...' : 'Uploading...'
+                                  : isSv ? '📷 Ladda upp' : '📷 Upload'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                style={{ display: 'none' }}
+                                disabled={uploadingIntroId === item.id}
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (!file) return;
+                                  setIntroUploadError(null);
+                                  setUploadingIntroId(item.id);
+                                  try {
+                                    const res = await uploadQuizImage(file);
+                                    updateItem(idx, { ...item, backgroundUrl: res.url });
+                                  } catch (err) {
+                                    setIntroUploadError(
+                                      err instanceof Error
+                                        ? err.message
+                                        : isSv
+                                          ? 'Kunde inte ladda upp bilden.'
+                                          : 'Failed to upload image.'
+                                    );
+                                  } finally {
+                                    setUploadingIntroId(null);
+                                  }
+                                }}
+                              />
+                            </label>
+                            {item.backgroundUrl && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIntroUploadError(null);
+                                  const { backgroundUrl: _omit, ...rest } = item;
+                                  updateItem(idx, rest);
+                                }}
+                                style={{
+                                  padding: '7px 9px',
+                                  borderRadius: '8px',
+                                  border: '1px solid #fecaca',
+                                  background: '#fef2f2',
+                                  color: '#b91c1c',
+                                  fontWeight: 700,
+                                  fontSize: '0.74rem',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {isSv ? 'Ta bort' : 'Remove'}
+                              </button>
+                            )}
+                          </div>
+                          {introUploadError && (
+                            <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#b91c1c' }}>
+                              {introUploadError}
+                            </div>
+                          )}
+                          {item.backgroundUrl && (
+                            <div
+                              style={{
+                                position: 'relative',
+                                height: '120px',
+                                borderRadius: '10px',
+                                overflow: 'hidden',
+                                background: '#070b14',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: '10px',
+                              }}
+                            >
+                              <img
+                                src={item.backgroundUrl}
+                                alt=""
+                                style={{
+                                  position: 'absolute',
+                                  inset: 0,
+                                  width: '100%',
+                                  height: '100%',
+                                  objectFit: 'cover',
+                                  objectPosition: 'center',
+                                }}
+                              />
+                              <div
+                                style={{
+                                  position: 'relative',
+                                  zIndex: 1,
+                                  maxWidth: '90%',
+                                  padding: '10px 16px',
+                                  borderRadius: '12px',
+                                  background: 'linear-gradient(160deg, rgba(15, 20, 32, 0.74) 0%, rgba(9, 13, 24, 0.84) 100%)',
+                                  backdropFilter: 'blur(14px) saturate(130%)',
+                                  WebkitBackdropFilter: 'blur(14px) saturate(130%)',
+                                  border: '1px solid rgba(255, 255, 255, 0.24)',
+                                  textAlign: 'center',
+                                  color: '#fff',
+                                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+                                }}
+                              >
+                                <div style={{ fontSize: '0.62rem', fontWeight: 800, color: '#fbbf24', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                                  {item.eyebrow || (isSv ? 'NÄSTA MOMENT' : 'UP NEXT')}
+                                </div>
+                                <div style={{ fontSize: '0.92rem', fontWeight: 900, lineHeight: 1.2, marginTop: '2px' }}>
+                                  {item.title || (isSv ? 'Rubrik' : 'Title')}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </>
                     )}
 

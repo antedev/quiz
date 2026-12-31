@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import http from 'node:http';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
   computeConfidenceInterval,
@@ -1005,5 +1008,83 @@ describe('Drag-and-drop reorderListByInsertIndex', () => {
     expect(reorderListByInsertIndex(list, 2, 99)).toEqual(list);
     // Does not mutate original array
     expect(list).toEqual(['A', 'B', 'C', 'D', 'E']);
+  });
+});
+
+describe('Intro backgroundUrl validation & /api/media image uploads', () => {
+  it('preserves valid https and /api/media backgroundUrl and strips invalid schemes', () => {
+    const res = validateQuizItems([
+      { id: 'i1', kind: 'intro', introFor: 'quiz', title: 'Välkommen', body: 'Hej', backgroundUrl: 'https://example.com/bg.jpg' },
+      { id: 'i2', kind: 'intro', introFor: 'music', title: 'Musik', body: '', backgroundUrl: '/api/media/0123456789abcdef01234567.png' },
+      { id: 'i3', kind: 'intro', introFor: 'geo', title: 'Geo', body: '', backgroundUrl: 'javascript:alert(1)' },
+    ]);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.value[0]?.kind === 'intro' && res.value[0].backgroundUrl).toBe('https://example.com/bg.jpg');
+    expect(res.value[1]?.kind === 'intro' && res.value[1].backgroundUrl).toBe('/api/media/0123456789abcdef01234567.png');
+    expect(res.value[2]?.kind === 'intro' && res.value[2].backgroundUrl).toBeUndefined();
+  });
+
+  it('accepts valid PNG uploads via POST /api/media, serves them back, and rejects SVG/invalid files & traversal', async () => {
+    const store = new QuizStore(':memory:');
+    const tempDir = mkdtempSync(join(tmpdir(), 'quiz-media-test-'));
+    const handler = createApiHandler(store, { writesPerHour: 0, mediaDir: tempDir });
+    const server = http.createServer(handler);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    const sendRaw = (method: string, path: string, body?: Buffer, contentType?: string) =>
+      new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+        const addr = server.address() as AddressInfo;
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: addr.port,
+            path,
+            method,
+            headers: body
+              ? {
+                  'Content-Type': contentType ?? 'application/octet-stream',
+                  'Content-Length': body.length,
+                }
+              : undefined,
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c) => chunks.push(c as Buffer));
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+          }
+        );
+        req.on('error', reject);
+        if (body) req.write(body);
+        req.end();
+      });
+
+    try {
+      // Minimal valid PNG header + dummy bytes
+      const pngBuf = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+      const uploadRes = await sendRaw('POST', '/api/media', pngBuf, 'image/png');
+      expect(uploadRes.status).toBe(201);
+      const parsed = JSON.parse(uploadRes.body.toString('utf8')) as { url: string; mime: string };
+      expect(parsed.url).toMatch(/^\/api\/media\/[a-f0-9]{24}\.png$/);
+      expect(parsed.mime).toBe('image/png');
+
+      const fetchRes = await sendRaw('GET', parsed.url);
+      expect(fetchRes.status).toBe(200);
+      expect(fetchRes.headers['content-type']).toBe('image/png');
+      expect(fetchRes.body.equals(pngBuf)).toBe(true);
+
+      // SVG / plain text must be rejected with 415
+      const svgRes = await sendRaw('POST', '/api/media', Buffer.from('<svg></svg>'), 'image/svg+xml');
+      expect(svgRes.status).toBe(415);
+
+      // Path traversal / invalid filenames must 404
+      const travRes = await sendRaw('GET', '/api/media/..%2Fpackage.json');
+      expect(travRes.status).toBe(404);
+    } finally {
+      server.close();
+      handler.dispose();
+      store.close();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

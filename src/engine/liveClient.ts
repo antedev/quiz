@@ -312,6 +312,24 @@ export function sendTeamTrueFalseAnswer(
   );
 }
 
+export async function uploadQuizImage(file: File): Promise<{ url: string }> {
+  const res = await fetch('/api/media', {
+    method: 'POST',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    body: file,
+  });
+  let payload: { url?: string; error?: string } | null = null;
+  try {
+    payload = (await res.json()) as { url?: string; error?: string };
+  } catch {
+    payload = null;
+  }
+  if (!res.ok || !payload?.url) {
+    throw new Error(payload?.error || `Bilduppladdning misslyckades (HTTP ${res.status})`);
+  }
+  return { url: payload.url };
+}
+
 // ---------------------------------------------------------------------------
 // Frågebatterier (Quiz Packs) API & localStorage
 // ---------------------------------------------------------------------------
