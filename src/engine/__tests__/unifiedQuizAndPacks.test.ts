@@ -937,20 +937,50 @@ describe('Testfråga (0-point practice rounds)', () => {
     }
   });
 
-  it('provides a valid match sample test question with DiCaprio/Titanic, Freddie Mercury/Bohemian Rhapsody, and two distractors', () => {
-    const sample = createSampleTestItem('match', 'sv');
-    expect(sample.kind).toBe('match');
-    expect(sample.isTest).toBe(true);
-    if (sample.kind !== 'match') return;
-    expect(sample.pairs.map((p) => [p.name, p.workLabel])).toEqual([
-      ['Leonardo DiCaprio', 'Titanic'],
-      ['Freddie Mercury', 'Bohemian Rhapsody'],
-    ]);
-    expect(sample.distractors?.map((d) => d.workLabel)).toEqual([
-      'Terminator',
-      'All I Want for Christmas',
-    ]);
-    const validated = validateQuizItems([sample]);
+  it('provides valid Jesus-themed sample test questions across all 6 mechanics', () => {
+    const tf = createSampleTestItem('true_false', 'sv');
+    const conf = createSampleTestItem('confidence', 'sv');
+    const portrait = createSampleTestItem('portrait', 'sv');
+    const match = createSampleTestItem('match', 'sv');
+    const music = createSampleTestItem('music', 'sv');
+    const geo = createSampleTestItem('geo', 'sv');
+
+    for (const s of [tf, conf, portrait, match, music, geo]) {
+      expect(s.isTest).toBe(true);
+    }
+
+    if (tf.kind === 'true_false') {
+      expect(tf.statement).toContain('Jesus');
+      expect(tf.answer).toBe(true);
+    }
+    if (conf.kind === 'confidence') {
+      expect(conf.prompt).toContain('Jesus');
+      expect(conf.answer).toBe(12);
+    }
+    if (portrait.kind === 'portrait') {
+      expect(portrait.personId).toBe('Q302');
+      expect(portrait.name).toBe('Jesus');
+    }
+    if (match.kind === 'match') {
+      expect(match.pairs.map((p) => [p.name, p.workLabel])).toEqual([
+        ['Jesus', 'Nya testamentet'],
+        ['Leonardo DiCaprio', 'Titanic'],
+        ['Freddie Mercury', 'Bohemian Rhapsody'],
+      ]);
+      expect(match.distractors?.map((d) => d.workLabel)).toEqual([
+        'Terminator',
+        'All I Want for Christmas',
+      ]);
+    }
+    if (music.kind === 'music') {
+      expect(music.title).toBe('Personal Jesus');
+      expect(music.artist).toBe('Depeche Mode');
+    }
+    if (geo.kind === 'geo') {
+      expect(geo.personId).toBe('Q302');
+    }
+
+    const validated = validateQuizItems([tf, conf, portrait, match, music, geo]);
     expect(validated.ok).toBe(true);
   });
 });

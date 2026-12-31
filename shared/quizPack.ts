@@ -668,11 +668,13 @@ export function validateQuizPackPayload(
 export function createSampleTestItem(
   kind: Exclude<LiveItemKind, 'intro'>,
   lang: 'sv' | 'en' = 'sv',
-  fallbackGeoPersonId = 'Q937'
+  fallbackGeoPersonId = 'Q302'
 ): Exclude<LiveQuizItem, IntroQuizItem> {
   const isSv = lang === 'sv';
   const suffix = Math.random().toString(36).slice(2, 6);
   const id = `test-${kind}-${suffix}`;
+  const jesusImageUrl =
+    'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Spas_vsederzhitel_sinay_%28cropped1%29.jpg/500px-Spas_vsederzhitel_sinay_%28cropped1%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail';
 
   switch (kind) {
     case 'true_false':
@@ -681,14 +683,14 @@ export function createSampleTestItem(
         kind: 'true_false',
         isTest: true,
         style: 'statement',
-        attribution: isSv ? 'Testfråga · Fakta' : 'Test question · Fact',
+        attribution: isSv ? 'Testfråga · Jesus' : 'Test question · Jesus',
         statement: isSv
-          ? 'En vecka har sju dagar.'
-          : 'A week has seven days.',
+          ? 'Jesus föddes enligt Nya testamentet i Betlehem.'
+          : 'According to the New Testament, Jesus was born in Bethlehem.',
         answer: true,
         explanation: isSv
-          ? 'Självklart sant! Nu vet ni hur Sant eller falskt fungerar — nästa fråga gäller på riktigt.'
-          : 'Of course it is true! Now you know how True or False works — the next question counts for real.',
+          ? 'Sant! Enligt Matteus- och Lukasevangeliet föddes Jesus i Betlehem — nu vet ni hur Sant eller falskt fungerar!'
+          : 'True! According to the Gospels of Matthew and Luke, Jesus was born in Bethlehem — now you know how True or False works!',
         points: 10,
         timeLimitSec: 20,
       };
@@ -698,14 +700,16 @@ export function createSampleTestItem(
         kind: 'confidence',
         isTest: true,
         prompt: isSv
-          ? 'TESTFRÅGA: Hur många månader har ett år?'
-          : 'TEST QUESTION: How many months are in a year?',
-        unit: isSv ? 'månader' : 'months',
+          ? 'TESTFRÅGA: Hur många lärjungar (apostlar) hade Jesus?'
+          : 'TEST QUESTION: How many apostles (disciples) did Jesus have?',
+        unit: isSv ? 'lärjungar' : 'apostles',
         answer: 12,
-        hint: isSv ? 'Öva på att skriva ett tal först och sedan justera intervallet.' : 'Practice entering a number first, then adjusting the interval.',
+        hint: isSv
+          ? 'Öva på att skriva ett tal först och sedan justera intervallet.'
+          : 'Practice entering a number first, then adjusting the interval.',
         explanation: isSv
-          ? 'Ett år har 12 månader. Testfrågan ger inga riktiga poäng.'
-          : 'A year has 12 months. This test question awards no real points.',
+          ? 'Jesus hade 12 lärjungar. Testfrågan ger inga riktiga poäng.'
+          : 'Jesus had 12 apostles. This test question awards no real points.',
         timeLimitSec: 45,
       };
     case 'portrait':
@@ -713,22 +717,21 @@ export function createSampleTestItem(
         id,
         kind: 'portrait',
         isTest: true,
-        personId: 'Q214309',
-        name: 'Sam Neill',
-        aliases: ['Neill', 'Sir Sam Neill'],
-        lifespan: '1947–',
-        imageUrl:
-          'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f3/Sir_Sam_Neill_2022.jpg/500px-Sir_Sam_Neill_2022.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+        personId: 'Q302',
+        name: isSv ? 'Jesus' : 'Jesus Christ',
+        aliases: ['Jesus', 'Jesus Kristus', 'Jesus Christ', 'Jesus från Nasaret', 'Kristus'],
+        lifespan: isSv ? 'ca 7 f.Kr.–30 e.Kr.' : 'c. 7 BC–AD 30',
+        imageUrl: jesusImageUrl,
         clues: isSv
           ? [
-              'Testfråga: Prova att söka efter ett namn i rutan och tryck Enter',
-              'Skådespelare född 1947, växte upp i Nya Zeeland',
-              'Mest känd som Dr. Alan Grant i "Jurassic Park" (Sam Neill)',
+              'Testfråga: Sök fram personens namn i rutan och tryck Enter',
+              'Född i Betlehem, växte upp i Nasaret och hade tolv lärjungar',
+              'Gick på vattnet och förvandlade vatten till vin — kristendomens centralgestalt',
             ]
           : [
-              'Test question: Try searching for a name and pressing Enter',
-              'Actor born in 1947, raised in New Zealand',
-              'Best known as Dr. Alan Grant in "Jurassic Park" (Sam Neill)',
+              'Test question: Search for the person’s name and press Enter',
+              'Born in Bethlehem, raised in Nazareth, and had twelve apostles',
+              'Walked on water and turned water into wine — central figure of Christianity',
             ],
         summary: isSv
           ? 'Testfråga avklarad! Bara ert sista svar räknas när ni gissar på riktigt.'
@@ -742,10 +745,17 @@ export function createSampleTestItem(
         isTest: true,
         title: isSv ? 'Testfråga: Para ihop' : 'Test question: Match Up',
         subtitle: isSv
-          ? 'Övningsrunda — 2 ansikten, 4 verk (två är villospår).'
-          : 'Practice round — 2 faces, 4 works (two are distractors).',
+          ? 'Övningsrunda — 3 ansikten, 5 verk (två är villospår).'
+          : 'Practice round — 3 faces, 5 works (two are distractors).',
         timeLimitSec: 60,
         pairs: [
+          {
+            id: 'test-jesus',
+            name: isSv ? 'Jesus' : 'Jesus Christ',
+            lifespan: isSv ? 'ca 7 f.Kr.–30 e.Kr.' : 'c. 7 BC–AD 30',
+            imageUrl: jesusImageUrl,
+            workLabel: isSv ? 'Nya testamentet' : 'The New Testament',
+          },
           {
             id: 'test-dicaprio',
             name: 'Leonardo DiCaprio',
@@ -773,17 +783,14 @@ export function createSampleTestItem(
         id,
         kind: 'music',
         isTest: true,
-        title: 'Fångad av en stormvind',
-        artist: 'Carola',
-        part1File: '1A.mp3',
-        part2File: '1B.mp3',
-        imageUrl: '/music/artists/carola.jpg',
-        spotifyUrl: 'https://open.spotify.com/track/7yWCxpivUiPsfrxPGU1vhE',
-        acceptedArtists: ['Carola Häggkvist'],
-        acceptedTitles: ['Stormvind'],
+        title: 'Personal Jesus',
+        artist: 'Depeche Mode',
+        imageUrl: jesusImageUrl,
+        acceptedArtists: ['Johnny Cash', 'Marilyn Manson'],
+        acceptedTitles: ['Own Personal Jesus'],
         note: isSv
-          ? 'Testlåt för att prova intro, refräng och inlåsning — ger 0 riktiga poäng.'
-          : 'Test song to practice intro, chorus and locking in — awards 0 real points.',
+          ? 'Testlåt om Jesus (0 p) — spela en snutt från Spotify/egen högtalare (eller ladda Lokal MP3) för att öva på intro, refräng och inlåsning!'
+          : 'Test song about Jesus (0 pts) — play a snippet via Spotify/speakers (or load Local MP3) to practice intro, chorus and locking in!',
       };
     case 'geo':
       return {

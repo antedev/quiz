@@ -142,6 +142,10 @@ export const LiveControlView: React.FC<LiveControlViewProps> = ({
   const [geoTestPerson, setGeoTestPerson] = useState<Person | null>(null);
 
   const pickGeoTestPerson = (excludeIds: Set<string>, currentId?: string): Person | null => {
+    const jesus = peopleById.get('Q302');
+    if (!currentId && jesus && !excludeIds.has('Q302')) {
+      return jesus;
+    }
     const preferred = allPeople.filter(
       (p) =>
         !excludeIds.has(p.id) &&

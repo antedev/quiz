@@ -566,7 +566,7 @@ export const PackEditorSection: React.FC<PackEditorSectionProps> = ({
               key={`test-${kind}`}
               type="button"
               onClick={() => {
-                const fallbackId = allPeople[0]?.id ?? 'Q937';
+                const fallbackId = peopleById.has('Q302') ? 'Q302' : (allPeople[0]?.id ?? 'Q302');
                 const sample = createSampleTestItem(kind, lang, fallbackId);
                 setItems((prev) => [sample, ...prev]);
                 setExpandedId(sample.id);
