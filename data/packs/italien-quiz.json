@@ -15,7 +15,8 @@
         "En mobil per lag räcker — diskutera ihop innan ni svarar",
         "Tre olika speltyper i en och samma poängtabell",
         "Ställningen uppdateras gemensamt mellan varje fråga"
-      ]
+      ],
+      "backgroundUrl": "/api/media/c1b1b2975e7560de7b55b22e.jpg"
     },
     {
       "id": "intro-italien-geo",
@@ -28,7 +29,8 @@
         "Baspoäng: Lätt 16 p · Standard 20 p · Svår 24 p · Mycket svår 30 p",
         "Ledtrådar kostar 2–7 p · Felgissning -2 p",
         "Första laget med rätt svar får +2 p bonus!"
-      ]
+      ],
+      "backgroundUrl": "/api/media/a80d0091e8053718228a305d.jpg"
     },
     {
       "id": "it-geo-mussolini",
@@ -84,7 +86,8 @@
         "Steg 1: Skriv ert tal i mobilen",
         "Steg 2: Välj bredd på intervallet (2 p upp till 30 p)",
         "Exakt träff ger alltid +2 p bonus ovanpå!"
-      ]
+      ],
+      "backgroundUrl": "/api/media/a10f1788b09f0d2c3a0d4602.jpg"
     },
     {
       "id": "it-conf-roman-empire",
@@ -169,7 +172,8 @@
         "Varje rätt ihopparat par ger 4 poäng",
         "Varje yrke kan bara kopplas till en person",
         "Uppdatera fritt på mobilen tills tiden går ut eller svaren låses"
-      ]
+      ],
+      "backgroundUrl": "/api/media/645be7b848652858f30234aa.jpg"
     },
     {
       "id": "it-match-set-1",
